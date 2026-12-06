@@ -1,0 +1,48 @@
+{
+  "name": "campfire",
+  "version": "1.0.0",
+  "description": "Campfire desktop app",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable nsis"
+  },
+  "author": "Campfire",
+  "dependencies": {
+    "uiohook-napi": "^1.5.5"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  },
+  "productName": "Campfire",
+  "private": true,
+  "build": {
+    "appId": "chat.campfire.desktop",
+    "productName": "Campfire",
+    "files": [
+      "main.js",
+      "preload.js",
+      "hotkeys.js",
+      "setup.html",
+      "icon.png"
+    ],
+    "win": {
+      "icon": "icon.png",
+      "target": [
+        "portable",
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false
+    },
+    "portable": {
+      "artifactName": "Campfire-Portable-${version}.exe"
+    },
+    "directories": {
+      "output": "dist"
+    }
+  }
+}

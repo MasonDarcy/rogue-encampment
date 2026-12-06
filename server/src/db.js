@@ -1,0 +1,135 @@
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { DATA_DIR } from './config.js';
+
+export const db = new DatabaseSync(path.join(DATA_DIR, 'campfire.db'));
+
+db.exec(`
+PRAGMA journal_mode = WAL;
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY,
+  username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  display_name TEXT NOT NULL,
+  pass_hash TEXT NOT NULL,
+  color TEXT NOT NULL,
+  avatar_id TEXT,
+  is_admin INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  last_seen INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS channels (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL CHECK (type IN ('text', 'voice')),
+  topic TEXT NOT NULL DEFAULT '',
+  position INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY,
+  channel_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  content TEXT NOT NULL,
+  reply_to INTEGER,
+  created_at INTEGER NOT NULL,
+  edited_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_messages_channel ON messages(channel_id, id);
+
+CREATE TABLE IF NOT EXISTS attachments (
+  id TEXT PRIMARY KEY,
+  message_id INTEGER REFERENCES messages(id) ON DELETE SET NULL,
+  uploader_id INTEGER NOT NULL REFERENCES users(id),
+  filename TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_attachments_message ON attachments(message_id);
+
+-- Who added each item in Shared Files (path is relative to the shared root, '/'-separated).
+CREATE TABLE IF NOT EXISTS shared_meta (
+  path TEXT PRIMARY KEY,
+  uploader_id INTEGER,
+  uploaded_at INTEGER NOT NULL
+);
+`);
+
+// Seed default channels on first run.
+if (db.prepare('SELECT COUNT(*) AS n FROM channels').get().n === 0) {
+  const ins = db.prepare('INSERT INTO channels (name, type, position, created_at) VALUES (?, ?, ?, ?)');
+  const now = Date.now();
+  ins.run('general', 'text', 0, now);
+  ins.run('clips-and-memes', 'text', 1, now);
+  ins.run('General', 'voice', 2, now);
+  ins.run('Gaming', 'voice', 3, now);
+}
+
+const cache = new Map();
+/** Cached prepared statement. */
+export function sql(text) {
+  let st = cache.get(text);
+  if (!st) { st = db.prepare(text); cache.set(text, st); }
+  return st;
+}
+
+export function publicUser(u) {
+  return {
+    id: u.id,
+    username: u.username,
+    displayName: u.display_name,
+    color: u.color,
+    avatarId: u.avatar_id,
+    isAdmin: !!u.is_admin,
+  };
+}
+
+export function publicChannel(c) {
+  return { id: c.id, name: c.name, type: c.type, topic: c.topic, position: c.position };
+}
+
+export function publicAttachment(a) {
+  return { id: a.id, filename: a.filename, mime: a.mime, size: a.size };
+}
+
+/** Load messages with their attachments and reply previews. */
+export function hydrateMessages(rows) {
+  if (!rows.length) return [];
+  const ids = rows.map((r) => r.id);
+  const ph = ids.map(() => '?').join(',');
+  const atts = db.prepare(`SELECT * FROM attachments WHERE message_id IN (${ph})`).all(...ids);
+  const byMsg = new Map();
+  for (const a of atts) {
+    if (!byMsg.has(a.message_id)) byMsg.set(a.message_id, []);
+    byMsg.get(a.message_id).push(publicAttachment(a));
+  }
+  const replyIds = [...new Set(rows.map((r) => r.reply_to).filter(Boolean))];
+  const replies = new Map();
+  if (replyIds.length) {
+    const rph = replyIds.map(() => '?').join(',');
+    for (const r of db.prepare(`SELECT id, user_id, content FROM messages WHERE id IN (${rph})`).all(...replyIds)) {
+      replies.set(r.id, { id: r.id, userId: r.user_id, content: r.content.slice(0, 200) });
+    }
+  }
+  return rows.map((r) => ({
+    id: r.id,
+    channelId: r.channel_id,
+    userId: r.user_id,
+    content: r.content,
+    createdAt: r.created_at,
+    editedAt: r.edited_at,
+    replyTo: r.reply_to,
+    reply: r.reply_to ? replies.get(r.reply_to) ?? { id: r.reply_to, deleted: true } : null,
+    attachments: byMsg.get(r.id) ?? [],
+  }));
+}

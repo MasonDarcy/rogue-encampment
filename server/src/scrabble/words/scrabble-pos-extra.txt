@@ -1,0 +1,48 @@
+# Corrections to the part-of-speech list, merged over scrabble-pos.txt on start-up.
+#
+# The list under it comes from WordNet, which is good and not perfect: it files some
+# words under one part of speech when the table plainly uses them as another. These
+# lines are argued at the table and then written down, so the same argument is not had
+# twice. One word per line, then the tags it should carry: n noun, v verb, a adjective,
+# r adverb, and p preposition, which WordNet does not have at all. The tags here replace
+# that word's tags entirely.
+#
+# AQUA: WordNet has the colour as a noun only. It is as much a colour word as blue,
+# which it does tag as both, so it is a noun and an adjective here. Settled 2026-10-02,
+# after Plume fined the fox for it.
+AQUA na
+
+# The rest of the colours, found by probing the list for the same mistake as AQUA: a
+# colour filed as a noun and nothing else, where BLUE and GREEN are filed as both. Each
+# of these is a colour anyone would use as one ("a navy coat", "a plum dress"), and each
+# keeps whatever else it already was. Settled 2026-10-02.
+#
+# Left alone deliberately: SNOW, STEEL and ONYX, which are the thing rather than the
+# shade in anything but a compound, and GOLD and SILVER, which the list already has as
+# adjectives.
+COBALT na
+CREAM nav
+EMERALD na
+FUCHSIA na
+IVORY na
+LEMON na
+LIME nav
+MUSTARD na
+NAVY na
+PEACH nav
+PEARL nav
+PLUM nar
+SAND nav
+SEPIA na
+SLATE nav
+WINE nav
+
+# FRO: not in WordNet at all, so a grammar charm could not judge it and paid nothing.
+# It is an adverb (to and fro) and a preposition (from), as the definition panel says.
+# Settled 2026-10-05, after Janus paid Cho'gall 0 for it.
+FRO rp
+
+# GALE: a strong wind, and in the Collins list a verb as well (to sing, or to blow a
+# gale). Both lists file it as a noun only. Settled 2026-10-20, after Sinew fined Owl
+# eight for it.
+GALE nv

@@ -1,0 +1,448 @@
+import { state, on, call, user, displayName } from './state.js';
+import { settings, setSetting } from './settings.js';
+import { h, iconBtn, avatar, formatTimestamp, formatTime, formatDate, isSameDay, formatSize, toast, throttle, add } from './util.js';
+import { icon } from './icons.js';
+import { renderMarkdown, stripMarkdown } from './markdown.js';
+import { uploadFile } from './api.js';
+import { lightbox, confirmDialog, contextMenu } from './ui.js';
+import { showProfile } from './members.js';
+import { isMention } from './app.js';
+
+const GROUP_WINDOW = 7 * 60 * 1000;
+const drafts = new Map(); // channelId -> text
+
+export function mountChat(container, channelId) {
+  const ch = state.channels.get(channelId);
+  let cache = state.messages.get(channelId);
+  if (!cache) { cache = { list: [], hasMore: true, loaded: false }; state.messages.set(channelId, cache); }
+
+  let stick = true; // keep scrolled to bottom
+  let loadingOlder = false;
+  let replyTo = null;
+  let pending = []; // { id, file, state: 'uploading'|'done'|'error', att, abort, promise, el }
+  const typingUsers = new Map(); // userId -> timeout
+  const cleanups = [];
+
+  // ---------------- layout ----------------
+  const header = h('div', { class: 'main-header' });
+  const messagesEl = h('div', { class: 'messages' });
+  const scroller = h('div', { class: 'chat-scroller' }, messagesEl);
+  const replySlot = h('div');
+  const pendingSlot = h('div');
+  const typingEl = h('div', { class: 'typing' });
+  const fileInput = h('input', { type: 'file', multiple: true, hidden: true });
+  const ta = h('textarea', { rows: 1, placeholder: `Message #${ch.name}`, maxLength: 4000 });
+  const composer = h('div', { class: 'composer' },
+    iconBtn('addCircle', 'Upload a file', () => fileInput.click()),
+    ta,
+    fileInput);
+  const composerWrap = h('div', { class: 'composer-wrap' }, replySlot, pendingSlot, composer, typingEl);
+  const chat = h('div', { class: 'chat' }, scroller, composerWrap);
+  add(container, header, chat);
+
+  function refreshHeader() {
+    const c = state.channels.get(channelId);
+    if (!c) return;
+    header.innerHTML = '';
+    add(header, 
+      h('span', { class: 'ch-icon' }, icon('hash', 24)),
+      h('span', { class: 'title' }, c.name),
+      c.topic ? h('span', { class: 'topic', title: c.topic }, c.topic) : h('span', { class: 'spacer' }),
+      iconBtn('people', settings.showMembers ? 'Hide Member List' : 'Show Member List', () => { setSetting('showMembers', !settings.showMembers); refreshHeader(); }, settings.showMembers ? 'on' : ''));
+    ta.placeholder = `Message #${c.name}`;
+  }
+  refreshHeader();
+
+  // ---------------- message rendering ----------------
+  const usernames = () => new Set([...state.users.values()].map((u) => u.username.toLowerCase()));
+
+  function isGrouped(prev, m) {
+    return prev && prev.userId === m.userId && !m.reply && m.createdAt - prev.createdAt < GROUP_WINDOW && isSameDay(prev.createdAt, m.createdAt);
+  }
+
+  function attachmentEl(a) {
+    const url = `/files/${a.id}/${encodeURIComponent(a.filename)}`;
+    if (a.mime.startsWith('image/')) {
+      const img = h('img', { class: 'att-img', src: url, loading: 'lazy', alt: a.filename, title: a.filename, onclick: () => lightbox(url, url) });
+      img.addEventListener('load', keepBottom);
+      return img;
+    }
+    if (a.mime.startsWith('video/')) {
+      const v = h('video', { class: 'att-video', src: url, controls: true, preload: 'metadata' });
+      v.addEventListener('loadedmetadata', keepBottom);
+      return v;
+    }
+    const card = (extra) => h('div', { class: a.mime.startsWith('audio/') ? 'att-audio' : 'att-file' },
+      h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px' } },
+        icon('file'),
+        h('div', { class: 'meta' },
+          h('a', { class: 'name', href: `${url}?download`, download: a.filename }, a.filename),
+          h('div', { class: 'size' }, formatSize(a.size))),
+        h('a', { href: `${url}?download`, download: a.filename, title: 'Download', class: 'icon-btn' }, icon('download'))),
+      extra);
+    if (a.mime.startsWith('audio/')) return card(h('audio', { src: url, controls: true, preload: 'none' }));
+    return card(null);
+  }
+
+  function msgEl(m, grouped) {
+    const u = user(m.userId);
+    const mine = m.userId === state.me.id;
+    const content = m.content
+      ? h('div', { class: 'msg-content' })
+      : null;
+    if (content) {
+      content.innerHTML = renderMarkdown(m.content, { usernames: usernames() });
+      if (m.editedAt) content.appendChild(h('span', { class: 'edited', title: formatTimestamp(m.editedAt) }, '(edited)'));
+    }
+    const el = h('div', {
+      class: `msg ${grouped ? 'grouped' : ''} ${m.reply ? 'has-reply' : ''} ${isMention(m) ? 'mentioned' : ''}`,
+      dataset: { id: m.id },
+      oncontextmenu: (e) => { if (e.target.closest('a, img, video, textarea')) return; e.preventDefault(); msgMenu(e, m); },
+    },
+    m.reply ? h('div', {
+      class: 'msg-reply',
+      onclick: () => jumpTo(m.reply.id),
+    },
+    m.reply.deleted
+      ? h('span', { class: 'r-text' }, 'Original message was deleted')
+      : [avatar(user(m.reply.userId), 16), h('span', { class: 'r-author' }, `@${displayName(m.reply.userId)}`), h('span', { class: 'r-text' }, stripMarkdown(m.reply.content) || 'Click to see attachment')]) : null,
+    grouped
+      ? h('span', { class: 'msg-gutter-time' }, formatTime(m.createdAt))
+      : h('div', { class: 'msg-avatar', onclick: (e) => showProfile(m.userId, e.currentTarget.getBoundingClientRect()) }, avatar(u, 40)),
+    grouped ? null : h('div', { class: 'msg-head' },
+      h('span', { class: 'msg-author', style: { color: u?.color }, onclick: (e) => showProfile(m.userId, e.currentTarget.getBoundingClientRect()) }, u?.displayName ?? 'Unknown'),
+      h('span', { class: 'msg-time', title: new Date(m.createdAt).toLocaleString() }, formatTimestamp(m.createdAt))),
+    content,
+    m.attachments.length ? h('div', { class: 'attachments' }, m.attachments.map(attachmentEl)) : null,
+    h('div', { class: 'msg-actions' },
+      iconBtn('reply', 'Reply', () => startReply(m)),
+      mine && m.content ? iconBtn('edit', 'Edit', () => startEdit(m)) : null,
+      mine || state.me.isAdmin ? iconBtn('trash', 'Delete (Shift+click to skip confirmation)', (e) => deleteMsg(m, e.shiftKey), 'danger') : null));
+    return el;
+  }
+
+  function renderAll({ keep = 'bottom' } = {}) {
+    const prevHeight = scroller.scrollHeight;
+    const prevTop = scroller.scrollTop;
+    messagesEl.innerHTML = '';
+    if (!cache.hasMore) {
+      messagesEl.appendChild(h('div', { class: 'chat-welcome' },
+        h('div', { class: 'big-icon' }, icon('hash')),
+        h('h2', null, `Welcome to #${state.channels.get(channelId)?.name ?? ''}!`),
+        h('p', null, `This is the start of the #${state.channels.get(channelId)?.name ?? ''} channel.`)));
+    } else if (cache.loaded) {
+      messagesEl.appendChild(h('div', { class: 'loading-more' }, 'Loading older messages…'));
+    }
+    let prev = null;
+    for (const m of cache.list) {
+      if (!prev || !isSameDay(prev.createdAt, m.createdAt)) messagesEl.appendChild(h('div', { class: 'date-divider' }, h('span', null, formatDate(m.createdAt))));
+      messagesEl.appendChild(msgEl(m, isGrouped(prev, m)));
+      prev = m;
+    }
+    if (keep === 'bottom') scrollToBottom();
+    else if (keep === 'prepend') scroller.scrollTop = scroller.scrollHeight - prevHeight + prevTop;
+    else scroller.scrollTop = prevTop;
+  }
+
+  function appendMessage(m) {
+    const list = cache.list;
+    const prev = list[list.length - 2];
+    const wasAtBottom = stick || m.userId === state.me.id;
+    if (!prev || !isSameDay(prev.createdAt, m.createdAt)) messagesEl.appendChild(h('div', { class: 'date-divider' }, h('span', null, formatDate(m.createdAt))));
+    messagesEl.appendChild(msgEl(m, isGrouped(prev, m)));
+    if (wasAtBottom) scrollToBottom();
+  }
+
+  function scrollToBottom() {
+    scroller.scrollTop = scroller.scrollHeight;
+    stick = true;
+  }
+  function keepBottom() { if (stick) scroller.scrollTop = scroller.scrollHeight; }
+
+  function jumpTo(id) {
+    const el = messagesEl.querySelector(`.msg[data-id="${id}"]`);
+    if (!el) { toast('That message is further back in history.'); return; }
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.classList.add('highlight');
+    setTimeout(() => el.classList.remove('highlight'), 1500);
+  }
+
+  async function loadInitial() {
+    try {
+      const res = await call('messages:fetch', { channelId });
+      cache.list = res.messages;
+      cache.hasMore = res.hasMore;
+      cache.loaded = true;
+      renderAll();
+    } catch (e) {
+      messagesEl.innerHTML = '';
+      messagesEl.appendChild(h('div', { class: 'loading-more' }, `Couldn't load messages: ${e.message}`));
+    }
+  }
+
+  async function loadOlder() {
+    if (loadingOlder || !cache.hasMore || !cache.list.length) return;
+    loadingOlder = true;
+    try {
+      const res = await call('messages:fetch', { channelId, before: cache.list[0].id });
+      cache.list = [...res.messages, ...cache.list];
+      cache.hasMore = res.hasMore;
+      renderAll({ keep: 'prepend' });
+    } catch { /* retry on next scroll */ } finally {
+      loadingOlder = false;
+    }
+  }
+
+  scroller.addEventListener('scroll', () => {
+    stick = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
+    if (scroller.scrollTop < 300) loadOlder();
+  });
+  const ro = new ResizeObserver(() => keepBottom());
+  ro.observe(scroller);
+
+  messagesEl.addEventListener('click', (e) => {
+    const sp = e.target.closest('.spoiler');
+    if (sp) sp.classList.add('revealed');
+    // Shared Files links open in the app instead of an external browser.
+    const a = e.target.closest('a[href]');
+    if (a && a.href.startsWith(`${location.origin}/#files`)) {
+      e.preventDefault();
+      location.hash = a.href.slice(location.origin.length + 1);
+    }
+  });
+
+  if (cache.loaded) renderAll(); else loadInitial();
+
+  // ---------------- actions ----------------
+  function msgMenu(e, m) {
+    const mine = m.userId === state.me.id;
+    contextMenu(e.clientX, e.clientY, [
+      { label: 'Reply', onClick: () => startReply(m) },
+      mine && m.content ? { label: 'Edit Message', onClick: () => startEdit(m) } : null,
+      m.content ? { label: 'Copy Text', onClick: () => navigator.clipboard.writeText(m.content) } : null,
+      (mine || state.me.isAdmin) ? { sep: true } : null,
+      (mine || state.me.isAdmin) ? { label: 'Delete Message', danger: true, onClick: () => deleteMsg(m, false) } : null,
+    ]);
+  }
+
+  function startReply(m) {
+    replyTo = m;
+    renderReplyBar();
+    ta.focus();
+  }
+
+  function renderReplyBar() {
+    replySlot.innerHTML = '';
+    if (!replyTo) return;
+    replySlot.appendChild(h('div', { class: 'reply-bar' },
+      h('span', null, 'Replying to ', h('b', null, displayName(replyTo.userId))),
+      iconBtn('close', 'Cancel reply', () => { replyTo = null; renderReplyBar(); })));
+  }
+
+  function startEdit(m) {
+    const el = messagesEl.querySelector(`.msg[data-id="${m.id}"]`);
+    const contentEl = el?.querySelector('.msg-content');
+    if (!contentEl) return;
+    const box = h('textarea', { rows: 1, maxLength: 4000 });
+    box.value = m.content;
+    const wrap = h('div', { class: 'msg-edit' }, box, h('div', { class: 'hint' }, 'escape to cancel • enter to save'));
+    contentEl.replaceWith(wrap);
+    const autosize = () => { box.style.height = 'auto'; box.style.height = `${box.scrollHeight}px`; };
+    box.addEventListener('input', autosize);
+    const finish = () => {
+      const fresh = cache.list.find((x) => x.id === m.id) ?? m;
+      const idx = cache.list.indexOf(fresh);
+      el.replaceWith(msgEl(fresh, isGrouped(cache.list[idx - 1], fresh)));
+    };
+    box.addEventListener('keydown', async (e) => {
+      if (e.key === 'Escape') { e.stopPropagation(); finish(); ta.focus(); }
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        const v = box.value.trim();
+        if (!v) { finish(); return deleteMsg(m, false); }
+        if (v !== m.content) {
+          try { await call('message:edit', { id: m.id, content: v }); } catch (err) { toast(err.message, 'error'); }
+        }
+        finish();
+        ta.focus();
+      }
+    });
+    box.focus();
+    box.setSelectionRange(box.value.length, box.value.length);
+    autosize();
+  }
+
+  async function deleteMsg(m, skipConfirm) {
+    if (!skipConfirm && !(await confirmDialog({ title: 'Delete Message', message: 'Are you sure you want to delete this message?', confirmLabel: 'Delete' }))) return;
+    call('message:delete', { id: m.id }).catch((e) => toast(e.message, 'error'));
+  }
+
+  // ---------------- composer ----------------
+  ta.value = drafts.get(channelId) ?? '';
+  const autoresize = () => { ta.style.height = 'auto'; ta.style.height = `${Math.min(ta.scrollHeight, window.innerHeight * 0.5)}px`; };
+  autoresize();
+  const sendTyping = throttle(() => state.socket.emit('typing', { channelId }), 3000);
+  ta.addEventListener('input', () => {
+    autoresize();
+    drafts.set(channelId, ta.value);
+    if (ta.value.trim()) sendTyping();
+  });
+  ta.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+    else if (e.key === 'Escape' && replyTo) { replyTo = null; renderReplyBar(); }
+    else if (e.key === 'ArrowUp' && !ta.value) {
+      const last = [...cache.list].reverse().find((m) => m.userId === state.me.id && m.content);
+      if (last) { e.preventDefault(); startEdit(last); }
+    }
+  });
+  ta.addEventListener('paste', (e) => {
+    const files = [...(e.clipboardData?.files ?? [])];
+    if (files.length) { e.preventDefault(); addFiles(files); }
+  });
+  fileInput.addEventListener('change', () => { addFiles([...fileInput.files]); fileInput.value = ''; });
+
+  function addFiles(files) {
+    const max = state.server?.maxUploadBytes ?? Infinity;
+    for (const file of files) {
+      if (pending.length >= 10) { toast('You can attach up to 10 files at once.', 'error'); break; }
+      if (file.size > max) { toast(`${file.name} is too large (max ${formatSize(max)}).`, 'error'); continue; }
+      const p = { id: Math.random().toString(36).slice(2), file, state: 'uploading' };
+      const bar = h('div');
+      const progress = h('div', { class: 'progress' }, bar);
+      const thumb = h('div', { class: 'thumb' });
+      if (file.type.startsWith('image/')) {
+        const url = URL.createObjectURL(file);
+        const img = h('img', { src: url, alt: '' });
+        img.onload = () => URL.revokeObjectURL(url);
+        thumb.appendChild(img);
+      } else thumb.appendChild(icon('file'));
+      p.el = h('div', { class: 'pending-file' },
+        thumb,
+        h('div', { class: 'name', title: file.name }, file.name),
+        h('div', { class: 'size', style: { fontSize: '12px', color: 'var(--text-muted)' } }, formatSize(file.size)),
+        progress,
+        iconBtn('trash', 'Remove', () => removePending(p), 'remove'));
+      const up = uploadFile(file, (f) => { bar.style.width = `${Math.round(f * 100)}%`; });
+      p.abort = up.abort;
+      p.promise = up.promise.then((att) => {
+        p.att = att; p.state = 'done'; progress.classList.add('done'); bar.style.width = '100%';
+      }, (err) => {
+        p.state = 'error';
+        progress.classList.add('error');
+        if (err.message !== 'aborted') toast(`${file.name}: ${err.message}`, 'error');
+      });
+      pending.push(p);
+    }
+    renderPending();
+    ta.focus();
+  }
+
+  function removePending(p) {
+    if (p.state === 'uploading') p.abort();
+    pending = pending.filter((x) => x !== p);
+    renderPending();
+  }
+
+  function renderPending() {
+    pendingSlot.innerHTML = '';
+    if (pending.length) pendingSlot.appendChild(h('div', { class: 'pending-files' }, pending.map((p) => p.el)));
+    keepBottom();
+  }
+
+  let sending = false;
+  async function send() {
+    if (sending) return;
+    const content = ta.value.trim();
+    if (!content && !pending.length) return;
+    if (content.length > 4000) { toast('Message is too long (4000 characters max).', 'error'); return; }
+    sending = true;
+    const batch = pending;
+    const reply = replyTo;
+    try {
+      if (batch.some((p) => p.state === 'uploading')) {
+        ta.placeholder = 'Waiting for uploads to finish…';
+        await Promise.all(batch.map((p) => p.promise));
+      }
+      const atts = batch.filter((p) => p.state === 'done').map((p) => p.att.id);
+      if (!content && !atts.length) return;
+      ta.value = '';
+      drafts.delete(channelId);
+      autoresize();
+      pending = pending.filter((p) => !batch.includes(p));
+      replyTo = null;
+      renderPending();
+      renderReplyBar();
+      await call('message:send', { channelId, content, attachmentIds: atts, replyTo: reply?.id });
+    } catch (e) {
+      toast(e.message, 'error');
+      if (!ta.value) ta.value = content;
+    } finally {
+      sending = false;
+      refreshHeader();
+    }
+  }
+
+  // ---------------- drag & drop ----------------
+  let dragDepth = 0;
+  const overlay = h('div', { class: 'drop-overlay', hidden: true }, h('div', null, `Upload to #${ch.name}`));
+  chat.appendChild(overlay);
+  const hasFiles = (e) => [...(e.dataTransfer?.types ?? [])].includes('Files');
+  chat.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth++; overlay.hidden = false; });
+  chat.addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+  chat.addEventListener('dragleave', () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) overlay.hidden = true; });
+  chat.addEventListener('drop', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    overlay.hidden = true;
+    addFiles([...e.dataTransfer.files]);
+  });
+
+  // ---------------- typing ----------------
+  function renderTyping() {
+    const names = [...typingUsers.keys()].map(displayName);
+    typingEl.innerHTML = '';
+    if (!names.length) return;
+    const text = names.length === 1 ? [h('b', null, names[0]), ' is typing…']
+      : names.length <= 3 ? [h('b', null, names.slice(0, -1).join(', ')), ' and ', h('b', null, names.at(-1)), ' are typing…']
+        : ['Several people are typing…'];
+    add(typingEl, h('span', { class: 'typing-dots' }, h('i'), h('i'), h('i')), ...text);
+  }
+
+  // ---------------- live events ----------------
+  cleanups.push(
+    on('message:new', (m) => {
+      if (m.channelId !== channelId || !cache.loaded) return;
+      if (typingUsers.has(m.userId)) { clearTimeout(typingUsers.get(m.userId)); typingUsers.delete(m.userId); renderTyping(); }
+      if (messagesEl.querySelector(`.msg[data-id="${m.id}"]`)) return;
+      appendMessage(m);
+    }),
+    on('message:update', (m) => {
+      if (m.channelId !== channelId) return;
+      const el = messagesEl.querySelector(`.msg[data-id="${m.id}"]`);
+      if (!el || el.querySelector('.msg-edit')) return;
+      const idx = cache.list.findIndex((x) => x.id === m.id);
+      el.replaceWith(msgEl(m, isGrouped(cache.list[idx - 1], m)));
+    }),
+    on('message:delete', ({ channelId: c }) => { if (c === channelId) renderAll({ keep: stick ? 'bottom' : 'same' }); }),
+    on('typing', ({ channelId: c, userId }) => {
+      if (c !== channelId || userId === state.me.id) return;
+      clearTimeout(typingUsers.get(userId));
+      typingUsers.set(userId, setTimeout(() => { typingUsers.delete(userId); renderTyping(); }, 6000));
+      renderTyping();
+    }),
+    on('profiles', () => { if (cache.loaded) renderAll({ keep: stick ? 'bottom' : 'same' }); }),
+  );
+
+  setTimeout(() => ta.focus(), 0);
+
+  return {
+    refreshHeader,
+    destroy() {
+      cleanups.forEach((fn) => fn());
+      ro.disconnect();
+      for (const t of typingUsers.values()) clearTimeout(t);
+      for (const p of pending) if (p.state === 'uploading') p.abort();
+    },
+  };
+}

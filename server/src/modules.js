@@ -1,0 +1,187 @@
+import { db, sql } from './db.js';
+import { whiteboardType } from './modules/whiteboard.js';
+import { lifeType } from './modules/life.js';
+import { musicType } from './modules/music.js';
+import { scrabbleType } from './scrabble.js';
+
+/**
+ * Activities ("modules"): shared interactive things like a whiteboard or the Game of Life.
+ *
+ * This file owns what every activity needs: creating/renaming/deleting instances, who is in
+ * each one, relaying live "ephemeral" messages (cursors, half-drawn strokes) and routing
+ * operations to the activity's own server logic. Each activity type then only has to say:
+ *   snapshot(inst)            -> what a newcomer receives
+ *   applyOp(inst, op, user)   -> validate/persist an operation; return what to broadcast (or null)
+ *   onActive/onIdle(inst)     -> optional, e.g. start/stop a simulation while people are watching
+ */
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS modules (
+  id INTEGER PRIMARY KEY,
+  type TEXT NOT NULL,
+  name TEXT NOT NULL,
+  created_by INTEGER,
+  created_at INTEGER NOT NULL,
+  state TEXT
+);
+CREATE TABLE IF NOT EXISTS module_items (
+  module_id INTEGER NOT NULL REFERENCES modules(id) ON DELETE CASCADE,
+  id TEXT NOT NULL,
+  data TEXT NOT NULL,
+  PRIMARY KEY (module_id, id)
+);
+`);
+
+const TYPES = { whiteboard: whiteboardType, life: lifeType, music: musicType, scrabble: scrabbleType };
+
+class ModError extends Error { expose = true; }
+export const modFail = (m) => { throw new ModError(m); };
+export { ModError };
+
+const isId = (v) => Number.isInteger(v) && v > 0;
+const publicModule = (m) => ({ id: m.id, type: m.type, name: m.name, createdBy: m.created_by, createdAt: m.created_at });
+
+export function attachModules(io) {
+  /** In-memory instances for modules someone has open: id -> { row, type, members: Map(socketId -> userId), data } */
+  const live = new Map();
+  /** Short public summary per activity (e.g. what's playing), shown in everyone's sidebar. */
+  const info = new Map();
+
+  const roomOf = (id) => `mod:${id}`;
+
+  function load(id) {
+    let inst = live.get(id);
+    if (inst) return inst;
+    const row = sql('SELECT * FROM modules WHERE id = ?').get(id);
+    if (!row || !TYPES[row.type]) return null;
+    inst = { id, row, type: TYPES[row.type], members: new Map(), data: null, io, room: roomOf(id) };
+    inst.setInfo = (v) => {
+      if (JSON.stringify(info.get(id) ?? null) === JSON.stringify(v ?? null)) return;
+      if (v) info.set(id, v); else info.delete(id);
+      io.emit('mod:info', { id, info: v ?? null });
+    };
+    inst.type.load?.(inst);
+    live.set(id, inst);
+    return inst;
+  }
+
+  function presence(inst) {
+    return [...new Set(inst.members.values())];
+  }
+
+  function broadcastPresence(inst) {
+    io.emit('mod:presence', { id: inst.id, userIds: presence(inst) });
+  }
+
+  function leave(inst, socket) {
+    if (!inst.members.delete(socket.id)) return;
+    socket.leave(inst.room);
+    io.to(inst.room).emit('mod:ephemeral', { id: inst.id, from: socket.data.userId, data: { t: 'bye' } });
+    broadcastPresence(inst);
+    if (!inst.members.size) {
+      inst.type.onIdle?.(inst);
+      inst.type.save?.(inst);
+      inst.setInfo(null);
+      live.delete(inst.id);
+    }
+  }
+
+  function snapshotList() {
+    return sql('SELECT * FROM modules ORDER BY created_at').all().map(publicModule);
+  }
+
+  function presenceMap() {
+    const out = {};
+    for (const inst of live.values()) out[inst.id] = presence(inst);
+    return out;
+  }
+
+  // Save running activities periodically (and on shutdown) so nothing much is lost on a crash.
+  setInterval(() => { for (const inst of live.values()) inst.type.save?.(inst); }, 15000).unref();
+  const saveAll = () => { for (const inst of live.values()) inst.type.save?.(inst); };
+  process.on('SIGINT', () => { saveAll(); process.exit(0); });
+  process.on('SIGTERM', () => { saveAll(); process.exit(0); });
+
+  return {
+    initPayload: () => ({ modules: snapshotList(), modulePresence: presenceMap(), moduleTypes: Object.keys(TYPES), moduleInfo: Object.fromEntries(info) }),
+
+    /** Register handlers on a connected socket. `on` is realtime.js's ack/error wrapper. */
+    register(socket, on, me) {
+      const userId = socket.data.userId;
+      const joined = new Set();
+
+      on('mod:create', ({ type, name }) => {
+        if (!TYPES[type]) modFail('Unknown activity type');
+        name = typeof name === 'string' ? name.trim().slice(0, 50) : '';
+        if (!name) modFail('Give it a name');
+        if (sql('SELECT COUNT(*) AS n FROM modules').get().n >= 100) modFail('Too many activities: delete some first');
+        const r = sql('INSERT INTO modules (type, name, created_by, created_at, state) VALUES (?, ?, ?, ?, ?)')
+          .run(type, name, userId, Date.now(), JSON.stringify(TYPES[type].initialState?.() ?? null));
+        const m = publicModule(sql('SELECT * FROM modules WHERE id = ?').get(Number(r.lastInsertRowid)));
+        io.emit('mod:created', m);
+        return { module: m };
+      });
+
+      on('mod:rename', ({ id, name }) => {
+        const row = isId(id) && sql('SELECT * FROM modules WHERE id = ?').get(id);
+        if (!row) modFail('Unknown activity');
+        name = typeof name === 'string' ? name.trim().slice(0, 50) : '';
+        if (!name) modFail('Give it a name');
+        sql('UPDATE modules SET name = ? WHERE id = ?').run(name, id);
+        const inst = live.get(id);
+        if (inst) inst.row.name = name;
+        io.emit('mod:updated', publicModule(sql('SELECT * FROM modules WHERE id = ?').get(id)));
+      });
+
+      on('mod:delete', ({ id }) => {
+        const row = isId(id) && sql('SELECT * FROM modules WHERE id = ?').get(id);
+        if (!row) modFail('Unknown activity');
+        if (row.created_by !== userId && !me().is_admin) modFail('Only whoever made it (or an admin) can delete it');
+        const inst = live.get(id);
+        if (inst) { inst.type.onIdle?.(inst); live.delete(id); io.in(inst.room).socketsLeave(inst.room); }
+        info.delete(id);
+        sql('DELETE FROM modules WHERE id = ?').run(id);
+        TYPES[row.type]?.onDelete?.(id);
+        io.emit('mod:deleted', { id });
+      });
+
+      on('mod:join', ({ id }) => {
+        const inst = isId(id) && load(id);
+        if (!inst) modFail('Unknown activity');
+        const wasEmpty = !inst.members.size;
+        inst.members.set(socket.id, userId);
+        joined.add(id);
+        socket.join(inst.room);
+        if (wasEmpty) inst.type.onActive?.(inst);
+        broadcastPresence(inst);
+        return { module: publicModule(inst.row), snapshot: inst.type.snapshot(inst) };
+      });
+
+      on('mod:leave', ({ id }) => {
+        const inst = live.get(id);
+        if (inst) leave(inst, socket);
+        joined.delete(id);
+      });
+
+      on('mod:op', ({ id, op }) => {
+        const inst = live.get(id);
+        if (!inst || !inst.members.has(socket.id)) modFail('Open the activity first');
+        if (!op || typeof op !== 'object') modFail('Bad operation');
+        const out = inst.type.applyOp(inst, op, { id: userId, isAdmin: !!me().is_admin });
+        if (out) socket.to(inst.room).emit('mod:op', { id, from: userId, op: out });
+        return { ok: true };
+      });
+
+      // Cursors, half-finished strokes, laser pointer: relayed, never stored.
+      socket.on('mod:ephemeral', (msg) => {
+        const inst = msg && live.get(msg.id);
+        if (!inst || !inst.members.has(socket.id) || typeof msg.data !== 'object') return;
+        socket.to(inst.room).volatile.emit('mod:ephemeral', { id: msg.id, from: userId, data: msg.data });
+      });
+
+      socket.on('disconnect', () => {
+        for (const id of joined) { const inst = live.get(id); if (inst) leave(inst, socket); }
+      });
+    },
+  };
+}

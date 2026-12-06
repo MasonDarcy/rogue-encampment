@@ -1,0 +1,357 @@
+import { state, call } from './state.js';
+import { settings, setSetting } from './settings.js';
+import { h, avatar, toast, isDesktop, add } from './util.js';
+import { icon } from './icons.js';
+import { api, uploadFile, logout } from './api.js';
+import { VoiceEngine } from './voice.js';
+import { bindingsFor, setBinding, recordBinding, cancelRecording } from './hotkeys.js';
+import { renderSidebar } from './sidebar.js';
+
+const COLORS = ['#5865f2', '#eb459e', '#3ba55c', '#faa61a', '#ed4245', '#9b59b6', '#1abc9c', '#e67e22', '#3498db', '#e91e63', '#607d8b', '#795548'];
+
+let pageCleanup = null;
+
+export function openSettings(initial = 'account') {
+  let page = initial;
+  const content = h('div', { class: 'settings-page' });
+  const nav = h('div', { class: 'settings-nav-inner' });
+
+  const pages = {
+    account: ['My Account', accountPage],
+    voice: ['Voice & Video', voicePage],
+    keybinds: ['Keybinds', keybindsPage],
+    notifications: ['Notifications', notificationsPage],
+    ...(isDesktop() ? { app: ['Desktop App', appPage] } : {}),
+  };
+
+  function show(p) {
+    pageCleanup?.();
+    pageCleanup = null;
+    page = p;
+    nav.innerHTML = '';
+    add(nav, 
+      h('div', { class: 'label' }, 'User Settings'),
+      Object.entries(pages).map(([k, [label]]) => h('div', { class: `settings-nav-item ${k === page ? 'active' : ''}`, onclick: () => show(k) }, label)),
+      h('div', { class: 'sep' }),
+      h('div', { class: 'settings-nav-item danger', onclick: logout }, 'Log Out'));
+    content.innerHTML = '';
+    pages[p][1](content);
+  }
+
+  const close = () => {
+    pageCleanup?.();
+    pageCleanup = null;
+    root.remove();
+    document.removeEventListener('keydown', onKey, true);
+    renderSidebar();
+  };
+  const onKey = (e) => {
+    if (e.key === 'Escape' && !document.querySelector('.keybind.recording') && !document.querySelector('.modal-backdrop')) {
+      e.stopPropagation();
+      close();
+    }
+  };
+  const root = h('div', { class: 'settings' },
+    h('div', { class: 'settings-nav' }, nav),
+    h('div', { class: 'settings-content' }, content,
+      h('div', { class: 'settings-close' }, h('button', { onclick: close, title: 'Close' }, icon('close')), h('div', { class: 'esc' }, 'ESC'))));
+  document.getElementById('modals').appendChild(root);
+  document.addEventListener('keydown', onKey, true);
+  show(page);
+}
+
+function row(title, sub, control) {
+  return h('div', { class: 'setting-row' }, h('div', null, h('div', { class: 'sr-title' }, title), sub ? h('div', { class: 'sr-sub' }, sub) : null), control);
+}
+
+function toggle(checked, onChange) {
+  const input = h('input', { type: 'checkbox', checked });
+  input.addEventListener('change', () => onChange(input.checked));
+  return h('label', { class: 'toggle' }, input, h('span'));
+}
+
+// ---------------- account ----------------
+function accountPage(el) {
+  const me = state.users.get(state.me.id) ?? state.me;
+  const nameInput = h('input', { class: 'input', value: me.displayName, maxLength: 32 });
+  const avatarInput = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', hidden: true });
+  let color = me.color;
+
+  const swatches = h('div', { class: 'color-swatches' });
+  const renderSwatches = () => {
+    swatches.innerHTML = '';
+    for (const c of COLORS) {
+      swatches.appendChild(h('button', {
+        class: c === color ? 'selected' : '', style: { background: c }, title: c,
+        onclick: async () => { color = c; renderSwatches(); await save({ color: c }); },
+      }));
+    }
+  };
+  renderSwatches();
+
+  async function save(patch) {
+    try { await call('profile:update', patch); toast('Saved', 'success'); setTimeout(() => accountPage(clear(el)), 50); } catch (e) { toast(e.message, 'error'); }
+  }
+
+  avatarInput.addEventListener('change', async () => {
+    const f = avatarInput.files[0];
+    if (!f) return;
+    if (f.size > 8 * 1024 * 1024) { toast('Avatar must be under 8 MB.', 'error'); return; }
+    try {
+      const att = await uploadFile(f).promise;
+      await save({ avatarId: att.id });
+    } catch (e) { toast(e.message, 'error'); }
+  });
+
+  const cur = h('input', { class: 'input', type: 'password', autocomplete: 'current-password' });
+  const next = h('input', { class: 'input', type: 'password', autocomplete: 'new-password' });
+
+  add(el, 
+    h('h2', null, 'My Account'),
+    h('div', { class: 'account-card' },
+      h('div', { class: 'account-banner', style: { background: me.color } }),
+      h('div', { class: 'account-body' }, avatar(me, 92), h('div', { class: 'an' }, me.displayName, h('div', { class: 'hint', style: { marginTop: 0 } }, `@${me.username}`)))),
+    h('hr', { class: 'sep' }),
+    h('div', { class: 'field' }, h('label', null, 'Display Name'),
+      h('div', { style: { display: 'flex', gap: '8px' } }, nameInput, h('button', { class: 'btn btn-primary', onclick: () => save({ displayName: nameInput.value }) }, 'Save'))),
+    h('div', { class: 'field' }, h('label', null, 'Avatar'),
+      h('div', { style: { display: 'flex', gap: '8px' } },
+        h('button', { class: 'btn btn-primary', onclick: () => avatarInput.click() }, 'Upload Avatar'),
+        me.avatarId ? h('button', { class: 'btn', onclick: () => save({ avatarId: null }) }, 'Remove Avatar') : null),
+      avatarInput),
+    h('div', { class: 'field' }, h('label', null, 'Profile Color'), swatches),
+    h('hr', { class: 'sep' }),
+    h('h3', null, 'Change Password'),
+    h('div', { class: 'grid-2' },
+      h('div', { class: 'field' }, h('label', null, 'Current Password'), cur),
+      h('div', { class: 'field' }, h('label', null, 'New Password'), next)),
+    h('button', {
+      class: 'btn',
+      onclick: async () => {
+        try { await api.post('/api/password', { current: cur.value, next: next.value }); cur.value = ''; next.value = ''; toast('Password changed', 'success'); } catch (e) { toast(e.message, 'error'); }
+      },
+    }, 'Change Password'));
+}
+
+function clear(el) { el.innerHTML = ''; return el; }
+
+// ---------------- voice & video ----------------
+function voicePage(el) {
+  const engine = state.engine;
+  const inputSel = h('select', { class: 'input' });
+  const outputSel = h('select', { class: 'input' });
+  const videoSel = h('select', { class: 'input' });
+
+  async function fillDevices() {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const fill = (sel, kind, current) => {
+      sel.innerHTML = '';
+      sel.appendChild(h('option', { value: '' }, 'Default'));
+      for (const d of devices.filter((x) => x.kind === kind && x.deviceId !== 'default' && x.deviceId !== 'communications')) {
+        sel.appendChild(h('option', { value: d.deviceId, selected: d.deviceId === current }, d.label || `${kind} (${d.deviceId.slice(0, 6)})`));
+      }
+    };
+    fill(inputSel, 'audioinput', settings.inputDevice);
+    fill(outputSel, 'audiooutput', settings.outputDevice);
+    fill(videoSel, 'videoinput', settings.videoDevice);
+  }
+  inputSel.addEventListener('change', () => { setSetting('inputDevice', inputSel.value); restartTest(); });
+  outputSel.addEventListener('change', () => setSetting('outputDevice', outputSel.value));
+  videoSel.addEventListener('change', () => setSetting('videoDevice', videoSel.value));
+
+  const outVol = h('input', { type: 'range', min: 0, max: 200, value: String(Math.round(settings.outputVolume * 100)) });
+  const outVolLabel = h('span', null, `${outVol.value}%`);
+  outVol.addEventListener('input', () => { outVolLabel.textContent = `${outVol.value}%`; setSetting('outputVolume', Number(outVol.value) / 100); });
+
+  // Mic level meter + voice activity threshold.
+  const fill = h('div', { class: 'meter-fill' });
+  const marker = h('div', { class: 'meter-threshold' });
+  const thr = h('input', { type: 'range', min: -100, max: 0, step: 1, value: String(settings.vadThreshold) });
+  const thrLabel = h('span', null, `${settings.vadThreshold} dB`);
+  const placeMarker = () => { marker.style.left = `calc(${settings.vadThreshold + 100}% - 1px)`; };
+  thr.addEventListener('input', () => { setSetting('vadThreshold', Number(thr.value)); thrLabel.textContent = `${thr.value} dB`; placeMarker(); });
+  placeMarker();
+
+  let test = null; // own mic stream when not in voice
+  let loopback = false;
+  const buf = new Float32Array(1024);
+  async function restartTest() {
+    stopTest();
+    if (engine.micStream) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: engine.micConstraints() });
+      const src = engine.ctx.createMediaStreamSource(stream);
+      const an = Object.assign(engine.ctx.createAnalyser(), { fftSize: 1024 });
+      src.connect(an);
+      if (loopback) src.connect(engine.master);
+      test = { stream, src, an };
+      fillDevices();
+    } catch (e) {
+      toast(`Microphone: ${e.message}`, 'error');
+    }
+  }
+  function stopTest() {
+    if (!test) return;
+    test.stream.getTracks().forEach((t) => t.stop());
+    test.src.disconnect();
+    test = null;
+  }
+  const loopBox = toggle(false, (v) => {
+    loopback = v;
+    engine.ctx.resume();
+    if (test) { if (v) test.src.connect(engine.master); else { test.src.disconnect(); test.src.connect(test.an); } }
+  });
+
+  let raf = 0;
+  const tick = () => {
+    const level = engine.micStream ? engine.localLevel : test ? VoiceEngine.rmsDb(test.an, buf) : -100;
+    fill.style.width = `${Math.max(0, level + 100)}%`;
+    fill.classList.toggle('hot', level > settings.vadThreshold);
+    raf = requestAnimationFrame(tick);
+  };
+  tick();
+  restartTest();
+  fillDevices();
+
+  const modeCard = (mode, title, sub) => {
+    const radio = h('input', { type: 'radio', name: 'inmode', checked: settings.inputMode === mode });
+    radio.addEventListener('change', () => { setSetting('inputMode', mode); voicePage(clear(el)); });
+    return h('label', { class: `radio-card ${settings.inputMode === mode ? 'selected' : ''}` }, radio,
+      h('div', null, h('div', { class: 'rc-title' }, title), h('div', { class: 'rc-sub' }, sub)));
+  };
+
+  const pttDelay = h('input', { type: 'range', min: 0, max: 1000, step: 20, value: String(settings.pttReleaseDelay) });
+  const pttDelayLabel = h('span', null, `${settings.pttReleaseDelay} ms`);
+  pttDelay.addEventListener('input', () => { setSetting('pttReleaseDelay', Number(pttDelay.value)); pttDelayLabel.textContent = `${pttDelay.value} ms`; });
+
+  // Camera preview
+  let camStream = null;
+  const preview = h('div', { class: 'cam-preview', hidden: true });
+  const camBtn = h('button', {
+    class: 'btn',
+    onclick: async () => {
+      if (camStream) { stopCam(); return; }
+      try {
+        camStream = await navigator.mediaDevices.getUserMedia({ video: { deviceId: settings.videoDevice ? { exact: settings.videoDevice } : undefined } });
+        const v = h('video', { autoplay: true, muted: true, playsInline: true });
+        v.srcObject = camStream;
+        preview.innerHTML = '';
+        preview.appendChild(v);
+        preview.hidden = false;
+        camBtn.textContent = 'Stop Preview';
+        fillDevices();
+      } catch (e) { toast(`Camera: ${e.message}`, 'error'); }
+    },
+  }, 'Test Video');
+  function stopCam() {
+    camStream?.getTracks().forEach((t) => t.stop());
+    camStream = null;
+    preview.hidden = true;
+    preview.innerHTML = '';
+    camBtn.textContent = 'Test Video';
+  }
+
+  const ptt = bindingsFor().ptt;
+  add(el, 
+    h('h2', null, 'Voice Settings'),
+    h('div', { class: 'grid-2' },
+      h('div', { class: 'field' }, h('label', null, 'Input Device'), inputSel),
+      h('div', { class: 'field' }, h('label', null, 'Output Device'), outputSel)),
+    h('div', { class: 'field' }, h('label', null, h('span', null, 'Output Volume '), outVolLabel), outVol),
+    h('div', { class: 'field' },
+      h('label', null, 'Mic Test'),
+      h('div', { class: 'hint', style: { marginTop: 0 } }, engine.micStream ? 'The meter below shows your live voice-channel mic.' : 'Talk and watch the meter below. Turn on "Hear myself" to listen back.'),
+      row('Hear myself', 'Plays your mic back to you (use headphones).', loopBox)),
+    h('hr', { class: 'sep' }),
+    h('div', { class: 'field' }, h('label', null, 'Input Mode'),
+      modeCard('vad', 'Voice Activity', 'Transmit automatically when you talk above the sensitivity threshold.'),
+      modeCard('ptt', 'Push to Talk', isDesktop() ? 'Hold a key to talk. Works even while a game is focused.' : 'Hold a key to talk. Works only while this tab is focused; get the desktop app for global hotkeys.')),
+    settings.inputMode === 'vad'
+      ? h('div', { class: 'field' },
+        h('label', null, h('span', null, 'Input Sensitivity '), thrLabel),
+        h('div', { class: 'vad-slider' }, h('div', { class: 'meter' }, fill, marker), thr),
+        h('div', { class: 'hint' }, 'Drag to set the threshold. The bar turns green when you\'d be transmitting.'))
+      : h('div', null,
+        h('div', { class: 'field' }, h('label', null, 'Push to Talk Shortcut'),
+          h('div', { class: 'hint', style: { marginTop: 0 } }, ptt ? `Currently: ${ptt.label}` : 'Not set!', ' Change it in ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); document.querySelectorAll('.settings-nav-item')[2]?.click(); } }, 'Keybinds'), '.'),
+          h('div', { class: 'meter' }, fill)),
+        h('div', { class: 'hint' }, 'The meter shows your mic level. You only transmit while holding the key.'),
+        h('div', { class: 'field' }, h('label', null, h('span', null, 'Push to Talk Release Delay '), pttDelayLabel), pttDelay)),
+    h('hr', { class: 'sep' }),
+    h('h3', null, 'Voice Processing'),
+    row('Echo Cancellation', null, toggle(settings.echoCancellation, (v) => { setSetting('echoCancellation', v); restartTest(); })),
+    row('Noise Suppression', 'Filters background noise like fans and keyboards.', toggle(settings.noiseSuppression, (v) => { setSetting('noiseSuppression', v); restartTest(); })),
+    row('Automatic Gain Control', null, toggle(settings.autoGainControl, (v) => { setSetting('autoGainControl', v); restartTest(); })),
+    h('hr', { class: 'sep' }),
+    h('h2', null, 'Video Settings'),
+    h('div', { class: 'field' }, h('label', null, 'Camera'), videoSel),
+    camBtn,
+    preview,
+  );
+
+  pageCleanup = () => { cancelAnimationFrame(raf); stopTest(); stopCam(); };
+}
+
+// ---------------- keybinds ----------------
+function keybindsPage(el) {
+  const rowFor = (action, title, sub) => {
+    const b = bindingsFor()[action];
+    const label = h('span', { class: `kb-label ${b ? '' : 'empty'}` }, b?.label ?? 'No keybind set');
+    const box = h('div', { class: 'keybind', title: 'Click to record a new shortcut' }, label, h('button', { class: 'btn btn-sm' }, b ? 'Edit' : 'Record'));
+    box.addEventListener('click', async () => {
+      if (box.classList.contains('recording')) { cancelRecording(); return; }
+      box.classList.add('recording');
+      label.classList.remove('empty');
+      label.textContent = 'Press a key, combo, or mouse button… (Esc cancels)';
+      const res = await recordBinding();
+      box.classList.remove('recording');
+      if (res && res.codes?.length) setBinding(action, res);
+      keybindsPage(clear(el));
+    });
+    return h('div', { class: 'keybind-row' },
+      h('div', null, h('div', { class: 'sr-title' }, title), h('div', { class: 'sr-sub' }, sub)),
+      box,
+      b ? h('button', { class: 'icon-btn', title: 'Remove', onclick: () => { setBinding(action, null); keybindsPage(clear(el)); } }, icon('close')) : h('span'));
+  };
+  add(el, 
+    h('h2', null, 'Keybinds'),
+    isDesktop()
+      ? h('div', { class: 'notice' }, 'These shortcuts are global: they work even when a game or another app is focused. Mouse side buttons are supported.')
+      : h('div', { class: 'notice warn' }, 'In a browser these shortcuts only work while this tab is focused. Use the Campfire desktop app for global push-to-talk.'),
+    rowFor('ptt', 'Push to Talk', 'Hold to transmit (switch Input Mode to Push to Talk in Voice & Video).'),
+    rowFor('mute', 'Toggle Mute', 'Mute or unmute your microphone.'),
+    rowFor('deafen', 'Toggle Deafen', 'Stop hearing everyone (and mute yourself).'),
+    settings.inputMode !== 'ptt' && bindingsFor().ptt
+      ? h('div', { class: 'notice warn', style: { marginTop: '20px' } }, 'You have a Push to Talk key, but your Input Mode is Voice Activity. ',
+        h('a', { href: '#', onclick: (e) => { e.preventDefault(); setSetting('inputMode', 'ptt'); keybindsPage(clear(el)); } }, 'Switch to Push to Talk'))
+      : null);
+  pageCleanup = () => cancelRecording();
+}
+
+// ---------------- notifications ----------------
+function notificationsPage(el) {
+  const sel = h('select', { class: 'input', style: { width: '220px' } },
+    [['all', 'All messages'], ['mentions', 'Only @mentions and replies'], ['none', 'Nothing']].map(([v, l]) => h('option', { value: v, selected: settings.notifications === v }, l)));
+  sel.addEventListener('change', () => {
+    setSetting('notifications', sel.value);
+    if (sel.value !== 'none' && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+  });
+  add(el, 
+    h('h2', null, 'Notifications'),
+    row('Desktop notifications', 'When to notify you about messages in channels you aren\'t looking at.', sel),
+    row('Sounds', 'Join/leave, mute and message sounds.', toggle(settings.sounds, (v) => setSetting('sounds', v))),
+    'Notification' in window && Notification.permission === 'denied'
+      ? h('div', { class: 'notice warn', style: { marginTop: '16px' } }, 'Notifications are blocked by your browser for this site.')
+      : null);
+}
+
+// ---------------- desktop app ----------------
+function appPage(el) {
+  add(el, 
+    h('h2', null, 'Desktop App'),
+    row('Server', location.origin, h('button', { class: 'btn', onclick: () => window.desktop.changeServer() }, 'Change Server')),
+    row('Start with Windows', 'Launch Campfire minimized when you log in.',
+      toggle(false, (v) => window.desktop.setAutoStart?.(v))),
+    h('div', { class: 'hint', style: { marginTop: '16px' } }, `Desktop app ${window.desktop.version ?? ''} on ${window.desktop.platform}`));
+  window.desktop.getAutoStart?.().then((v) => { const i = el.querySelectorAll('.toggle input')[0]; if (i) i.checked = v; });
+}

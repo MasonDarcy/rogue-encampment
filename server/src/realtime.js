@@ -1,0 +1,289 @@
+import { Server } from 'socket.io';
+import { config } from './config.js';
+import { db, sql, publicUser, publicChannel, hydrateMessages } from './db.js';
+import { parseCookies, userFromToken } from './auth.js';
+import { deleteAttachmentFiles } from './files.js';
+import { sharedEvents } from './shared.js';
+import { attachModules } from './modules.js';
+import { attachFeeds } from './feeds.js';
+
+class UserError extends Error {}
+const fail = (msg) => { throw new UserError(msg); };
+const isId = (v) => Number.isInteger(v) && v > 0;
+const isStreamId = (v) => v === null || (typeof v === 'string' && v.length > 0 && v.length <= 100);
+
+const COLORS = ['#5865f2', '#eb459e', '#3ba55c', '#faa61a', '#ed4245', '#9b59b6', '#1abc9c', '#e67e22', '#3498db', '#e91e63'];
+export const randomColor = () => COLORS[Math.floor(Math.random() * COLORS.length)];
+
+export function attachRealtime(httpServer) {
+  const io = new Server(httpServer, {
+    maxHttpBufferSize: 2 * 1024 * 1024, // whiteboard strokes can be a few hundred KB
+    serveClient: true,
+    // Reject cross-origin websocket connections (defence against cross-site websocket hijacking).
+    allowRequest: (req, cb) => {
+      const origin = req.headers.origin;
+      if (!origin) return cb(null, true);
+      try { cb(null, new URL(origin).host === req.headers.host); } catch { cb(null, false); }
+    },
+  });
+
+  /** userId -> Set<socketId> */
+  const online = new Map();
+  /** userId -> { userId, channelId, socketId, muted, deafened, camera, screen } */
+  const voice = new Map();
+
+  const voiceSnapshot = () => [...voice.values()].map(({ socketId, watchers, ...rest }) => ({ ...rest, viewers: [...(watchers ?? [])] }));
+  const broadcastVoice = () => io.emit('voice:states', voiceSnapshot());
+
+  function leaveVoice(userId, { notifySelf = false } = {}) {
+    const v = voice.get(userId);
+    if (!v) return;
+    voice.delete(userId);
+    for (const other of voice.values()) other.watchers?.delete(userId);
+    const s = io.sockets.sockets.get(v.socketId);
+    if (s) {
+      s.leave(`voice:${v.channelId}`);
+      if (notifySelf) s.emit('voice:kicked');
+    }
+    io.to(`voice:${v.channelId}`).emit('voice:peer-left', { userId, channelId: v.channelId });
+    broadcastVoice();
+  }
+
+  sharedEvents.on('changed', (d) => io.emit('shared:changed', d));
+  const modules = attachModules(io);
+  const feeds = attachFeeds(io);
+
+  io.use((socket, next) => {
+    const user = userFromToken(parseCookies(socket.handshake.headers.cookie).sid);
+    if (!user) return next(new Error('unauthorized'));
+    socket.data.userId = user.id;
+    next();
+  });
+
+  io.on('connection', (socket) => {
+    const userId = socket.data.userId;
+    const me = () => sql('SELECT * FROM users WHERE id = ?').get(userId);
+
+    function on(event, handler) {
+      socket.on(event, async (payload, ack) => {
+        if (typeof ack !== 'function') ack = () => {};
+        try {
+          const result = await handler(payload && typeof payload === 'object' ? payload : {});
+          ack(result ?? { ok: true });
+        } catch (e) {
+          if (e instanceof UserError || e.expose) ack({ error: e.message });
+          else { console.error(`[${event}]`, e); ack({ error: 'Internal error' }); }
+        }
+      });
+    }
+
+    // ---- presence ----
+    const wasOnline = online.has(userId);
+    if (!wasOnline) online.set(userId, new Set());
+    online.get(userId).add(socket.id);
+    if (!wasOnline) socket.broadcast.emit('presence', { userId, online: true });
+
+    // ---- initial state ----
+    const lastIds = {};
+    for (const r of sql('SELECT channel_id, MAX(id) AS last FROM messages GROUP BY channel_id').all()) lastIds[r.channel_id] = r.last;
+    socket.emit('init', {
+      me: publicUser(me()),
+      server: { name: config.serverName, maxUploadBytes: config.maxUploadBytes },
+      users: sql('SELECT * FROM users ORDER BY display_name').all().map((u) => ({ ...publicUser(u), online: online.has(u.id) })),
+      channels: sql('SELECT * FROM channels ORDER BY position, id').all().map(publicChannel),
+      voice: voiceSnapshot(),
+      lastMessageIds: lastIds,
+      ...modules.initPayload(),
+      ...feeds.initPayload(),
+    });
+
+    modules.register(socket, on, me);
+    feeds.register(socket, on);
+
+    // ---- messages ----
+    on('messages:fetch', ({ channelId, before }) => {
+      if (!isId(channelId)) fail('Bad channel');
+      const rows = before && isId(before)
+        ? sql('SELECT * FROM messages WHERE channel_id = ? AND id < ? ORDER BY id DESC LIMIT 50').all(channelId, before)
+        : sql('SELECT * FROM messages WHERE channel_id = ? ORDER BY id DESC LIMIT 50').all(channelId);
+      return { messages: hydrateMessages(rows.reverse()), hasMore: rows.length === 50 };
+    });
+
+    on('message:send', ({ channelId, content, attachmentIds, replyTo }) => {
+      const ch = isId(channelId) && sql('SELECT * FROM channels WHERE id = ?').get(channelId);
+      if (!ch || ch.type !== 'text') fail('Unknown channel');
+      content = typeof content === 'string' ? content.trim() : '';
+      if (content.length > 4000) fail('Message too long (4000 max)');
+      const ids = Array.isArray(attachmentIds) ? attachmentIds.filter((x) => typeof x === 'string').slice(0, 10) : [];
+      if (!content && !ids.length) fail('Empty message');
+      for (const id of ids) {
+        const a = sql('SELECT * FROM attachments WHERE id = ?').get(id);
+        if (!a || a.uploader_id !== userId || a.message_id !== null) fail('Invalid attachment');
+      }
+      const reply = isId(replyTo) ? sql('SELECT id FROM messages WHERE id = ? AND channel_id = ?').get(replyTo, channelId) : null;
+      const r = sql('INSERT INTO messages (channel_id, user_id, content, reply_to, created_at) VALUES (?, ?, ?, ?, ?)')
+        .run(channelId, userId, content, reply ? reply.id : null, Date.now());
+      const msgId = Number(r.lastInsertRowid);
+      for (const id of ids) sql('UPDATE attachments SET message_id = ? WHERE id = ?').run(msgId, id);
+      const [msg] = hydrateMessages([sql('SELECT * FROM messages WHERE id = ?').get(msgId)]);
+      io.emit('message:new', msg);
+      return { message: msg };
+    });
+
+    on('message:edit', ({ id, content }) => {
+      const m = isId(id) && sql('SELECT * FROM messages WHERE id = ?').get(id);
+      if (!m || m.user_id !== userId) fail('Cannot edit that message');
+      content = typeof content === 'string' ? content.trim() : '';
+      if (!content || content.length > 4000) fail('Invalid content');
+      sql('UPDATE messages SET content = ?, edited_at = ? WHERE id = ?').run(content, Date.now(), id);
+      const [msg] = hydrateMessages([sql('SELECT * FROM messages WHERE id = ?').get(id)]);
+      io.emit('message:update', msg);
+    });
+
+    on('message:delete', ({ id }) => {
+      const m = isId(id) && sql('SELECT * FROM messages WHERE id = ?').get(id);
+      if (!m || (m.user_id !== userId && !me().is_admin)) fail('Cannot delete that message');
+      const atts = sql('SELECT id FROM attachments WHERE message_id = ?').all(id);
+      sql('DELETE FROM attachments WHERE message_id = ?').run(id);
+      sql('DELETE FROM messages WHERE id = ?').run(id);
+      deleteAttachmentFiles(atts);
+      io.emit('message:delete', { id, channelId: m.channel_id });
+    });
+
+    on('typing', ({ channelId }) => {
+      if (isId(channelId)) socket.broadcast.emit('typing', { channelId, userId });
+    });
+
+    // ---- channels ----
+    on('channel:create', ({ name, type }) => {
+      if (type !== 'text' && type !== 'voice') fail('Bad type');
+      name = typeof name === 'string' ? name.trim() : '';
+      if (type === 'text') name = name.toLowerCase().replace(/\s+/g, '-').replace(/[^\p{L}\p{N}_-]/gu, '');
+      if (!name || name.length > 50) fail('Channel name must be 1-50 characters');
+      const pos = (sql('SELECT MAX(position) AS p FROM channels').get().p ?? 0) + 1;
+      const r = sql('INSERT INTO channels (name, type, position, created_at) VALUES (?, ?, ?, ?)').run(name, type, pos, Date.now());
+      const ch = publicChannel(sql('SELECT * FROM channels WHERE id = ?').get(Number(r.lastInsertRowid)));
+      io.emit('channel:create', ch);
+      return { channel: ch };
+    });
+
+    on('channel:update', ({ id, name, topic }) => {
+      const ch = isId(id) && sql('SELECT * FROM channels WHERE id = ?').get(id);
+      if (!ch) fail('Unknown channel');
+      if (typeof name === 'string') {
+        name = name.trim();
+        if (ch.type === 'text') name = name.toLowerCase().replace(/\s+/g, '-').replace(/[^\p{L}\p{N}_-]/gu, '');
+        if (!name || name.length > 50) fail('Channel name must be 1-50 characters');
+      } else name = ch.name;
+      topic = typeof topic === 'string' ? topic.trim().slice(0, 300) : ch.topic;
+      sql('UPDATE channels SET name = ?, topic = ? WHERE id = ?').run(name, topic, id);
+      io.emit('channel:update', publicChannel(sql('SELECT * FROM channels WHERE id = ?').get(id)));
+    });
+
+    on('channel:delete', ({ id }) => {
+      if (!me().is_admin) fail('Only admins can delete channels');
+      const ch = isId(id) && sql('SELECT * FROM channels WHERE id = ?').get(id);
+      if (!ch) fail('Unknown channel');
+      for (const v of [...voice.values()]) if (v.channelId === id) leaveVoice(v.userId, { notifySelf: true });
+      const atts = sql('SELECT a.id FROM attachments a JOIN messages m ON m.id = a.message_id WHERE m.channel_id = ?').all(id);
+      db.exec('BEGIN');
+      try {
+        sql('DELETE FROM attachments WHERE message_id IN (SELECT id FROM messages WHERE channel_id = ?)').run(id);
+        sql('DELETE FROM messages WHERE channel_id = ?').run(id);
+        sql('DELETE FROM channels WHERE id = ?').run(id);
+        db.exec('COMMIT');
+      } catch (e) { db.exec('ROLLBACK'); throw e; }
+      deleteAttachmentFiles(atts);
+      io.emit('channel:delete', { id });
+    });
+
+    // ---- profile ----
+    on('profile:update', ({ displayName, color, avatarId }) => {
+      const u = me();
+      let name = u.display_name, col = u.color, av = u.avatar_id;
+      if (displayName !== undefined) {
+        name = typeof displayName === 'string' ? displayName.trim() : '';
+        if (!name || name.length > 32) fail('Display name must be 1-32 characters');
+      }
+      if (color !== undefined) {
+        if (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) fail('Bad color');
+        col = color;
+      }
+      if (avatarId !== undefined) {
+        if (avatarId === null) av = null;
+        else {
+          const a = typeof avatarId === 'string' && sql('SELECT * FROM attachments WHERE id = ?').get(avatarId);
+          if (!a || a.uploader_id !== userId || !a.mime.startsWith('image/')) fail('Bad avatar');
+          av = a.id;
+        }
+      }
+      sql('UPDATE users SET display_name = ?, color = ?, avatar_id = ? WHERE id = ?').run(name, col, av, userId);
+      io.emit('user:update', { ...publicUser(me()), online: true });
+    });
+
+    // ---- voice ----
+    on('voice:join', ({ channelId, muted, deafened }) => {
+      const ch = isId(channelId) && sql('SELECT * FROM channels WHERE id = ?').get(channelId);
+      if (!ch || ch.type !== 'voice') fail('Unknown voice channel');
+      const existing = voice.get(userId);
+      if (existing) leaveVoice(userId, { notifySelf: existing.socketId !== socket.id });
+      const peers = [...voice.values()].filter((v) => v.channelId === channelId).map((v) => v.userId);
+      voice.set(userId, { userId, channelId, socketId: socket.id, muted: !!muted, deafened: !!deafened, camera: null, screen: null, watchers: new Set(), joinedAt: Date.now() });
+      socket.join(`voice:${channelId}`);
+      socket.to(`voice:${channelId}`).emit('voice:peer-joined', { userId, channelId });
+      broadcastVoice();
+      return { peers };
+    });
+
+    on('voice:leave', () => {
+      const v = voice.get(userId);
+      if (v && v.socketId === socket.id) leaveVoice(userId);
+    });
+
+    on('voice:state', ({ muted, deafened, camera, screen }) => {
+      const v = voice.get(userId);
+      if (!v || v.socketId !== socket.id) return;
+      if (muted !== undefined) v.muted = !!muted;
+      if (deafened !== undefined) v.deafened = !!deafened;
+      if (camera !== undefined) { if (!isStreamId(camera)) fail('bad'); v.camera = camera; }
+      if (screen !== undefined) { if (!isStreamId(screen)) fail('bad'); v.screen = screen; if (!screen) v.watchers.clear(); }
+      broadcastVoice();
+    });
+
+    // Relay WebRTC signaling (SDP/ICE) between two users in the same voice channel.
+    on('voice:signal', ({ to, data }) => {
+      const from = voice.get(userId);
+      const target = isId(to) && voice.get(to);
+      if (!from || from.socketId !== socket.id || !target || target.channelId !== from.channelId) return;
+      io.to(target.socketId).emit('voice:signal', { from: userId, data });
+    });
+
+    // A viewer opts in/out of receiving someone's screen share (saves the streamer's upload bandwidth).
+    on('stream:watch', ({ userId: target, watching }) => {
+      const from = voice.get(userId);
+      const t = isId(target) && voice.get(target);
+      if (!from || !t || t.channelId !== from.channelId) return;
+      io.to(t.socketId).emit('stream:viewer', { viewerId: userId, watching: !!watching });
+      if (watching) t.watchers.add(userId); else t.watchers.delete(userId);
+      broadcastVoice();
+    });
+
+    socket.on('disconnect', () => {
+      const v = voice.get(userId);
+      if (v && v.socketId === socket.id) leaveVoice(userId);
+      const set = online.get(userId);
+      if (set) {
+        set.delete(socket.id);
+        if (!set.size) {
+          online.delete(userId);
+          io.emit('presence', { userId, online: false });
+        }
+      }
+    });
+  });
+
+  return {
+    io,
+    onUserCreated(u) { io.emit('user:update', { ...publicUser(u), online: false }); },
+  };
+}

@@ -1,0 +1,188 @@
+import { state, call, on, user } from './state.js';
+import { h, add, iconBtn, avatar, toast } from './util.js';
+import { icon } from './icons.js';
+import { openModal, confirmDialog, promptDialog } from './ui.js';
+import { tuneMusic } from './audioHub.js';
+
+/**
+ * Activities: shared interactive things that live in the sidebar (a whiteboard, the Game of Life…).
+ *
+ * This file is the frame every activity sits in: the header, who's here, joining and leaving,
+ * and the live connection. An activity module only exports `mount(container, ctx)` and gets:
+ *   ctx.snapshot        the state when it opened
+ *   ctx.send(op)        an operation for the server (persisted + broadcast); returns a promise
+ *   ctx.ephemeral(data) a throwaway live message to everyone else here (cursors, previews)
+ *   ctx.onOp(fn)        operations from others (or from the server, e.g. a simulation tick)
+ *   ctx.onEphemeral(fn) ephemeral messages: fn(data, fromUserId)
+ *   ctx.module, ctx.me, ctx.user(id)
+ * and returns { destroy() }.
+ *
+ * To add an activity: write activities/<name>.js and add an entry below (plus a server type in
+ * server/src/modules/ if it needs to store or simulate anything).
+ */
+
+export const ACTIVITY_TYPES = {
+  whiteboard: {
+    label: 'Whiteboard',
+    icon: 'wbPen',
+    blurb: 'Draw, sketch and paste screenshots together, live. Smart pen snaps rough shapes into neat ones.',
+    load: () => import('./activities/whiteboard.js'),
+  },
+  life: {
+    label: 'Game of Life',
+    icon: 'grid',
+    blurb: 'Conway\'s cellular automaton. Draw cells or drop in famous patterns and watch them evolve together.',
+    load: () => import('./activities/life.js'),
+  },
+  scrabble: {
+    label: 'Scrabble',
+    icon: 'tile',
+    blurb: 'Friends Scrabble on the Warcraft II field: pick a hero, spend war powers and charms. Each Scrabble activity is its own game.',
+    load: () => import('./activities/scrabble.js'),
+  },
+  music: {
+    label: 'Music',
+    icon: 'music',
+    blurb: 'Listen together in sync. Shared visualiser and an effects rack: speed, pitch, filters, echo, reverb. Anyone can twist the knobs.',
+    load: () => import('./activities/music.js'),
+  },
+};
+
+export function mountActivity(container, id) {
+  const m = state.modules.get(id);
+  const type = ACTIVITY_TYPES[m?.type];
+  const header = h('div', { class: 'main-header' });
+  const body = h('div', { class: 'activity-body' }, h('div', { class: 'stage-empty' }, 'Loading…'));
+  add(container, header, body);
+
+  const opHandlers = new Set();
+  const ephHandlers = new Set();
+  let inner = null;
+  let destroyed = false;
+
+  function renderHeader() {
+    const mod = state.modules.get(id);
+    if (!mod) return;
+    header.innerHTML = '';
+    const here = state.modulePresence.get(id) ?? [];
+    const canDelete = mod.createdBy === state.me.id || state.me.isAdmin;
+    add(header,
+      h('span', { class: 'ch-icon' }, icon(type?.icon ?? 'activity', 22)),
+      h('span', { class: 'title' }, mod.name),
+      h('span', { class: 'topic' }, type?.label ?? mod.type),
+      h('div', { class: 'presence-stack', title: here.map((u) => user(u)?.displayName).join(', ') }, here.slice(0, 6).map((u) => avatar(user(u), 24))),
+      iconBtn('edit', 'Rename', renameDialog),
+      canDelete ? iconBtn('trash', 'Delete activity', deleteDialog, 'danger') : null);
+  }
+
+  async function renameDialog() {
+    const mod = state.modules.get(id);
+    const name = await promptDialog({ title: 'Rename', label: 'Name', value: mod.name, confirmLabel: 'Rename' });
+    if (name && name !== mod.name) call('mod:rename', { id, name }).catch((e) => toast(e.message, 'error'));
+  }
+
+  async function deleteDialog() {
+    const mod = state.modules.get(id);
+    if (await confirmDialog({ title: 'Delete activity', message: `Delete "${mod.name}" for everyone? Its contents are gone for good.`, confirmLabel: 'Delete' })) {
+      call('mod:delete', { id }).catch((e) => toast(e.message, 'error'));
+    }
+  }
+
+  const onOp = ({ id: mid, from, op }) => { if (mid === id) for (const fn of opHandlers) fn(op, from); };
+  const onEph = ({ id: mid, from, data }) => { if (mid === id) for (const fn of ephHandlers) fn(data, from); };
+  state.socket.on('mod:op', onOp);
+  state.socket.on('mod:ephemeral', onEph);
+  const offs = [on('modules', renderHeader), on('users', renderHeader)];
+  renderHeader();
+
+  // Music lives in the audio hub so it keeps playing when you look elsewhere; this is just its console.
+  async function openMusic() {
+    body.innerHTML = '';
+    body.appendChild(h('div', { class: 'stage-empty' }, 'Tuning in…'));
+    try {
+      const [sess, impl] = await Promise.all([tuneMusic(id), type.load()]);
+      if (destroyed) return;
+      body.innerHTML = '';
+      inner = impl.mount(body, sess.engine, {
+        user,
+        onTuneOut: () => {
+          inner?.destroy();
+          inner = null;
+          sess.stop();
+          body.innerHTML = '';
+          body.appendChild(h('div', { class: 'stage-empty' }, h('h2', null, 'Tuned out'), h('p', null, 'The music carries on for anyone still listening.'),
+            h('button', { class: 'btn btn-primary', onclick: openMusic }, 'Tune back in')));
+        },
+      });
+    } catch (e) {
+      body.innerHTML = '';
+      body.appendChild(h('div', { class: 'stage-empty' }, `Couldn't open this activity: ${e.message}`));
+    }
+  }
+
+  (async () => {
+    if (m?.type === 'music') { await openMusic(); return; }
+    if (!type) { body.innerHTML = ''; body.appendChild(h('div', { class: 'stage-empty' }, 'This activity type isn\'t available in this version.')); return; }
+    try {
+      const [{ module, snapshot }, impl] = await Promise.all([call('mod:join', { id }), type.load()]);
+      if (destroyed) { call('mod:leave', { id }).catch(() => {}); return; }
+      body.innerHTML = '';
+      inner = impl.mount(body, {
+        module,
+        snapshot,
+        me: state.me,
+        user,
+        send: (op) => call('mod:op', { id, op }),
+        ephemeral: (data) => state.socket.volatile.emit('mod:ephemeral', { id, data }),
+        onOp: (fn) => opHandlers.add(fn),
+        onEphemeral: (fn) => ephHandlers.add(fn),
+      });
+    } catch (e) {
+      body.innerHTML = '';
+      body.appendChild(h('div', { class: 'stage-empty' }, `Couldn't open this activity: ${e.message}`));
+    }
+  })();
+
+  return {
+    refreshHeader: renderHeader,
+    destroy() {
+      destroyed = true;
+      inner?.destroy?.();
+      offs.forEach((f) => f());
+      state.socket.off('mod:op', onOp);
+      state.socket.off('mod:ephemeral', onEph);
+      if (m?.type !== 'music' && state.socket.connected) call('mod:leave', { id }).catch(() => {});
+    },
+  };
+}
+
+export function createActivityDialog(onCreated, initial = 'whiteboard') {
+  let selected = initial;
+  const name = h('input', { class: 'input', placeholder: ACTIVITY_TYPES[initial]?.label ?? 'Whiteboard', maxLength: 50 });
+  const cards = h('div');
+  const renderCards = () => {
+    cards.innerHTML = '';
+    for (const [key, t] of Object.entries(ACTIVITY_TYPES)) {
+      const radio = h('input', { type: 'radio', name: 'acttype', checked: key === selected });
+      radio.addEventListener('change', () => { selected = key; name.placeholder = t.label; renderCards(); });
+      cards.appendChild(h('label', { class: `radio-card ${key === selected ? 'selected' : ''}` }, icon(t.icon, 28),
+        h('div', { style: { flex: 1 } }, h('div', { class: 'rc-title' }, t.label), h('div', { class: 'rc-sub' }, t.blurb)), radio));
+    }
+  };
+  renderCards();
+  const err = h('div', { class: 'error-text', hidden: true });
+  const submit = async () => {
+    try {
+      const { module } = await call('mod:create', { type: selected, name: name.value.trim() || ACTIVITY_TYPES[selected].label });
+      onCreated?.(module);
+    } catch (e) { err.textContent = e.message; err.hidden = false; return false; }
+  };
+  const m = openModal({
+    title: 'Start an Activity',
+    body: h('div', null,
+      h('div', { class: 'field' }, h('label', null, 'Type'), cards),
+      h('div', { class: 'field' }, h('label', null, 'Name'), name, err)),
+    actions: [{ label: 'Cancel', kind: 'link' }, { label: 'Create', kind: 'primary', onClick: submit }],
+  });
+  name.addEventListener('keydown', async (e) => { if (e.key === 'Enter' && (await submit()) !== false) m.close(); });
+}

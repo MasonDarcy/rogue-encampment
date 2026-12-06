@@ -1,0 +1,180 @@
+# Campfire
+
+A private, self-hosted Discord-style chat app for a small group of friends on a ZeroTier network.
+
+- **Text channels**: markdown, replies, edit/delete, typing indicators, unread markers, @mentions, desktop notifications
+- **File sharing in chat**: drag-and-drop, paste, or the **+** button. Up to 10 files per message and 2 GB each by default. Inline previews for images, video and audio.
+- **Shared Files tab**: a shared folder tree for the whole group. Upload files or entire folders (up to 200 GB per file by default), with progress, speed and retry. Preview images, video, audio and text, download files or whole folders as .zip, rename, move by drag-and-drop, search everything, and post a link to any file in a channel.
+- **Voice channels**: voice activity or push-to-talk, mute/deafen, per-user volume (0–200%), speaking indicators, noise suppression and echo cancellation
+- **Global hotkeys** (desktop app): push-to-talk, toggle mute and toggle deafen. They work while a game is focused and support key combos and mouse side buttons.
+- **Video**: webcams, plus screen and window sharing with audio. Quality goes from 720p30 up to 1440p60 or source. Friends opt in with **Watch Stream**, so you only upload video to the people actually watching.
+
+## How it fits together
+
+```
+ friend's PC                    host PC (runs the server)                 friend's PC
+┌─────────────┐  HTTPS + WSS  ┌──────────────────────────────┐  HTTPS + WSS ┌─────────────┐
+│ Campfire app│◀────────────▶│ server/ (Node, SQLite, files) │◀───────────▶│ Campfire app│
+└──────┬──────┘   chat, files,└──────────────────────────────┘   signaling  └──────┬──────┘
+       │          signaling                                                         │
+       └──────────────── WebRTC voice / video / screen (peer-to-peer) ──────────────┘
+                         all over the ZeroTier virtual network
+```
+
+- **server/**: one person runs it. It stores accounts, messages and files in `server/data/` and relays WebRTC signaling. It also serves the web client.
+- **desktop/**: the Electron app everyone installs. It loads the client from the server and adds global hotkeys, the screen/window picker, tray and auto-start.
+- A browser also works at `https://<server-zerotier-ip>:8443`, but hotkeys only work while that tab is focused.
+
+## Security model (and why ZeroTier helps)
+
+| Layer | What it does |
+|---|---|
+| **ZeroTier** | Only devices you authorize in ZeroTier Central can reach the server or each other. All traffic is encrypted end-to-end by ZeroTier. |
+| **Bind address** | By default the server listens **only on the ZeroTier interface**. It isn't reachable from your LAN, Wi-Fi or the internet even if your firewall is open. |
+| **TLS** | The server generates a self-signed certificate. The desktop app pins it on first connect (trust-on-first-use) and warns loudly if it changes. HTTPS is also required for mic, camera and screen access. |
+| **Accounts** | Registering needs the **invite code** printed by the server. Passwords are hashed with scrypt, logins are rate-limited, and sessions use HttpOnly, SameSite=Strict cookies. |
+| **Media** | WebRTC voice and video are DTLS-SRTP encrypted peer-to-peer, inside ZeroTier's encryption. They never touch a third-party server. No STUN/TURN is used, because ZeroTier gives every peer a direct route. |
+| **Uploads** | Files are served only to logged-in users. Risky types (HTML, SVG, …) are forced to download and sandboxed by CSP, so an upload can never run script. |
+| **Desktop app** | Context isolation and sandboxing are on. Only the configured server's pages can use the app bridge. Raw keystrokes never leave the native process: the page only learns "PTT down/up". |
+
+Things to know:
+- Anyone with the invite code **and** ZeroTier access can register. Change the code in `server/data/config.json` after everyone has joined, then restart.
+- The first person to register becomes the admin, who can delete channels and anyone's messages.
+- Back up `server/data/`. It holds the database, uploads and the TLS key.
+
+## Setup
+
+### 1. Host: run the server
+
+You need [Node.js 22.13+](https://nodejs.org) and ZeroTier joined to your network.
+
+```powershell
+cd server
+npm install
+npm start          # or double-click start-server.bat
+```
+
+It prints something like:
+
+```
+  URL:          https://10.62.26.7:8443
+  Invite code:  Xy7...           <- give this to friends
+  Cert:         sha256/i6A2...   <- friends compare this on first connect
+```
+
+If Windows Firewall prompts you, allow access on **Private** networks. Alternatively, run `allow-firewall.ps1` as Administrator to open the port on the ZeroTier adapter only.
+
+Optional settings go in `server/data/config.json` or environment variables:
+
+| Setting | Env var | Default |
+|---|---|---|
+| `port` | `PORT` | `8443` |
+| `host` | `HOST` | your ZeroTier IP (auto-detected) |
+| `serverName` | `SERVER_NAME` | `The Campfire` |
+| `joinCode` | `JOIN_CODE` | random |
+| `maxUploadMB` | `MAX_UPLOAD_MB` | `2048` (chat attachments) |
+| `sharedDir` | `SHARED_DIR` | `server/data/shared` (Shared Files tab; point it at a big drive) |
+| `maxSharedMB` | `MAX_SHARED_MB` | `204800` (200 GB per file) |
+
+To keep it running without a console window, use something like `pm2` or NSSM.
+
+### 2. Everyone: install the desktop app
+
+Send friends `desktop/release/Campfire Setup 1.0.0.exe` (installer) or `Campfire-Portable-1.0.0.exe` (no install). Windows SmartScreen will warn because the app isn't code-signed. Click **More info → Run anyway**.
+
+1. Enter the server address, e.g. `10.62.26.7:8443`.
+2. Check that the certificate fingerprint matches the one the server printed, then click **Trust**.
+3. Click **Register** and enter the invite code.
+4. Go to **Settings → Keybinds** to set push-to-talk, then **Voice & Video → Input Mode → Push to Talk**.
+
+Closing the window keeps Campfire in the tray so voice keeps working. Quit from the tray icon.
+
+To rebuild the app after changes: `cd desktop && npm install && npm run dist`. To run it from source: `npm start`.
+
+## Shared Files
+
+- Files live as ordinary files in `sharedDir`, so you can back the folder up or copy things into it directly. Items copied in by hand show "Added by —" and only an admin can rename or delete them.
+- Anyone can upload and create folders. Renaming, moving and deleting are limited to whoever added the item, or an admin. A folder containing other people's files can only be removed by an admin.
+- **Share in a channel** posts a link like `📁 Clips / match.mp4`. Clicking it opens the Files tab with that file selected.
+
+## Activities
+
+Activities are shared interactive spaces in the sidebar. Click **+** next to *Activities* to start one. Everyone who opens an activity sees it live, the sidebar shows who is in each one, and the contents are saved on the server.
+
+**Whiteboard**: an infinite canvas for sketching together.
+- Tools: select (V), pan (H, or hold Space / middle mouse), pen (P), highlighter (M), eraser (E), line (L), arrow (A), rectangle (R), ellipse (O), text (T), laser pointer (K). Number keys 1–9 pick a colour.
+- **Smart pen**: the pen smooths out shaky lines and varies its width with speed (or with real pressure on a pen tablet). With *Smart shapes* on, a rough circle, box, triangle or straight line snaps into a clean shape when you finish it. Holding still at the end of a stroke always snaps it. If you'd rather keep the hand-drawn version, press Ctrl+Z once after a snap.
+- **Ctrl+V pastes screenshots** (Win+Shift+S, then Ctrl+V on the board). You can also drag images in. Pasted text becomes a text box.
+- Everyone sees each other's cursors, and strokes appear while they're being drawn.
+- Editing: Ctrl+Z / Ctrl+Shift+Z undoes and redoes your own changes. Other shortcuts: Ctrl+C/X/V, Ctrl+D (duplicate), Alt+drag (copy), `[` / `]` (send back / bring to front), arrow keys (nudge). With items selected, the style panel recolours or resizes them.
+- **PNG** downloads the board and **Share** posts a picture of it in a text channel.
+
+**Game of Life**: Conway's cellular automaton, simulated on the server so everyone watches the same world. Draw cells, or stamp patterns such as the glider gun, then press Play. The simulation pauses whenever nobody has it open.
+
+**Live Streams** (always at the top of Activities) lists every screen share and camera that's live, in every voice channel, with who's watching. Clicking **Watch** opens the stream full-size. Streams travel over the voice connection, so watching one in another channel moves you into that channel, muted.
+
+**Music**: listen together. Each person's app streams the song file itself and stays locked to the server's timeline, typically within a few milliseconds. Add songs by dropping audio files in, with **+ Upload**, or from **+ Shared Files**. Play, pause, skip, seek, the queue, the visualizer (Bars, Scope, Radial, Alchemy), the colour theme and the whole effects rack are shared: if anyone turns a knob, everyone hears it, and the screen shows who did it. Volume is the only personal control.
+- Effects: speed, pitch (semitones, independent of speed), TAPE (pitch follows speed, like a record), a filter with draggable low-cut/high-cut handles (drag up and down for resonance), a 3-band EQ, echo and reverb. Double-click a knob to reset it. Hold Shift while dragging for fine control. **Reset all FX** puts everything back to normal.
+- When everyone leaves, the song pauses, so nobody comes back to a skipped song.
+
+Anyone can rename an activity. Only whoever created it (or an admin) can delete it.
+
+**Adding a new activity type:** write `server/public/js/activities/<name>.js` exporting `mount(container, ctx)` and register it in `ACTIVITY_TYPES` in `public/js/activities.js`. If it needs to store or simulate anything, add a server type in `server/src/modules/` and register it in `server/src/modules.js`. The comments at the top of those two files describe the interface.
+
+## Audio: music rooms, live feeds and the mixer
+
+The **Audio** section (below Voice Channels) holds everything you can listen to besides voice. You can be in voice and tuned into several of these at once.
+- **Music rooms** (see Music above) show what's playing to everyone, even people who haven't joined. Once you open one it keeps playing while you use the rest of the app. Close it with the × on its mixer strip or **Tune out** in the console.
+- **Live feeds**: press **+ → Go live with audio** to broadcast a guitar or other instrument through an audio interface, a mic, or your computer's sound (a movie, a game). Label what it is and add a description. Input devices are sent untouched (no noise suppression or echo cancelling) as stereo Opus at up to 256 kbps, straight to each listener over ZeroTier. Click a feed to tune in, and click again to stop. A feed ends when its owner stops it or disconnects.
+- **Mixer strips**: everything you're tuned into gets a strip in the sidebar with mute, your own volume, a live level meter and stats (codec, stereo/mono, kbps, latency for feeds; position and active effects for music). On your own feed, the headphone button lets you hear yourself, and the mic button mutes the feed. Voice chat volume is a slider in the voice panel.
+
+Each broadcaster uploads one copy of a feed per listener, roughly 260 kbps each, which is small compared to screen sharing.
+
+## Bandwidth notes (screen share)
+
+Voice and video are peer-to-peer, so each viewer gets their own copy of your stream:
+
+| Quality | Upload per viewer |
+|---|---|
+| 720p 30 | ~2.5 Mbps |
+| 1080p 30 | ~4.5 Mbps |
+| 1080p 60 | ~8 Mbps |
+| 1440p 60 | ~14 Mbps |
+
+Video only goes to people who clicked **Watch Stream**. For 3 viewers at 1080p60 you need about 24 Mbps of upload. Webcams use ~1.5 Mbps per person and voice ~96 kbps.
+
+**System audio** sharing (Windows) captures everything your PC plays. Wear headphones so friends don't hear their own voices echoed back.
+
+## Troubleshooting
+
+- **"Couldn't reach server"**: check that ZeroTier is connected (`zerotier-cli listnetworks`), the server is running, and the firewall allows port 8443 on the ZeroTier adapter.
+- **Voice stuck on "Connecting peers…"**: both PCs must allow the Campfire app through Windows Firewall on the ZeroTier network (Private profile). Make sure the ZeroTier network allows traffic between members (the default flow rules do).
+- **Certificate changed warning**: expected only if the host deleted `server/data/cert.pem`. Otherwise don't trust it. Use **Change Server…** in the tray menu to reconnect and re-pin.
+- **Global hotkeys don't fire in a game running as admin**: Windows blocks hooks from non-admin apps into elevated windows. Run Campfire as admin too.
+
+## Project layout
+
+```
+server/
+  src/index.js        HTTPS server, auth API
+  src/realtime.js     Socket.IO: chat, presence, channels, voice signaling
+  src/files.js        uploads/downloads
+  src/shared.js       Shared Files tab
+  src/modules.js      Activities framework (create/join/presence/ops)
+  src/modules/        per-activity server logic (whiteboard, life, music)
+  src/db.js           SQLite schema (node:sqlite)
+  src/cert.js         self-signed TLS cert
+  public/             web client (vanilla JS, no build step)
+    js/voice.js       WebRTC mesh engine (mic, camera, screen share, VAD/PTT)
+    js/hotkeys.js     keybind handling (desktop bridge / browser fallback)
+    js/activities.js  Activities frame + registry
+    js/activities/    whiteboard, smart-shape recognizer, Game of Life, music (+ pitch worklet)
+    js/streamsView.js Live Streams page
+    js/audioHub.js    background audio: music sessions, live feeds (WebRTC)
+    js/audioUi.js     sidebar mixer strips + go-live dialog
+  src/feeds.js        live audio feed registry + signaling relay
+desktop/
+  main.js             Electron main: window, tray, cert pinning, screen picker, IPC
+  hotkeys.js          global keyboard/mouse hook (uiohook-napi)
+  preload.js          the bridge exposed to the client
+```

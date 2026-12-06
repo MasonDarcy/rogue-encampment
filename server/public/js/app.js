@@ -65,6 +65,7 @@ export function startApp() {
     if (firstInit) state.build = data.server.build;
     else if (data.server.build && data.server.build !== state.build) updateAvailable();
     if (firstInit) {
+      checkAppUpdate();
       firstInit = false;
       // First run: mark everything as read so a new user doesn't see the whole history as unread.
       if (!Object.keys(settings.lastRead).length) {
@@ -349,5 +350,42 @@ function updateAvailable() {
     h('span', null, 'Rogue Encampment has been updated.'),
     h('button', { class: 'btn btn-primary', onclick: () => location.reload() }, 'Reload now'),
     h('button', { class: 'update-later', title: 'Later (it reloads by itself when you switch away and are not in voice)', onclick: () => bar.remove() }, '×'));
+  document.body.appendChild(bar);
+}
+
+/**
+ * A newer desktop app in Shared Files -> "Get the app"? Apps with the self-updater install it
+ * with one click; older ones are pointed at the download.
+ */
+async function checkAppUpdate() {
+  const cur = window.desktop?.version;
+  if (!cur) return;
+  let latest = null;
+  try { ({ latest } = await (await fetch('/api/app/latest')).json()); } catch { return; }
+  const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
+  if (!latest || !newer(latest.version, cur)) return;
+  if (sessionStorage.getItem('campfire.skipUpdate') === latest.version) return;
+  const status = h('span', null, `Campfire ${latest.version} is available (you have ${cur}).`);
+  const later = h('button', { class: 'update-later', title: 'Not now', onclick: () => { sessionStorage.setItem('campfire.skipUpdate', latest.version); bar.remove(); } }, '×');
+  const openDownloads = () => { setView({ kind: 'files', path: 'Get the app' }); };
+  let btn;
+  if (window.desktop.installUpdate) {
+    btn = h('button', { class: 'btn btn-primary', onclick: async () => {
+      btn.disabled = true;
+      later.hidden = true;
+      const off = window.desktop.onUpdateProgress(({ got, total }) => { status.textContent = `Downloading Campfire ${latest.version}… ${total ? Math.round((got / total) * 100) : Math.round(got / 1e6)}${total ? '%' : ' MB'}`; });
+      const r = await window.desktop.installUpdate(latest).catch((e) => ({ ok: false, reason: e.message }));
+      off();
+      if (r.ok) { status.textContent = 'Installing… Campfire will restart by itself.'; return; }
+      btn.disabled = false;
+      later.hidden = false;
+      if (r.reason === 'portable') { status.textContent = 'This is the portable version: download the new one from Get the app.'; btn.textContent = 'Open Get the app'; btn.onclick = openDownloads; return; }
+      status.textContent = `Update failed: ${r.reason}`;
+    } }, 'Update now');
+  } else {
+    btn = h('button', { class: 'btn btn-primary', onclick: openDownloads }, 'Get it');
+    status.textContent = `A new Campfire app (${latest.version}) is out. Download and run it once: after that it updates itself.`;
+  }
+  const bar = h('div', { class: 'update-banner app-update' }, status, btn, later);
   document.body.appendChild(bar);
 }

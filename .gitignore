@@ -2,5 +2,6 @@ node_modules/
 # Server data: database, uploads, TLS private key, invite code. Never commit.
 server/data/
 desktop/dist/
+desktop/dist-*/
 desktop/release/
 *.log

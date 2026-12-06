@@ -18,7 +18,7 @@ app.set('trust proxy', false);
 
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('X-Frame-Options', req.path.startsWith('/emu/') ? 'SAMEORIGIN' : 'DENY');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Strict-Transport-Security', 'max-age=31536000');
   next();
@@ -32,6 +32,21 @@ const APP_CSP = [
   "media-src 'self' blob:",
   "connect-src 'self' wss: https:",
   "frame-ancestors 'none'",
+  "object-src 'none'",
+  "base-uri 'none'",
+].join('; ');
+// The Arcade's emulator page (/emu/): runs a WebAssembly core it loads as blob: scripts, and
+// lives in an iframe inside the app, so it gets its own policy.
+const EMU_CSP = [
+  "default-src 'self'",
+  // The compiled core needs eval; this page is our own vendored emulator, sandboxed to /emu/.
+  "script-src 'self' blob: 'unsafe-eval' 'wasm-unsafe-eval'",
+  "worker-src 'self' blob:",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
+  "connect-src 'self' blob: data:",
+  "frame-ancestors 'self'",
   "object-src 'none'",
   "base-uri 'none'",
 ].join('; ');
@@ -113,7 +128,8 @@ scrabbleRoutes(app);
 
 // ---------- static client ----------
 app.use((req, res, next) => {
-  if (!req.path.startsWith('/files/') && !req.path.startsWith('/shared/') && !req.path.startsWith('/api/')) res.setHeader('Content-Security-Policy', APP_CSP);
+  if (req.path.startsWith('/emu/')) res.setHeader('Content-Security-Policy', EMU_CSP);
+  else if (!req.path.startsWith('/files/') && !req.path.startsWith('/shared/') && !req.path.startsWith('/api/')) res.setHeader('Content-Security-Policy', APP_CSP);
   next();
 });
 app.use(express.static(PUBLIC_DIR, { index: 'index.html', maxAge: 0 }));

@@ -1,3 +1,4 @@
+import { cleanDesktopAudio } from './loopback.js';
 import { settings, saveSettings } from './settings.js';
 import { sounds } from './sounds.js';
 import { sleep } from './util.js';
@@ -554,16 +555,23 @@ export class VoiceEngine extends EventTarget {
   async startScreen({ quality, audio, sourceId }) {
     if (!this.channelId) return;
     const q = STREAM_QUALITIES[quality] ?? STREAM_QUALITIES['1080p30'];
-    if (window.desktop && sourceId) await window.desktop.selectSource(sourceId, audio);
-    const stream = await navigator.mediaDevices.getDisplayMedia({
+    // Desktop app: your computer's sound minus Campfire's own (friends' voices), when it can.
+    const clean = audio && window.desktop && sourceId ? await cleanDesktopAudio() : null;
+    const sysAudio = audio && !clean;
+    if (window.desktop && sourceId) await window.desktop.selectSource(sourceId, sysAudio);
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getDisplayMedia({
       video: { width: { ideal: q.w }, height: { ideal: q.h }, frameRate: { ideal: q.fps, max: q.fps } },
-      audio: audio
+      audio: sysAudio
         ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false, restrictOwnAudio: true }
         : false,
-      systemAudio: audio ? 'include' : 'exclude',
+      systemAudio: sysAudio ? 'include' : 'exclude',
       selfBrowserSurface: 'exclude',
       surfaceSwitching: 'include',
     });
+    } catch (e) { clean?.stop(); throw e; }
+    if (clean) stream.addTrack(clean);
     if (this.screenStream) this.stopScreen({ silent: true });
     const vt = stream.getVideoTracks()[0];
     vt.contentHint = q.fps >= 60 ? 'motion' : 'detail';

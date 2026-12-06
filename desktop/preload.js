@@ -8,6 +8,23 @@ contextBridge.exposeInMainWorld('desktop', {
   getSources: () => ipcRenderer.invoke('screen:sources'),
   selectSource: (id, audio) => ipcRenderer.invoke('screen:select', id, audio),
 
+  // Self-update from the server's "Get the app" folder.
+  installUpdate: (info) => ipcRenderer.invoke('update:install', info),
+  onUpdateProgress: (cb) => {
+    const listener = (_e, p) => cb(p);
+    ipcRenderer.on('update:progress', listener);
+    return () => ipcRenderer.removeListener('update:progress', listener);
+  },
+
+  // Desktop audio minus Campfire's own sound (Windows 10 2004+). Data: 48 kHz stereo float32 chunks.
+  loopbackStart: () => ipcRenderer.invoke('loopback:start'),
+  loopbackStop: () => ipcRenderer.invoke('loopback:stop'),
+  onLoopbackData: (cb) => {
+    const listener = (_e, chunk) => cb(chunk);
+    ipcRenderer.on('loopback:data', listener);
+    return () => ipcRenderer.removeListener('loopback:data', listener);
+  },
+
   setBindings: (bindings) => ipcRenderer.invoke('hotkeys:set', bindings),
   recordBinding: () => ipcRenderer.invoke('hotkeys:record'),
   cancelRecord: () => ipcRenderer.invoke('hotkeys:cancel'),

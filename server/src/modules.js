@@ -3,6 +3,7 @@ import { whiteboardType } from './modules/whiteboard.js';
 import { lifeType } from './modules/life.js';
 import { musicType } from './modules/music.js';
 import { scrabbleType } from './scrabble.js';
+import { arcadeType } from './modules/arcade.js';
 
 /**
  * Activities ("modules"): shared interactive things like a whiteboard or the Game of Life.
@@ -32,7 +33,7 @@ CREATE TABLE IF NOT EXISTS module_items (
 );
 `);
 
-const TYPES = { whiteboard: whiteboardType, life: lifeType, music: musicType, scrabble: scrabbleType };
+const TYPES = { whiteboard: whiteboardType, life: lifeType, music: musicType, scrabble: scrabbleType, arcade: arcadeType };
 
 class ModError extends Error { expose = true; }
 export const modFail = (m) => { throw new ModError(m); };
@@ -76,6 +77,8 @@ export function attachModules(io) {
   function leave(inst, socket) {
     if (!inst.members.delete(socket.id)) return;
     socket.leave(inst.room);
+    const uid = socket.data.userId;
+    if (![...inst.members.values()].includes(uid)) inst.type.onMemberLeave?.(inst, uid);
     io.to(inst.room).emit('mod:ephemeral', { id: inst.id, from: socket.data.userId, data: { t: 'bye' } });
     broadcastPresence(inst);
     if (!inst.members.size) {
@@ -177,6 +180,13 @@ export function attachModules(io) {
         const inst = msg && live.get(msg.id);
         if (!inst || !inst.members.has(socket.id) || typeof msg.data !== 'object') return;
         socket.to(inst.room).volatile.emit('mod:ephemeral', { id: msg.id, from: userId, data: msg.data });
+      });
+
+      // WebRTC setup between two people in the same activity (e.g. the arcade's game stream).
+      socket.on('mod:signal', (msg) => {
+        const inst = msg && live.get(msg.id);
+        if (!inst || !inst.members.has(socket.id) || !msg.data || typeof msg.data !== 'object') return;
+        for (const [sid, uid] of inst.members) if (uid === msg.to) io.to(sid).emit('mod:signal', { id: msg.id, from: userId, data: msg.data });
       });
 
       socket.on('disconnect', () => {

@@ -1,6 +1,6 @@
 {
   "name": "campfire",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Campfire desktop app",
   "main": "main.js",
   "scripts": {
@@ -24,8 +24,12 @@
       "main.js",
       "preload.js",
       "hotkeys.js",
+      "updater.js",
       "setup.html",
       "icon.png"
+    ],
+    "extraResources": [
+      { "from": "native/CampfireLoopback.exe", "to": "CampfireLoopback.exe" }
     ],
     "win": {
       "icon": "icon.png",

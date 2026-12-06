@@ -1,7 +1,10 @@
 const { app, BrowserWindow, ipcMain, session, desktopCapturer, shell, dialog, Menu, Tray, nativeImage } = require('electron');
+const { downloadVerified } = require('./updater');
+const os = require('node:os');
 const path = require('node:path');
 const fs = require('node:fs');
 const hotkeys = require('./hotkeys');
+const { spawn } = require('node:child_process');
 
 // Over ZeroTier, peers reach each other by their real virtual-LAN IPs; Chromium's default mDNS
 // obfuscation of local IPs can stop them from connecting, so turn it off.
@@ -197,6 +200,63 @@ function setupIpc() {
     if (!trusted(event)) throw new Error('untrusted sender');
     return fn(...args);
   });
+
+  /*
+   * "Computer audio" without Campfire's own sound: a small helper (native/loopback.cs) records
+   * everything this PC plays except this app's process tree, so streaming your desktop audio
+   * never sends friends their own voices back. Raw 48 kHz stereo float32, passed to the page.
+   */
+  const loopbacks = new Map(); // webContents id -> child process
+  const loopbackExe = () => (app.isPackaged ? path.join(process.resourcesPath, 'CampfireLoopback.exe') : path.join(__dirname, 'native', 'CampfireLoopback.exe'));
+  const stopLoopback = (id) => { const p = loopbacks.get(id); if (!p) return; loopbacks.delete(id); try { p.stdin.end(); } catch { /* gone */ } setTimeout(() => { try { p.kill(); } catch { /* gone */ } }, 500); };
+  ipcMain.handle('loopback:start', (event) => {
+    if (!trusted(event)) throw new Error('untrusted sender');
+    if (process.platform !== 'win32' || !fs.existsSync(loopbackExe())) return { ok: false, reason: 'unsupported' };
+    const wc = event.sender;
+    stopLoopback(wc.id);
+    return new Promise((resolve) => {
+      const p = spawn(loopbackExe(), [String(process.pid), 'exclude'], { windowsHide: true });
+      loopbacks.set(wc.id, p);
+      let ready = false;
+      p.stderr.on('data', (d) => { if (!ready && String(d).includes('ready')) { ready = true; resolve({ ok: true }); } });
+      p.stdout.on('data', (chunk) => { if (!wc.isDestroyed() && loopbacks.get(wc.id) === p) wc.send('loopback:data', chunk); });
+      p.on('exit', (code) => { if (loopbacks.get(wc.id) === p) loopbacks.delete(wc.id); if (!ready) resolve({ ok: false, reason: code === 2 ? 'unsupported' : `exit ${code}` }); });
+      p.on('error', () => { if (!ready) resolve({ ok: false, reason: 'failed' }); });
+      wc.once('destroyed', () => stopLoopback(wc.id));
+      setTimeout(() => { if (!ready) { stopLoopback(wc.id); resolve({ ok: false, reason: 'timeout' }); } }, 5000);
+    });
+  });
+  /*
+   * Self-update: the page found a newer installer in Shared Files -> "Get the app" (see
+   * /api/app/latest). Download it over the same pinned connection, check its SHA-256, then run
+   * it silently and quit; the installer starts the new version when it's done.
+   */
+  let updating = false;
+  ipcMain.handle('update:install', async (event, info) => {
+    if (!trusted(event)) throw new Error('untrusted sender');
+    if (!app.isPackaged) return { ok: false, reason: 'This is a development build.' };
+    if (process.env.PORTABLE_EXECUTABLE_FILE) return { ok: false, reason: 'portable' };
+    if (updating) return { ok: false, reason: 'Already updating.' };
+    const origin = serverOrigin();
+    let url;
+    try { url = new URL(info?.url, origin); } catch { return { ok: false, reason: 'Bad update link.' }; }
+    if (url.origin !== origin || !/^[0-9a-f]{64}$/.test(info?.sha256 ?? '') || !/^\d+\.\d+\.\d+$/.test(info?.version ?? '')) return { ok: false, reason: 'Bad update info.' };
+    updating = true;
+    const wc = event.sender;
+    const file = path.join(os.tmpdir(), `Campfire-Setup-${info.version}.exe`);
+    try {
+      await downloadVerified({ url: url.href, sha256: info.sha256, size: info.size }, session.defaultSession, file, (p) => { if (!wc.isDestroyed()) wc.send('update:progress', p); });
+    } catch (e) {
+      updating = false;
+      return { ok: false, reason: e.message };
+    }
+    // /S = silent; --force-run = start Campfire again once installed.
+    spawn(file, ['/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+    setTimeout(() => { quitting = true; app.quit(); }, 300);
+    return { ok: true };
+  });
+
+  ipcMain.handle('loopback:stop', (event) => { if (trusted(event)) stopLoopback(event.sender.id); });
 
   handle('screen:sources', async () => {
     const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 180 }, fetchWindowIcons: true });

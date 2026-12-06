@@ -1,3 +1,4 @@
+import { cleanDesktopAudio } from './loopback.js';
 import { state, call, emit, on, user } from './state.js';
 import { toast } from './util.js';
 
@@ -69,7 +70,7 @@ export const FEED_KINDS = {
 const RTC = { iceServers: [] }; // ZeroTier: everyone is directly reachable
 
 /** Ask for high-quality stereo Opus (music-grade, not voice-grade). */
-function hifi(sdp) {
+export function hifi(sdp) {
   const m = sdp.match(/a=rtpmap:(\d+) opus\/48000\/2/i);
   if (!m) return sdp;
   const pt = m[1];
@@ -189,7 +190,10 @@ export async function listenFeed(feedId) {
 /** source: { type: 'device', deviceId } or { type: 'computer' } (everything your PC plays). */
 export async function startBroadcast({ kind, title, detail, source }) {
   let stream;
-  if (source.type === 'computer') {
+  const clean = source.type === 'computer' ? await cleanDesktopAudio() : null;
+  if (clean) {
+    stream = new MediaStream([clean]); // everything your PC plays, minus Campfire's own sound
+  } else if (source.type === 'computer') {
     if (window.desktop) {
       const screens = (await window.desktop.getSources()).filter((x) => x.id.startsWith('screen:'));
       if (screens[0]) await window.desktop.selectSource(screens[0].id, true);

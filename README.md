@@ -121,6 +121,14 @@ Anyone can rename an activity. Only whoever created it (or an admin) can delete 
 
 **Adding a new activity type:** write `server/public/js/activities/<name>.js` exporting `mount(container, ctx)` and register it in `ACTIVITY_TYPES` in `public/js/activities.js`. If it needs to store or simulate anything, add a server type in `server/src/modules/` and register it in `server/src/modules.js`. The comments at the top of those two files describe the interface.
 
+## Arcade (SNES)
+
+Activities → + → **Arcade**. One person hosts: they load a game (`.sfc`/`.smc`, or zipped) from their PC or from Shared Files, optionally with a mod (`.ips`/`.bps` ROM-hack patch, applied before boot). The emulator ([EmulatorJS](https://emulatorjs.org) + the snes9x core, vendored in `server/public/emu/`) runs in the host's app and streams picture and sound to everyone in the activity over WebRTC. Friends take seats P2-P4, and their keyboard or gamepad presses go straight to the host over a data channel. Only the host needs the game file. Bring your own game dumps.
+
+Keys (everyone): arrows, X = B, Z = A, S = Y, A = X, Q/E = L/R, Enter = Start, V = Select. Gamepads work too. The host clicks the game to play as P1; EmulatorJS's own menu (save states, controls) sits in the corner of the host's view.
+
+The emulator page has its own, looser Content-Security-Policy (`/emu/` only: WebAssembly, blob scripts, eval) and runs in an iframe. EmulatorJS is GPL-3.0; the snes9x core is licensed for non-commercial use only.
+
 ## Audio: music rooms, live feeds and the mixer
 
 The **Audio** section (below Voice Channels) holds everything you can listen to besides voice. You can be in voice and tuned into several of these at once.

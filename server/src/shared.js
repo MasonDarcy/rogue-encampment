@@ -227,6 +227,58 @@ export function sharedRoutes(app) {
     res.json({ results });
   }));
 
+  /*
+   * The newest desktop app in Shared Files -> "Get the app" ("Campfire Setup X.Y.Z.exe"), for the
+   * app's self-updater. The SHA-256 lets the app check what it downloaded before running it.
+   */
+  const installerHashes = new Map(); // name -> { key, sha256 }
+  app.get('/api/app/latest', requireAuth, wrap(async (_req, res) => {
+    const dir = path.join(ROOT_REAL, 'Get the app');
+    let names = [];
+    try { names = await fsp.readdir(dir); } catch { /* no folder */ }
+    const found = names
+      .map((n) => ({ n, m: /^Campfire Setup (\d+)\.(\d+)\.(\d+)\.exe$/i.exec(n) }))
+      .filter((x) => x.m)
+      .map((x) => ({ name: x.n, v: x.m.slice(1, 4).map(Number) }))
+      .sort((a, b) => b.v[0] - a.v[0] || b.v[1] - a.v[1] || b.v[2] - a.v[2]);
+    if (!found.length) return res.json({ latest: null });
+    const { name, v } = found[0];
+    const file = path.join(dir, name);
+    const st = await fsp.stat(file);
+    const key = `${st.size}:${st.mtimeMs}`;
+    let cached = installerHashes.get(name);
+    if (cached?.key !== key) {
+      const hash = crypto.createHash('sha256');
+      await new Promise((resolve, reject) => fs.createReadStream(file).on('data', (c) => hash.update(c)).on('end', resolve).on('error', reject));
+      cached = { key, sha256: hash.digest('hex') };
+      installerHashes.set(name, cached);
+    }
+    res.set('cache-control', 'no-store');
+    res.json({ latest: { version: v.join('.'), name, size: st.size, sha256: cached.sha256, url: `/shared/dl/Get%20the%20app/${encodeURIComponent(name)}` } });
+  }));
+
+  // Game files in Shared Files (for the Arcade's game picker): ROMs and mod patches.
+  app.get('/api/shared/games', requireAuth, wrap(async (_req, res) => {
+    const GAME = /\.(sfc|smc|swc|fig|zip|ips|bps)$/i;
+    const results = [];
+    let visited = 0;
+    const queue = [[ROOT_REAL, '']];
+    while (queue.length && results.length < 3000 && visited < 50000) {
+      const [dirAbs, dirRel] = queue.shift();
+      let dirents;
+      try { dirents = await fsp.readdir(dirAbs, { withFileTypes: true }); } catch { continue; }
+      for (const d of dirents) {
+        if (d.name.startsWith(TMP_PREFIX)) continue;
+        visited++;
+        const childRel = dirRel ? `${dirRel}/${d.name}` : d.name;
+        if (d.isDirectory()) queue.push([path.join(dirAbs, d.name), childRel]);
+        else if (GAME.test(d.name)) results.push({ name: d.name, path: childRel });
+      }
+    }
+    results.sort((a, b) => a.path.localeCompare(b.path));
+    res.json({ results });
+  }));
+
   app.post('/api/shared/mkdir', requireAuth, wrap(async (req, res) => {
     const segs = segments(req.body?.path);
     const name = cleanName(req.body?.name);

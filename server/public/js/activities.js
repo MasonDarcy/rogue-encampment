@@ -40,6 +40,12 @@ export const ACTIVITY_TYPES = {
     blurb: 'Friends Scrabble on the Warcraft II field: pick a hero, spend war powers and charms. Each Scrabble activity is its own game.',
     load: () => import('./activities/scrabble.js'),
   },
+  arcade: {
+    label: 'Arcade',
+    icon: 'gamepad',
+    blurb: 'Play SNES games together: one person hosts and streams, friends grab a controller seat. Load your own games, add ROM-hack mods.',
+    load: () => import('./activities/arcade.js'),
+  },
   music: {
     label: 'Music',
     icon: 'music',

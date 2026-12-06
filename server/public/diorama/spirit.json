@@ -1,0 +1,25 @@
+{
+ "cell": [
+  128,
+  67
+ ],
+ "dirs": 1,
+ "anims": {
+  "idle": {
+   "col": 0,
+   "frames": 20
+  },
+  "appear": {
+   "col": 20,
+   "frames": 20
+  },
+  "disappear": {
+   "col": 40,
+   "frames": 20
+  }
+ },
+ "anchor": [
+  64,
+  64
+ ]
+}

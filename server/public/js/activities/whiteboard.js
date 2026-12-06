@@ -438,6 +438,7 @@ export function mount(container, ctx) {
   }
 
   function renderStylebar() {
+    updateCursor();
     stylebar.innerHTML = '';
     const target = currentStyleTarget();
     if (!target) { stylebar.hidden = true; return; }
@@ -517,9 +518,18 @@ export function mount(container, ctx) {
     hint.textContent = `${typeof t === 'function' ? t() : t} · Ctrl+V pastes screenshots`;
   }
 
+  // The system crosshair is a thin dark cross that disappears on the chalkboard, so drawing
+  // tools get their own: a dot in your ink colour inside a light ring with a dark outline,
+  // visible on both slate and paper.
+  const inkCursor = (color) => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><circle cx="12" cy="12" r="7" fill="none" stroke="#000" stroke-opacity=".55" stroke-width="3.5"/><circle cx="12" cy="12" r="7" fill="none" stroke="#fff" stroke-width="1.6"/><circle cx="12" cy="12" r="3" fill="${color}" stroke="#000" stroke-opacity=".6" stroke-width="1"/></svg>`;
+    return `url("data:image/svg+xml,${encodeURIComponent(svg)}") 12 12, crosshair`;
+  };
   function updateCursor() {
+    const group = STYLE_GROUP[tool];
     canvas.style.cursor = spaceDown || tool === 'hand' ? (action?.kind === 'pan' ? 'grabbing' : 'grab')
-      : tool === 'select' ? 'default' : tool === 'text' ? 'text' : tool === 'eraser' ? 'none' : tool === 'laser' ? 'none' : 'crosshair';
+      : tool === 'select' ? 'default' : tool === 'text' ? 'text' : tool === 'eraser' ? 'none' : tool === 'laser' ? 'none'
+      : inkCursor(ink(styles[group]?.color ?? '#ffffff'));
   }
 
   // --- camera ---

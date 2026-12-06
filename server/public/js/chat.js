@@ -1,3 +1,5 @@
+import { linkPreviews } from './linkPreview.js';
+import { isDm, dmName, dmOthers, dmAvatar } from './dms.js';
 import { state, on, call, user, displayName } from './state.js';
 import { settings, setSetting } from './settings.js';
 import { h, iconBtn, avatar, formatTimestamp, formatTime, formatDate, isSameDay, formatSize, toast, throttle, add } from './util.js';
@@ -31,7 +33,7 @@ export function mountChat(container, channelId) {
   const pendingSlot = h('div');
   const typingEl = h('div', { class: 'typing' });
   const fileInput = h('input', { type: 'file', multiple: true, hidden: true });
-  const ta = h('textarea', { rows: 1, placeholder: `Message #${ch.name}`, maxLength: 4000 });
+  const ta = h('textarea', { rows: 1, placeholder: isDm(ch) ? `Message @${dmName(ch)}` : `Message #${ch.name}`, maxLength: 4000 });
   const composer = h('div', { class: 'composer' },
     iconBtn('addCircle', 'Upload a file', () => fileInput.click()),
     ta,
@@ -44,6 +46,15 @@ export function mountChat(container, channelId) {
     const c = state.channels.get(channelId);
     if (!c) return;
     header.innerHTML = '';
+    if (isDm(c)) {
+      add(header,
+        h('span', { class: 'ch-icon dm-head' }, dmAvatar(c, 24)),
+        h('span', { class: 'title' }, dmName(c)),
+        h('span', { class: 'topic' }, dmOthers(c).length > 1 ? `Group message · ${c.members.length} people` : 'Direct message'),
+        h('span', { class: 'spacer' }));
+      ta.placeholder = `Message @${dmName(c)}`;
+      return;
+    }
     add(header, 
       h('span', { class: 'ch-icon' }, icon('hash', 24)),
       h('span', { class: 'title' }, c.name),
@@ -113,6 +124,7 @@ export function mountChat(container, channelId) {
       h('span', { class: 'msg-author', style: { color: u?.color }, onclick: (e) => showProfile(m.userId, e.currentTarget.getBoundingClientRect()) }, u?.displayName ?? 'Unknown'),
       h('span', { class: 'msg-time', title: new Date(m.createdAt).toLocaleString() }, formatTimestamp(m.createdAt))),
     content,
+    m.content ? linkPreviews(m.content, keepBottom) : null,
     m.attachments.length ? h('div', { class: 'attachments' }, m.attachments.map(attachmentEl)) : null,
     h('div', { class: 'msg-actions' },
       iconBtn('reply', 'Reply', () => startReply(m)),
@@ -126,10 +138,16 @@ export function mountChat(container, channelId) {
     const prevTop = scroller.scrollTop;
     messagesEl.innerHTML = '';
     if (!cache.hasMore) {
-      messagesEl.appendChild(h('div', { class: 'chat-welcome' },
-        h('div', { class: 'big-icon' }, icon('hash')),
-        h('h2', null, `Welcome to #${state.channels.get(channelId)?.name ?? ''}!`),
-        h('p', null, `This is the start of the #${state.channels.get(channelId)?.name ?? ''} channel.`)));
+      const c = state.channels.get(channelId);
+      messagesEl.appendChild(isDm(c)
+        ? h('div', { class: 'chat-welcome' },
+          h('div', { class: 'big-icon dm-big' }, dmAvatar(c, 80)),
+          h('h2', null, dmName(c)),
+          h('p', null, dmOthers(c).length > 1 ? `The start of your group message with ${dmName(c)}. Only the people in it can see it.` : `This is the beginning of your direct message history with ${dmName(c)}. Only the two of you can see it.`))
+        : h('div', { class: 'chat-welcome' },
+          h('div', { class: 'big-icon' }, icon('hash')),
+          h('h2', null, `Welcome to #${c?.name ?? ''}!`),
+          h('p', null, `This is the start of the #${c?.name ?? ''} channel.`)));
     } else if (cache.loaded) {
       messagesEl.appendChild(h('div', { class: 'loading-more' }, 'Loading older messages…'));
     }

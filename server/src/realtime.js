@@ -1,6 +1,6 @@
 import { Server } from 'socket.io';
 import { config, BUILD_ID } from './config.js';
-import { db, sql, publicUser, publicChannel, hydrateMessages } from './db.js';
+import { db, sql, publicUser, publicChannel, hydrateMessages, isDmChannel, canSeeChannel, dmMembers, publicDm, dmsOf } from './db.js';
 import { parseCookies, userFromToken } from './auth.js';
 import { deleteAttachmentFiles } from './files.js';
 import { sharedEvents } from './shared.js';
@@ -60,8 +60,15 @@ export function attachRealtime(httpServer) {
     next();
   });
 
+  /** Send a channel's event to everyone who can see it: the whole server, or just a DM's members. */
+  const emitTo = (channelId, event, payload) => {
+    if (!isDmChannel(channelId)) { io.emit(event, payload); return; }
+    for (const uid of dmMembers(channelId)) io.to(`user:${uid}`).emit(event, payload);
+  };
+
   io.on('connection', (socket) => {
     const userId = socket.data.userId;
+    socket.join(`user:${userId}`); // private events (DMs) for this user, on all their devices
     const me = () => sql('SELECT * FROM users WHERE id = ?').get(userId);
 
     function on(event, handler) {
@@ -85,12 +92,13 @@ export function attachRealtime(httpServer) {
 
     // ---- initial state ----
     const lastIds = {};
-    for (const r of sql('SELECT channel_id, MAX(id) AS last FROM messages GROUP BY channel_id').all()) lastIds[r.channel_id] = r.last;
+    for (const r of sql('SELECT channel_id, MAX(id) AS last FROM messages WHERE channel_id NOT IN (SELECT channel_id FROM dm_members) OR channel_id IN (SELECT channel_id FROM dm_members WHERE user_id = ?) GROUP BY channel_id').all(userId)) lastIds[r.channel_id] = r.last;
     socket.emit('init', {
       me: publicUser(me()),
       server: { name: config.serverName, maxUploadBytes: config.maxUploadBytes, build: BUILD_ID },
       users: sql('SELECT * FROM users ORDER BY display_name').all().map((u) => ({ ...publicUser(u), online: online.has(u.id) })),
-      channels: sql('SELECT * FROM channels ORDER BY position, id').all().map(publicChannel),
+      channels: sql('SELECT * FROM channels WHERE id NOT IN (SELECT channel_id FROM dm_members) ORDER BY position, id').all().map(publicChannel),
+      dms: dmsOf(userId),
       voice: voiceSnapshot(),
       lastMessageIds: lastIds,
       ...modules.initPayload(),
@@ -102,7 +110,7 @@ export function attachRealtime(httpServer) {
 
     // ---- messages ----
     on('messages:fetch', ({ channelId, before }) => {
-      if (!isId(channelId)) fail('Bad channel');
+      if (!isId(channelId) || !canSeeChannel(channelId, userId)) fail('Bad channel');
       const rows = before && isId(before)
         ? sql('SELECT * FROM messages WHERE channel_id = ? AND id < ? ORDER BY id DESC LIMIT 50').all(channelId, before)
         : sql('SELECT * FROM messages WHERE channel_id = ? ORDER BY id DESC LIMIT 50').all(channelId);
@@ -111,7 +119,7 @@ export function attachRealtime(httpServer) {
 
     on('message:send', ({ channelId, content, attachmentIds, replyTo }) => {
       const ch = isId(channelId) && sql('SELECT * FROM channels WHERE id = ?').get(channelId);
-      if (!ch || ch.type !== 'text') fail('Unknown channel');
+      if (!ch || ch.type !== 'text' || !canSeeChannel(channelId, userId)) fail('Unknown channel');
       content = typeof content === 'string' ? content.trim() : '';
       if (content.length > 4000) fail('Message too long (4000 max)');
       const ids = Array.isArray(attachmentIds) ? attachmentIds.filter((x) => typeof x === 'string').slice(0, 10) : [];
@@ -126,7 +134,7 @@ export function attachRealtime(httpServer) {
       const msgId = Number(r.lastInsertRowid);
       for (const id of ids) sql('UPDATE attachments SET message_id = ? WHERE id = ?').run(msgId, id);
       const [msg] = hydrateMessages([sql('SELECT * FROM messages WHERE id = ?').get(msgId)]);
-      io.emit('message:new', msg);
+      emitTo(channelId, 'message:new', msg);
       return { message: msg };
     });
 
@@ -137,7 +145,7 @@ export function attachRealtime(httpServer) {
       if (!content || content.length > 4000) fail('Invalid content');
       sql('UPDATE messages SET content = ?, edited_at = ? WHERE id = ?').run(content, Date.now(), id);
       const [msg] = hydrateMessages([sql('SELECT * FROM messages WHERE id = ?').get(id)]);
-      io.emit('message:update', msg);
+      emitTo(m.channel_id, 'message:update', msg);
     });
 
     on('message:delete', ({ id }) => {
@@ -147,11 +155,39 @@ export function attachRealtime(httpServer) {
       sql('DELETE FROM attachments WHERE message_id = ?').run(id);
       sql('DELETE FROM messages WHERE id = ?').run(id);
       deleteAttachmentFiles(atts);
-      io.emit('message:delete', { id, channelId: m.channel_id });
+      emitTo(m.channel_id, 'message:delete', { id, channelId: m.channel_id });
     });
 
     on('typing', ({ channelId }) => {
-      if (isId(channelId)) socket.broadcast.emit('typing', { channelId, userId });
+      if (!isId(channelId) || !canSeeChannel(channelId, userId)) return;
+      if (!isDmChannel(channelId)) { socket.broadcast.emit('typing', { channelId, userId }); return; }
+      for (const uid of dmMembers(channelId)) if (uid !== userId) io.to(`user:${uid}`).emit('typing', { channelId, userId });
+    });
+
+    // ---- direct messages ----
+    // Open (or create) a conversation with one or more people. The same set of people always
+    // lands in the same conversation.
+    on('dm:open', ({ userIds }) => {
+      const others = [...new Set((Array.isArray(userIds) ? userIds : []).filter(isId))].filter((id) => id !== userId);
+      if (!others.length) fail('Pick someone to message');
+      if (others.length > 9) fail('Group messages can have up to 10 people');
+      for (const id of others) if (!sql('SELECT 1 FROM users WHERE id = ?').get(id)) fail('Unknown user');
+      const members = [userId, ...others].sort((a, b) => a - b);
+      const key = members.join(',');
+      const existing = sql('SELECT channel_id, GROUP_CONCAT(user_id) AS m FROM (SELECT channel_id, user_id FROM dm_members WHERE channel_id IN (SELECT channel_id FROM dm_members WHERE user_id = ?) ORDER BY channel_id, user_id) GROUP BY channel_id').all(userId)
+        .find((r) => r.m === key);
+      if (existing) return { dm: publicDm(existing.channel_id) };
+      let dm;
+      db.exec('BEGIN');
+      try {
+        const r = sql('INSERT INTO channels (name, type, topic, position, created_at) VALUES (?, ?, ?, ?, ?)').run('', 'text', '', -1, Date.now());
+        const id = Number(r.lastInsertRowid);
+        for (const uid of members) sql('INSERT INTO dm_members (channel_id, user_id) VALUES (?, ?)').run(id, uid);
+        db.exec('COMMIT');
+        dm = publicDm(id);
+      } catch (e) { db.exec('ROLLBACK'); throw e; }
+      for (const uid of members) io.to(`user:${uid}`).emit('dm:new', dm);
+      return { dm };
     });
 
     // ---- channels ----
@@ -169,7 +205,7 @@ export function attachRealtime(httpServer) {
 
     on('channel:update', ({ id, name, topic }) => {
       const ch = isId(id) && sql('SELECT * FROM channels WHERE id = ?').get(id);
-      if (!ch) fail('Unknown channel');
+      if (!ch || isDmChannel(id)) fail('Unknown channel');
       if (typeof name === 'string') {
         name = name.trim();
         if (ch.type === 'text') name = name.toLowerCase().replace(/\s+/g, '-').replace(/[^\p{L}\p{N}_-]/gu, '');
@@ -183,7 +219,7 @@ export function attachRealtime(httpServer) {
     on('channel:delete', ({ id }) => {
       if (!me().is_admin) fail('Only admins can delete channels');
       const ch = isId(id) && sql('SELECT * FROM channels WHERE id = ?').get(id);
-      if (!ch) fail('Unknown channel');
+      if (!ch || isDmChannel(id)) fail('Unknown channel');
       for (const v of [...voice.values()]) if (v.channelId === id) leaveVoice(v.userId, { notifySelf: true });
       const atts = sql('SELECT a.id FROM attachments a JOIN messages m ON m.id = a.message_id WHERE m.channel_id = ?').all(id);
       db.exec('BEGIN');

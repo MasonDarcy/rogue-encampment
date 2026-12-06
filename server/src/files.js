@@ -5,6 +5,7 @@ import busboy from 'busboy';
 import { config, UPLOAD_DIR } from './config.js';
 import { sql, publicAttachment } from './db.js';
 import { requireAuth } from './auth.js';
+import { canSeeChannel } from './db.js';
 
 // Types safe to render inline in the browser. Everything else (HTML, SVG, ...) is forced to download.
 export const INLINE_TYPES = new Set([
@@ -93,6 +94,9 @@ export function fileRoutes(app) {
   app.get('/files/:id/:name?', requireAuth, (req, res) => {
     const a = sql('SELECT * FROM attachments WHERE id = ?').get(String(req.params.id));
     if (!a) return res.status(404).end();
+    // Files sent in a DM are only for the people in it.
+    const m = a.message_id ? sql('SELECT channel_id FROM messages WHERE id = ?').get(a.message_id) : null;
+    if (m && !canSeeChannel(m.channel_id, req.user.id)) return res.status(404).end();
     const inline = INLINE_TYPES.has(a.mime) && req.query.download === undefined;
     res.setHeader('Content-Type', inline ? (a.mime === 'text/plain' ? 'text/plain; charset=utf-8' : a.mime) : 'application/octet-stream');
     res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(a.filename)}`);

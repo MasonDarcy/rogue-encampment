@@ -345,6 +345,7 @@ function notificationsPage(el) {
     h('h2', null, 'Notifications'),
     row('Desktop notifications', 'When to notify you about messages in channels you aren\'t looking at.', sel),
     row('Sounds', 'Join/leave, mute and message sounds.', toggle(settings.sounds, (v) => setSetting('sounds', v))),
+    row('Link previews', 'Show a card with the title and picture for links in messages. The server fetches them for you, so sites never see your address.', toggle(settings.linkPreviews, (v) => setSetting('linkPreviews', v))),
     'Notification' in window && Notification.permission === 'denied'
       ? h('div', { class: 'notice warn', style: { marginTop: '16px' } }, 'Notifications are blocked by your browser for this site.')
       : null);

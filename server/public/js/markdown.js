@@ -16,9 +16,12 @@ export function renderMarkdown(text, { usernames } = {}) {
   s = s.replace(/`([^`\n]+)`/g, (_, code) => stash(`<code>${escapeHtml(code)}</code>`));
 
   s = escapeHtml(s);
+  // <https://...> (no preview, as on Discord): show it as a plain link without the brackets.
+  s = s.replace(/&lt;(https?:\/\/[^\s&]+)&gt;/g, '$1');
 
   const filesPrefix = typeof location !== 'undefined' ? `${escapeHtml(location.origin)}/#files/` : null;
-  s = s.replace(/\bhttps?:\/\/[^\s<]+[^\s<.,:;"'!?)\]]/g, (url) => {
+  // (Stops before an escaped < or >, which are &lt; / &gt; by now.)
+  s = s.replace(/\bhttps?:\/\/(?:(?!&[lg]t;)[^\s<])*(?:(?!&[lg]t;)[^\s<.,:;"'!?)\]])/g, (url) => {
     if (filesPrefix && url.startsWith(filesPrefix)) {
       // Show a Shared Files link as a readable path (escaped again, since it's decoded).
       let label;

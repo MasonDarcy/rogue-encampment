@@ -24,6 +24,7 @@ const DEFAULTS = {
   streamAudio: true,
   notifications: 'mentions', // 'all' | 'mentions' | 'none'
   sounds: true,
+  linkPreviews: true,
   showMembers: true,
   lastRead: {}, // channelId -> messageId
 };

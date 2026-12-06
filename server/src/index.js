@@ -10,6 +10,8 @@ import { loadOrCreateCert } from './cert.js';
 import { fileRoutes } from './files.js';
 import { sharedRoutes } from './shared.js';
 import { scrabbleRoutes } from './scrabble.js';
+import { unfurlRoutes } from './unfurl.js';
+import { wikiRoutes } from './modules/wiki.js';
 import { attachRealtime, randomColor } from './realtime.js';
 
 const app = express();
@@ -125,6 +127,8 @@ app.post('/api/password', requireAuth, async (req, res) => {
 fileRoutes(app);
 sharedRoutes(app);
 scrabbleRoutes(app);
+unfurlRoutes(app);
+wikiRoutes(app);
 
 // ---------- static client ----------
 app.use((req, res, next) => {

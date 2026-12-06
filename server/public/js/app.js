@@ -1,3 +1,4 @@
+import { addDm, isDm, dmName, dmOthers, unhideDm } from './dms.js';
 import { state, emit, on, isUnread, displayName } from './state.js';
 import { settings, saveSettings, onSettingsChange } from './settings.js';
 import { h, toast, isDesktop } from './util.js';
@@ -55,7 +56,7 @@ export function startApp() {
     state.me = data.me;
     state.server = data.server;
     state.users = new Map(data.users.map((u) => [u.id, u]));
-    state.channels = new Map(data.channels.map((c) => [c.id, c]));
+    state.channels = new Map([...data.channels, ...(data.dms ?? [])].map((c) => [c.id, c]));
     state.voice = new Map(data.voice.map((v) => [v.userId, v]));
     state.lastMessageIds = new Map(Object.entries(data.lastMessageIds).map(([k, v]) => [Number(k), v]));
     state.modules = new Map((data.modules ?? []).map((m) => [m.id, m]));
@@ -74,7 +75,7 @@ export function startApp() {
       }
       const fromLink = filesViewFromHash();
       const saved = JSON.parse(localStorage.getItem('campfire.view') || 'null');
-      const valid = saved && (saved.kind === 'files' || (saved.kind === 'module' && state.modules.has(saved.id)) || saved.kind === 'streams' || state.channels.get(saved.channelId)?.type === 'text');
+      const valid = saved && (saved.kind === 'files' || (saved.kind === 'module' && state.modules.has(saved.id)) || saved.kind === 'streams' || ['text', 'dm'].includes(state.channels.get(saved.channelId)?.type));
       setView(fromLink ?? (valid ? saved : { kind: 'text', channelId: firstTextChannel() }));
     } else {
       // Reconnected: drop cached history (we may have missed messages) and re-render.
@@ -100,6 +101,7 @@ export function startApp() {
   });
 
   socket.on('channel:create', (c) => { state.channels.set(c.id, c); emit('channels'); });
+  socket.on('dm:new', (dm) => addDm(dm));
   socket.on('channel:update', (c) => { state.channels.set(c.id, c); emit('channels'); });
   socket.on('channel:delete', ({ id }) => {
     state.channels.delete(id);
@@ -281,7 +283,7 @@ export function markRead(channelId) {
 }
 
 function updateTitle() {
-  const anyUnread = [...state.channels.values()].some((c) => c.type === 'text' && isUnread(c.id));
+  const anyUnread = [...state.channels.values()].some((c) => (c.type === 'text' || c.type === 'dm') && isUnread(c.id));
   document.title = `${anyUnread ? '• ' : ''}${state.server?.name ?? 'Campfire'}`;
 }
 
@@ -309,12 +311,14 @@ function onMessageNew(m) {
   if (m.userId === state.me?.id) return;
   const viewing = state.view?.kind === 'text' && state.view.channelId === m.channelId && document.hasFocus();
   if (viewing) return;
-  const mention = isMention(m);
+  const ch = state.channels.get(m.channelId);
+  if (isDm(ch)) unhideDm(m.channelId);
+  // A DM is always for you: it notifies like a mention.
+  const mention = isMention(m) || isDm(ch);
   if (settings.notifications === 'all' || (settings.notifications === 'mentions' && mention)) {
     sounds.message();
     if ('Notification' in window && Notification.permission === 'granted') {
-      const ch = state.channels.get(m.channelId);
-      const n = new Notification(`${displayName(m.userId)} (#${ch?.name ?? ''})`, {
+      const n = new Notification(isDm(ch) ? (dmOthers(ch).length > 1 ? `${displayName(m.userId)} (${dmName(ch)})` : displayName(m.userId)) : `${displayName(m.userId)} (#${ch?.name ?? ''})`, {
         body: m.content ? stripMarkdown(m.content) : `Sent ${m.attachments.length} file(s)`,
         silent: true,
         tag: `ch-${m.channelId}`,

@@ -1,3 +1,4 @@
+import { openDm } from './dms.js';
 import { state } from './state.js';
 import { h, avatar, add } from './util.js';
 import { icon } from './icons.js';
@@ -45,5 +46,6 @@ export function showProfile(userId, rect) {
       avatar(u, 80, { status: u.online }),
       h('div', { class: 'pn' }, u.displayName, u.isAdmin ? icon('crown') : null),
       h('div', { class: 'pu' }, `@${u.username}`),
-      u.isAdmin ? h('div', { class: 'pu', style: { marginTop: '8px' } }, 'Server admin') : null)));
+      u.isAdmin ? h('div', { class: 'pu', style: { marginTop: '8px' } }, 'Server admin') : null,
+      u.id !== state.me.id ? h('button', { class: 'btn btn-primary dm-msg-btn', onclick: () => { document.querySelector('.popout')?.remove(); openDm([u.id]); } }, icon('chat', 18), `Message ${u.displayName}`) : null)));
 }

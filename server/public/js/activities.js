@@ -46,6 +46,12 @@ export const ACTIVITY_TYPES = {
     blurb: 'Play SNES games together: one person hosts and streams, friends grab a controller seat. Load your own games, add ROM-hack mods.',
     load: () => import('./activities/arcade.js'),
   },
+  wiki: {
+    label: 'WIKI//TERM',
+    icon: 'terminal',
+    blurb: 'Browse Wikipedia together on a phosphor terminal. Anyone can jump to an article or scroll, and everyone follows (or reads on their own).',
+    load: () => import('./activities/wiki.js'),
+  },
   music: {
     label: 'Music',
     icon: 'music',

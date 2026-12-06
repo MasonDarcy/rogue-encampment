@@ -4,6 +4,7 @@ import { lifeType } from './modules/life.js';
 import { musicType } from './modules/music.js';
 import { scrabbleType } from './scrabble.js';
 import { arcadeType } from './modules/arcade.js';
+import { wikiType } from './modules/wiki.js';
 
 /**
  * Activities ("modules"): shared interactive things like a whiteboard or the Game of Life.
@@ -33,7 +34,7 @@ CREATE TABLE IF NOT EXISTS module_items (
 );
 `);
 
-const TYPES = { whiteboard: whiteboardType, life: lifeType, music: musicType, scrabble: scrabbleType, arcade: arcadeType };
+const TYPES = { whiteboard: whiteboardType, life: lifeType, music: musicType, scrabble: scrabbleType, arcade: arcadeType, wiki: wikiType };
 
 class ModError extends Error { expose = true; }
 export const modFail = (m) => { throw new ModError(m); };

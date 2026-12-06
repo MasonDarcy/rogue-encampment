@@ -1,3 +1,4 @@
+import { isDm, dmName, dmAvatar, isHiddenDm, hideDm, newDmDialog } from './dms.js';
 import { state, call, sortedChannels, voiceMembers, isUnread, user, on } from './state.js';
 import { settings, saveSettings, setSetting } from './settings.js';
 import { h, iconBtn, avatar, toast, add } from './util.js';
@@ -25,6 +26,8 @@ export function renderSidebar() {
   const list = h('div', { class: 'channel-list' },
     h('div', { class: `channel special ${filesActive ? 'active' : ''}`, onclick: () => setView({ kind: 'files', path: '' }) },
       h('span', { class: 'ch-icon' }, icon('folder')), h('span', { class: 'ch-name' }, 'Shared Files')),
+    h('div', { class: 'cat' }, h('span', null, 'Direct Messages'), iconBtn('add', 'New message', () => newDmDialog())),
+    dmEntries(),
     h('div', { class: 'cat' }, h('span', null, 'Activities'),
       iconBtn('add', 'Start an activity', () => createActivityDialog((m) => setView({ kind: 'module', id: m.id })))),
     streamsEntry(),
@@ -195,6 +198,33 @@ function activityEntry(m) {
   h('span', { class: 'ch-icon' }, icon(t?.icon ?? 'activity')),
   h('span', { class: 'ch-name' }, m.name),
   here.length ? h('span', { class: 'act-here' }, here.slice(0, 3).map((u) => avatar(user(u), 16)), here.length > 3 ? h('span', null, `+${here.length - 3}`) : null) : null);
+}
+
+function dmEntries() {
+  const last = (c) => state.lastMessageIds.get(c.id) ?? 0;
+  const dms = [...state.channels.values()]
+    .filter((c) => isDm(c) && !isHiddenDm(c.id) && (last(c) || (state.view?.kind === 'text' && state.view.channelId === c.id)))
+    .sort((a, b) => last(b) - last(a) || b.id - a.id);
+  if (!dms.length) return h('div', { class: 'audio-empty' }, 'Message a friend privately: press +, or click someone in the member list.');
+  return dms.map((c) => {
+    const active = state.view?.kind === 'text' && state.view.channelId === c.id;
+    const unread = !active && isUnread(c.id);
+    return h('div', {
+      class: `channel dm ${active ? 'active' : ''} ${unread ? 'unread' : ''}`,
+      onclick: () => setView({ kind: 'text', channelId: c.id }),
+      oncontextmenu: (e) => {
+        e.preventDefault();
+        contextMenu(e.clientX, e.clientY, [
+          unread ? { label: 'Mark as Read', onClick: () => { settings.lastRead[c.id] = state.lastMessageIds.get(c.id); saveSettings('lastRead'); renderSidebar(); } } : null,
+          { label: 'Close conversation', onClick: () => hideDm(c.id) },
+        ]);
+      },
+    },
+    h('span', { class: 'dm-av' }, dmAvatar(c, 28, true)),
+    h('span', { class: 'ch-name' }, dmName(c)),
+    unread ? h('span', { class: 'dm-dot' }) : null,
+    h('span', { class: 'ch-actions' }, iconBtn('close', 'Close conversation', (e) => { e.stopPropagation(); hideDm(c.id); })));
+  });
 }
 
 function textChannel(ch) {

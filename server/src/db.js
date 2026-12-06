@@ -57,6 +57,15 @@ CREATE TABLE IF NOT EXISTS attachments (
 );
 CREATE INDEX IF NOT EXISTS idx_attachments_message ON attachments(message_id);
 
+-- Direct messages: a DM is a text channel that only its members can see (never listed as a
+-- server channel). 1:1 and small groups.
+CREATE TABLE IF NOT EXISTS dm_members (
+  channel_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (channel_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_dm_members_user ON dm_members(user_id);
+
 -- Who added each item in Shared Files (path is relative to the shared root, '/'-separated).
 CREATE TABLE IF NOT EXISTS shared_meta (
   path TEXT PRIMARY KEY,
@@ -133,3 +142,11 @@ export function hydrateMessages(rows) {
     attachments: byMsg.get(r.id) ?? [],
   }));
 }
+
+// ---------------- direct messages ----------------
+export const dmMembers = (channelId) => sql('SELECT user_id FROM dm_members WHERE channel_id = ? ORDER BY user_id').all(channelId).map((r) => r.user_id);
+export const isDmChannel = (channelId) => !!sql('SELECT 1 FROM dm_members WHERE channel_id = ? LIMIT 1').get(channelId);
+/** Server channels are public to every member; a DM only to the people in it. */
+export const canSeeChannel = (channelId, userId) => !isDmChannel(channelId) || !!sql('SELECT 1 FROM dm_members WHERE channel_id = ? AND user_id = ?').get(channelId, userId);
+export const publicDm = (channelId) => ({ id: channelId, type: 'dm', name: '', topic: '', position: 0, members: dmMembers(channelId) });
+export const dmsOf = (userId) => sql('SELECT channel_id FROM dm_members WHERE user_id = ?').all(userId).map((r) => publicDm(r.channel_id));

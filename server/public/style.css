@@ -980,3 +980,4 @@ input[type=range] { accent-color: var(--brand); width: 100%; }
 .camp-pick { height: 26px; padding: 0 10px; border-radius: 13px; border: 1px solid rgba(255,217,168,.35); background: rgba(15,12,8,.6); color: #ffd9a8; font-size: 12.5px; font-weight: 600; cursor: pointer; }
 .camp-pick:hover { background: rgba(60,40,20,.75); }
 .camp-pick.on { background: #c56a1c; border-color: #ffb46a; color: #fff; }
+.camp-mini { position: absolute; top: 12px; right: 14px; width: 200px; height: 104px; background: rgba(5,7,10,.55); border: 1px solid rgba(255,217,168,.25); border-radius: 6px; pointer-events: none; }

@@ -80,6 +80,9 @@ def plantiness(t):  # earth with some green in it: a fraction of greenish pixels
 soil = [t for t in tiles if t not in dirt and 28 <= S[t][3] <= 55 and S[t][0] - S[t][2] >= 6 and S[t][5] < 2.5 and S[t][4] < 30]
 dirt_plants = [t for t in sorted(soil, key=plantiness, reverse=True) if 0.08 < plantiness(t) < 0.45][:5]
 
+# Bridge planks: the warmest mid-brightness tiles are the wooden bridge deck.
+planks = sorted([t for t in tiles if 40 <= S[t][3] <= 62], key=lambda t: S[t][0] - S[t][2], reverse=True)[:6]  # the warmest: wood
+
 # ---------------- trees and props ----------------
 dimg = Image.open(DOODADS).convert('RGBA')
 darr = np.array(dimg)
@@ -98,7 +101,9 @@ lower = sorted([o for o in found if o['y'] >= 960], key=lambda t: (t['y'] // 300
 trees_all = [o for o in lower if o['h'] >= 150 and o['w'] >= 100]
 trees = [trees_all[i] for i in (0, 1, 4, 5, 8, 11)]  # the complete ones (others are cut at block edges)
 PROPS = {'wagon': 39, 'barrelcart': 50, 'tent': 64, 'tent2': 63, 'stump': 66, 'firewood': 67, 'logpile': 74,
-         'logs': 75, 'crates': 53, 'pots': 83, 'rack': 70, 'dryrack': 69, 'camp': 84}
+         'logs': 75, 'crates': 53, 'pots': 83, 'rack': 70, 'dryrack': 69, 'camp': 84,
+         # Palisade: '/' runs lower-left to upper-right on screen, '\' upper-left to lower-right.
+         'wallSlash1': 21, 'wallSlash2': 22, 'wallBack1': 19, 'wallBack2': 18, 'post': 23, 'post2': 15}
 props = {k: upper[i] for k, i in PROPS.items()}
 darr[dkey] = [0, 0, 0, 0]
 dclean = Image.fromarray(darr)
@@ -109,6 +114,8 @@ for i, t in enumerate(grass):
     pieces.append(('grass', i, timg.crop((t[0], t[1], t[0] + 160, t[1] + 80))))
 for i, t in enumerate(dirt):
     pieces.append(('dirt', i, timg.crop((t[0], t[1], t[0] + 160, t[1] + 80))))
+for i, t in enumerate(planks):
+    pieces.append(('planks', i, timg.crop((t[0], t[1], t[0] + 160, t[1] + 80))))
 for i, t in enumerate(dirt_plants):
     pieces.append(('dirtPlants', i, timg.crop((t[0], t[1], t[0] + 160, t[1] + 80))))
 for i, t in enumerate(trees):
@@ -134,7 +141,7 @@ for kind, name, im in pieces:
     x += im.width + 2
     row_h = max(row_h, im.height)
 atlas = Image.new('RGBA', (SHEET_W, y + row_h), (0, 0, 0, 0))
-meta = {'tileSize': [160, 80], 'grass': [], 'dirt': [], 'dirtPlants': [], 'trees': [], 'props': {}}
+meta = {'tileSize': [160, 80], 'grass': [], 'dirt': [], 'dirtPlants': [], 'planks': [], 'trees': [], 'props': {}}
 for kind, name, im, px, py in placed:
     atlas.paste(im, (px, py))
     rect = {'x': px, 'y': py, 'w': im.width, 'h': im.height}

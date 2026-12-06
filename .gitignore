@@ -5,3 +5,8 @@ desktop/dist/
 desktop/dist-*/
 desktop/release/
 *.log
+# Pokémon Showdown: created by showdown/setup.mjs (large), plus Campfire's login key
+showdown/server/
+showdown/client/
+showdown/*.pem
+showdown/*.log

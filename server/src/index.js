@@ -12,6 +12,7 @@ import { sharedRoutes } from './shared.js';
 import { scrabbleRoutes } from './scrabble.js';
 import { unfurlRoutes } from './unfurl.js';
 import { wikiRoutes } from './modules/wiki.js';
+import { showdownRoutes, attachShowdownUpgrade } from './showdown.js';
 import { attachRealtime, randomColor } from './realtime.js';
 
 const app = express();
@@ -129,6 +130,7 @@ sharedRoutes(app);
 scrabbleRoutes(app);
 unfurlRoutes(app);
 wikiRoutes(app);
+showdownRoutes(app);
 
 // ---------- static client ----------
 app.use((req, res, next) => {
@@ -142,6 +144,7 @@ app.use(express.static(PUBLIC_DIR, { index: 'index.html', maxAge: 0 }));
 const tls = loadOrCreateCert([config.zeroTierIp, config.host]);
 const server = https.createServer({ cert: tls.cert, key: tls.key }, app);
 const realtime = attachRealtime(server);
+attachShowdownUpgrade(server);
 
 server.listen(config.port, config.host, () => {
   const url = `https://${config.host}:${config.port}`;

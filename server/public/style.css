@@ -942,3 +942,9 @@ input[type=range] { accent-color: var(--brand); width: 100%; }
 .wt-mark.you .avatar { box-shadow: 0 0 0 2px #fff; }
 .wt-mark.free { opacity: .55; }
 .wt-status { padding: 5px 16px; font-size: 11px; letter-spacing: .12em; color: var(--pd); border-top: 1px solid rgba(51,255,102,.25); position: relative; z-index: 6; }
+
+/* Pokémon Showdown activity: the client's iframe is docked at page level */
+.sd-stage { flex: 1; min-width: 0; position: relative; }
+.sd-dock { position: fixed; z-index: 3; background: #fff; }
+.sd-dock.parked { opacity: 0; pointer-events: none; }
+.sd-frame { width: 100%; height: 100%; border: 0; display: block; }

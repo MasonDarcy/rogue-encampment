@@ -52,6 +52,12 @@ export const ACTIVITY_TYPES = {
     blurb: 'Browse Wikipedia together on a phosphor terminal. Anyone can jump to an article or scroll, and everyone follows (or reads on their own).',
     load: () => import('./activities/wiki.js'),
   },
+  showdown: {
+    label: 'Pokémon Showdown',
+    icon: 'pokeball',
+    blurb: 'Pokémon battles on your own private Showdown server: random battles, every format, the teambuilder. You are signed in as your Campfire name.',
+    load: () => import('./activities/showdown.js'),
+  },
   music: {
     label: 'Music',
     icon: 'music',

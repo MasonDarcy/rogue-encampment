@@ -1,3 +1,4 @@
+import { openAvatarEditor } from './avatarEditor.js';
 import { state, call } from './state.js';
 import { settings, setSetting } from './settings.js';
 import { h, avatar, toast, isDesktop, add } from './util.js';
@@ -93,6 +94,8 @@ function accountPage(el) {
     try { await call('profile:update', patch); toast('Saved', 'success'); setTimeout(() => accountPage(clear(el)), 50); } catch (e) { toast(e.message, 'error'); }
   }
 
+  const editIcon = () => openAvatarEditor(me, (id) => save({ avatarId: id }));
+
   avatarInput.addEventListener('change', async () => {
     const f = avatarInput.files[0];
     if (!f) return;
@@ -110,14 +113,14 @@ function accountPage(el) {
     h('h2', null, 'My Account'),
     h('div', { class: 'account-card' },
       h('div', { class: 'account-banner', style: { background: me.color } }),
-      h('div', { class: 'account-body' }, avatar(me, 92), h('div', { class: 'an' }, me.displayName, h('div', { class: 'hint', style: { marginTop: 0 } }, `@${me.username}`)))),
+      h('div', { class: 'account-body' }, h('button', { class: 'av-edit-btn', title: 'Change your icon', onclick: editIcon }, avatar(me, 92)), h('div', { class: 'an' }, me.displayName, h('div', { class: 'hint', style: { marginTop: 0 } }, `@${me.username}`)))),
     h('hr', { class: 'sep' }),
     h('div', { class: 'field' }, h('label', null, 'Display Name'),
       h('div', { style: { display: 'flex', gap: '8px' } }, nameInput, h('button', { class: 'btn btn-primary', onclick: () => save({ displayName: nameInput.value }) }, 'Save'))),
-    h('div', { class: 'field' }, h('label', null, 'Avatar'),
+    h('div', { class: 'field' }, h('label', null, 'Icon'),
       h('div', { style: { display: 'flex', gap: '8px' } },
-        h('button', { class: 'btn btn-primary', onclick: () => avatarInput.click() }, 'Upload Avatar'),
-        me.avatarId ? h('button', { class: 'btn', onclick: () => save({ avatarId: null }) }, 'Remove Avatar') : null),
+        h('button', { class: 'btn btn-primary', onclick: editIcon }, 'Customize Icon'),
+        me.avatarId ? h('button', { class: 'btn', onclick: () => save({ avatarId: null }) }, 'Remove Icon') : null),
       avatarInput),
     h('div', { class: 'field' }, h('label', null, 'Profile Color'), swatches),
     h('hr', { class: 'sep' }),

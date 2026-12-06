@@ -9,6 +9,26 @@ export const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 export const PUBLIC_DIR = path.join(ROOT, 'public');
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
+/**
+ * A fingerprint of the client files this server is serving. Clients compare it on every
+ * (re)connect: a different value means the server was updated and the page should reload.
+ */
+function buildId() {
+  const hash = crypto.createHash('sha256');
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) { if (e.name !== 'wc2') walk(p); continue; }
+      const st = fs.statSync(p);
+      hash.update(`${path.relative(PUBLIC_DIR, p)}:${st.size}:${Math.floor(st.mtimeMs)}
+`);
+    }
+  };
+  try { walk(PUBLIC_DIR); } catch { hash.update(String(Date.now())); }
+  return hash.digest('hex').slice(0, 12);
+}
+export const BUILD_ID = buildId();
+
 /** Find the IPv4 address of the ZeroTier virtual adapter ("ZeroTier One [...]" on Windows, "zt*" on Linux/macOS). */
 export function detectZeroTierIPv4() {
   for (const [name, addrs] of Object.entries(os.networkInterfaces())) {

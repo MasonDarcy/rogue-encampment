@@ -38,8 +38,78 @@ const TOOLS = [
   { id: 'laser', icon: 'wbLaser', key: 'k', label: 'Laser pointer' },
 ];
 const STYLE_GROUP = { pen: 'pen', highlighter: 'highlighter', line: 'shape', arrow: 'shape', rect: 'shape', ellipse: 'shape', text: 'text' };
-const FONT = '500 {px}px "Segoe UI", system-ui, sans-serif';
-const BG = '#f7f7f5';
+const PAPER_FONT = '500 {px}px "Segoe UI", system-ui, sans-serif';
+const CHALK_FONT = '400 {px}px "Segoe Print", "Comic Sans MS", "Chalkboard SE", cursive';
+const PAPER_BG = '#f7f7f5';
+const CHALK_BG = '#1f2b26';
+
+/*
+ * Themes are a viewing preference: items keep the colours they were drawn with, and the
+ * chalkboard maps them to chalk at draw time. So friends can each pick a theme and see the
+ * same drawing, and old boards look right in both.
+ */
+let theme = localStorage.getItem('campfire.wb.theme') || 'chalk';
+let FONT = theme === 'chalk' ? CHALK_FONT : PAPER_FONT;
+const bgColor = () => (theme === 'chalk' ? CHALK_BG : PAPER_BG);
+const CHALK_MAP = {
+  '#1e1e1e': '#f2f1ea', '#e03131': '#ff8f8f', '#f08c00': '#ffbb73', '#fab005': '#ffe58a', '#2f9e44': '#a3e6a3',
+  '#1971c2': '#90cbff', '#7048e8': '#c7b6ff', '#c2255c': '#ffa3c6', '#868e96': '#bcc2c8',
+};
+const chalkCache = new Map();
+function ink(c) {
+  if (theme !== 'chalk' || typeof c !== 'string') return c;
+  const k = c.toLowerCase();
+  if (CHALK_MAP[k]) return CHALK_MAP[k];
+  let v = chalkCache.get(k);
+  if (v) return v;
+  const m = /^#([\da-f]{6})$/i.exec(k);
+  if (!m) return c;
+  // Any other colour: lift it towards white, more so the darker it is, so it reads on slate.
+  const n = parseInt(m[1], 16);
+  const rgb = [n >> 16, (n >> 8) & 255, n & 255];
+  const lum = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255;
+  const t = lum < 0.25 ? 0.75 : lum < 0.5 ? 0.45 : 0.2;
+  v = `#${rgb.map((x) => Math.round(x + (255 - x) * t).toString(16).padStart(2, '0')).join('')}`;
+  chalkCache.set(k, v);
+  return v;
+}
+
+/** Chalk grain: speckles punched out of strokes (destination-out). */
+const grainCanvas = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 160;
+  const x = c.getContext('2d');
+  const d = x.createImageData(160, 160);
+  for (let i = 0; i < d.data.length; i += 4) {
+    const r = Math.random();
+    d.data[i + 3] = r < 0.22 ? 150 + Math.random() * 105 : r < 0.5 ? Math.random() * 70 : 0;
+  }
+  x.putImageData(d, 0, 0);
+  return c;
+})();
+/** The slate itself: faint eraser smudges and chalk dust. */
+const slateCanvas = (() => {
+  const S = 640;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const x = c.getContext('2d');
+  for (let i = 0; i < 26; i++) {
+    const px = Math.random() * S, py = Math.random() * S, r = 60 + Math.random() * 170;
+    const a = 0.012 + Math.random() * 0.022;
+    for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) {
+      const gr = x.createRadialGradient(px + ox, py + oy, 0, px + ox, py + oy, r);
+      gr.addColorStop(0, `rgba(255,255,255,${a})`);
+      gr.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = gr;
+      x.fillRect(px + ox - r, py + oy - r, r * 2, r * 2);
+    }
+  }
+  for (let i = 0; i < 2600; i++) {
+    x.fillStyle = `rgba(255,255,255,${Math.random() * 0.07})`;
+    x.fillRect(Math.random() * S, Math.random() * S, 1 + Math.random(), 1 + Math.random());
+  }
+  return c;
+})();
 const SEL = '#4c6ef5';
 const MAX_PUT_BYTES = 600_000;
 
@@ -62,7 +132,7 @@ function measureText(it) {
   return { w: Math.max(...lines.map((l) => textCtx.measureText(l || ' ').width)), h: lines.length * it.fontSize * 1.25 };
 }
 
-const bboxCache = new WeakMap();
+let bboxCache = new WeakMap();
 function bbox(it) {
   let b = bboxCache.get(it);
   if (b) return b;
@@ -193,7 +263,7 @@ function strokeRuns(it) {
 
 function fillStyle(it) {
   if (!it.fill || it.fill === 'none') return null;
-  return it.fill === 'solid' ? it.color : hexAlpha(it.color, 0.18);
+  return it.fill === 'solid' ? ink(it.color) : hexAlpha(ink(it.color), theme === 'chalk' ? 0.22 : 0.18);
 }
 function hexAlpha(hex, a) {
   const m = /^#([\da-f]{6})$/i.exec(hex);
@@ -215,8 +285,8 @@ function drawArrowHead(ctx, a, b, size) {
 function drawItem(ctx, it, images) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = it.color;
-  ctx.fillStyle = it.color;
+  ctx.strokeStyle = ink(it.color);
+  ctx.fillStyle = ink(it.color);
   ctx.globalAlpha = it.hl ? 0.38 : 1;
   switch (it.type) {
     case 'stroke':
@@ -310,6 +380,10 @@ export function mount(container, ctx) {
   // --- DOM ---
   const canvas = h('canvas', { class: 'wb-canvas', tabIndex: 0 });
   const g = canvas.getContext('2d');
+  const layer = document.createElement('canvas');
+  const lg = layer.getContext('2d');
+  const slatePattern = g.createPattern(slateCanvas, 'repeat');
+  const grainPattern = g.createPattern(grainCanvas, 'repeat');
   const toolbar = h('div', { class: 'wb-toolbar wb-float' });
   const stylebar = h('div', { class: 'wb-stylebar wb-float' });
   const zoomLabel = h('button', { class: 'wb-zoom-label', title: 'Reset zoom to 100%', onclick: () => zoomTo(1) });
@@ -317,12 +391,20 @@ export function mount(container, ctx) {
     btn('remove', 'Zoom out', () => zoomTo(cam.z / 1.25)), zoomLabel, btn('add', 'Zoom in', () => zoomTo(cam.z * 1.25)),
     btn('fit', 'Zoom to fit everything', fitAll));
   const undoBar = h('div', { class: 'wb-undobar wb-float' }, btn('wbUndo', 'Undo (Ctrl+Z)', undo), btn('wbRedo', 'Redo (Ctrl+Shift+Z)', redo));
+  const themeBtn = h('button', { class: 'wb-text-btn', onclick: () => toggleTheme() });
+  const drawThemeBtn = () => {
+    themeBtn.innerHTML = '';
+    themeBtn.title = theme === 'chalk' ? 'Switch to a white paper board (just for you)' : 'Switch to the chalkboard (just for you)';
+    themeBtn.append(theme === 'chalk' ? 'Paper' : 'Chalk');
+  };
+  drawThemeBtn();
   const actions = h('div', { class: 'wb-actions wb-float' },
+    themeBtn,
     h('button', { class: 'wb-text-btn', title: 'Download the board as an image', onclick: exportPng }, icon('download', 18), 'PNG'),
     h('button', { class: 'wb-text-btn', title: 'Post a picture of the board in a text channel', onclick: sendToChannel }, icon('send', 18), 'Share'),
     h('button', { class: 'wb-text-btn danger', title: 'Erase everything on the board', onclick: clearBoard }, icon('trash', 18)));
   const hint = h('div', { class: 'wb-hint' });
-  const root = h('div', { class: 'wb-root' }, canvas, toolbar, stylebar, zoombar, undoBar, actions, hint);
+  const root = h('div', { class: `wb-root ${theme === 'chalk' ? 'chalk' : ''}` }, h('div', { class: 'wb-frame' }), canvas, toolbar, stylebar, zoombar, undoBar, actions, hint);
   container.appendChild(root);
 
   function btn(name, title, onclick, extra = '') {
@@ -341,6 +423,18 @@ export function mount(container, ctx) {
   function currentStyleTarget() {
     if (tool === 'select' && selection.size) return 'selection';
     return STYLE_GROUP[tool] ?? null;
+  }
+
+  function toggleTheme() {
+    theme = theme === 'chalk' ? 'paper' : 'chalk';
+    localStorage.setItem('campfire.wb.theme', theme);
+    FONT = theme === 'chalk' ? CHALK_FONT : PAPER_FONT;
+    bboxCache = new WeakMap(); // text sizes depend on the font
+    root.classList.toggle('chalk', theme === 'chalk');
+    drawThemeBtn();
+    renderStylebar();
+    positionTextEditor();
+    dirty();
   }
 
   function renderStylebar() {
@@ -366,7 +460,7 @@ export function mount(container, ctx) {
       renderStylebar();
     };
     const colors = h('div', { class: 'wb-colors' }, COLORS.map((c) => h('button', {
-      class: `wb-color ${st.color === c ? 'active' : ''}`, style: { background: c }, title: c, onclick: () => setStyle({ color: c }),
+      class: `wb-color ${st.color === c ? 'active' : ''}`, style: { background: ink(c) }, title: ink(c), onclick: () => setStyle({ color: c }),
     })));
     const custom = h('input', { type: 'color', class: 'wb-color-input', value: /^#[\da-f]{6}$/i.test(st.color) ? st.color : '#000000', title: 'Custom colour' });
     custom.addEventListener('input', () => setStyle({ color: custom.value }));
@@ -483,34 +577,75 @@ export function mount(container, ctx) {
     }
     const now = performance.now();
     let animate = false;
+    const chalk = theme === 'chalk';
+    const camM = [dpr * cam.z, 0, 0, dpr * cam.z, -cam.x * cam.z * dpr, -cam.y * cam.z * dpr];
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.fillStyle = BG;
+    g.fillStyle = bgColor();
     g.fillRect(0, 0, W, H);
+    if (chalk) {
+      // The slate's smudges move with the board, so panning feels like sliding a real board.
+      slatePattern.setTransform(new DOMMatrix([1, 0, 0, 1, -cam.x * cam.z, -cam.y * cam.z]));
+      g.fillStyle = slatePattern;
+      g.fillRect(0, 0, W, H);
+    }
     drawGrid(W, H);
 
-    g.setTransform(dpr * cam.z, 0, 0, dpr * cam.z, -cam.x * cam.z * dpr, -cam.y * cam.z * dpr);
+    // On the chalkboard, drawings go onto a layer first so chalk grain can be punched out of
+    // them; pasted images skip the grain (flushed around them, keeping the stacking order).
+    if (chalk && (layer.width !== canvas.width || layer.height !== canvas.height)) { layer.width = canvas.width; layer.height = canvas.height; }
+    let pending = false;
+    const out = () => (chalk ? lg : g);
+    const flush = () => {
+      if (!pending) return;
+      pending = false;
+      lg.save();
+      lg.setTransform(1, 0, 0, 1, 0, 0);
+      lg.globalCompositeOperation = 'destination-out';
+      grainPattern.setTransform(new DOMMatrix([1, 0, 0, 1, Math.round(-cam.x * cam.z * dpr), Math.round(-cam.y * cam.z * dpr)]));
+      lg.fillStyle = grainPattern;
+      lg.fillRect(0, 0, layer.width, layer.height);
+      lg.globalCompositeOperation = 'source-over';
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.shadowBlur = 0;
+      g.drawImage(layer, 0, 0);
+      g.restore();
+      lg.clearRect(0, 0, layer.width, layer.height);
+      lg.restore();
+    };
+    const put = (it) => {
+      if (chalk && it.type === 'image') { flush(); drawItem(g, it, images); return; }
+      if (chalk) pending = true;
+      drawItem(out(), it, images);
+    };
+    if (chalk) { lg.setTransform(1, 0, 0, 1, 0, 0); lg.clearRect(0, 0, layer.width, layer.height); lg.setTransform(...camM); }
+
+    g.setTransform(...camM);
     const view = { x: cam.x, y: cam.y, w: W / cam.z, h: H / cam.z };
     sorted ??= [...items.values()].sort((a, b) => (a.z ?? 0) - (b.z ?? 0) || (a.id < b.id ? -1 : 1));
     for (const it of sorted) {
       const xf = xfFor(it.id);
       if (!xf && !boxesTouch(bbox(it), view)) continue;
       if (it.type === 'image' && !images.has(it.src)) loadImage(it.src);
+      const o = chalk && it.type !== 'image' ? lg : g;
       const glow = flashes.get(it.id);
       if (glow) {
-        if (glow > now) { g.shadowColor = '#ffd43b'; g.shadowBlur = 18 * ((glow - now) / 500); animate = true; } else flashes.delete(it.id);
+        if (glow > now) { o.shadowColor = '#ffd43b'; o.shadowBlur = 18 * ((glow - now) / 500); animate = true; } else flashes.delete(it.id);
       }
       if (xf) {
-        g.save();
-        g.translate(xf.ax + xf.dx, xf.ay + xf.dy);
-        g.scale(xf.s, xf.s);
-        g.translate(-xf.ax, -xf.ay);
-        drawItem(g, it, images);
-        g.restore();
-      } else drawItem(g, it, images);
-      g.shadowBlur = 0;
+        o.save();
+        o.translate(xf.ax + xf.dx, xf.ay + xf.dy);
+        o.scale(xf.s, xf.s);
+        o.translate(-xf.ax, -xf.ay);
+        put(it);
+        o.restore();
+      } else put(it);
+      o.shadowBlur = 0;
     }
-    for (const it of remoteLive.values()) drawItem(g, it, images);
-    if (action?.preview) drawItem(g, action.preview, images);
+    for (const it of remoteLive.values()) put(it);
+    if (action?.preview) put(action.preview);
+    flush();
+    g.setTransform(...camM);
 
     // selection
     if (selection.size) {
@@ -567,9 +702,9 @@ export function mount(container, ctx) {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (tool === 'eraser' && lastPointer && !spaceDown) {
       const [sx, sy] = toScreen(...lastPointer);
-      g.strokeStyle = '#495057';
+      g.strokeStyle = theme === 'chalk' ? '#ced4da' : '#495057';
       g.lineWidth = 1.5;
-      g.fillStyle = 'rgba(255,255,255,.6)';
+      g.fillStyle = theme === 'chalk' ? 'rgba(255,255,255,.12)' : 'rgba(255,255,255,.6)';
       g.beginPath();
       g.arc(sx, sy, 10, 0, Math.PI * 2);
       g.fill();
@@ -604,7 +739,7 @@ export function mount(container, ctx) {
     while (step * cam.z < 14) step *= 2;
     const s = step * cam.z;
     const ox = -((cam.x * cam.z) % s), oy = -((cam.y * cam.z) % s);
-    g.fillStyle = '#d5d8dc';
+    g.fillStyle = theme === 'chalk' ? 'rgba(255,255,255,.07)' : '#d5d8dc';
     const r = Math.min(1.6, Math.max(0.8, cam.z));
     for (let x = ox; x < W; x += s) for (let y = oy; y < H; y += s) g.fillRect(x - r / 2, y - r / 2, r, r);
   }
@@ -1154,7 +1289,7 @@ export function mount(container, ctx) {
     const [sx, sy] = toScreen(item.x, item.y);
     const fs = item.fontSize * cam.z;
     Object.assign(ta.style, {
-      left: `${sx}px`, top: `${sy}px`, font: FONT.replace('{px}', fs), color: item.color, lineHeight: '1.25',
+      left: `${sx}px`, top: `${sy}px`, font: FONT.replace('{px}', fs), color: ink(item.color), lineHeight: '1.25',
     });
     ta.style.height = '0px';
     ta.style.width = '0px';
@@ -1324,8 +1459,9 @@ export function mount(container, ctx) {
     c.width = Math.ceil((box.w + pad * 2) * s);
     c.height = Math.ceil((box.h + pad * 2) * s);
     const x = c.getContext('2d');
-    x.fillStyle = BG;
+    x.fillStyle = bgColor();
     x.fillRect(0, 0, c.width, c.height);
+    if (theme === 'chalk') { x.fillStyle = x.createPattern(slateCanvas, 'repeat'); x.fillRect(0, 0, c.width, c.height); }
     x.setTransform(s, 0, 0, s, (pad - box.x) * s, (pad - box.y) * s);
     for (const it of all) drawItem(x, it, images);
     return c;

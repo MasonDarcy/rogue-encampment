@@ -62,6 +62,8 @@ export function startApp() {
     state.modulePresence = new Map(Object.entries(data.modulePresence ?? {}).map(([k, v]) => [Number(k), v]));
     state.moduleInfo = new Map(Object.entries(data.moduleInfo ?? {}).map(([k, v]) => [Number(k), v]));
     state.feeds = data.feeds ?? [];
+    if (firstInit) state.build = data.server.build;
+    else if (data.server.build && data.server.build !== state.build) updateAvailable();
     if (firstInit) {
       firstInit = false;
       // First run: mark everything as read so a new user doesn't see the whole history as unread.
@@ -329,4 +331,23 @@ function renderConnectionBanner() {
     el = h('div', { class: 'conn-banner', id: 'conn-banner' }, 'Connection lost. Reconnecting…');
     document.body.appendChild(el);
   }
+}
+
+/**
+ * The server was updated while this page was open. Reload by ourselves when nobody would
+ * notice (not in voice, window in the background); otherwise offer a banner.
+ */
+let updatePending = false;
+function updateAvailable() {
+  if (updatePending) return;
+  updatePending = true;
+  const inVoice = () => !!state.voice.get(state.me?.id);
+  const quietReload = () => { if (document.hidden && !inVoice()) location.reload(); };
+  quietReload();
+  document.addEventListener('visibilitychange', quietReload);
+  const bar = h('div', { class: 'update-banner' },
+    h('span', null, 'Rogue Encampment has been updated.'),
+    h('button', { class: 'btn btn-primary', onclick: () => location.reload() }, 'Reload now'),
+    h('button', { class: 'update-later', title: 'Later (it reloads by itself when you switch away and are not in voice)', onclick: () => bar.remove() }, '×'));
+  document.body.appendChild(bar);
 }

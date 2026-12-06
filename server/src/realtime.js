@@ -1,5 +1,5 @@
 import { Server } from 'socket.io';
-import { config } from './config.js';
+import { config, BUILD_ID } from './config.js';
 import { db, sql, publicUser, publicChannel, hydrateMessages } from './db.js';
 import { parseCookies, userFromToken } from './auth.js';
 import { deleteAttachmentFiles } from './files.js';
@@ -88,7 +88,7 @@ export function attachRealtime(httpServer) {
     for (const r of sql('SELECT channel_id, MAX(id) AS last FROM messages GROUP BY channel_id').all()) lastIds[r.channel_id] = r.last;
     socket.emit('init', {
       me: publicUser(me()),
-      server: { name: config.serverName, maxUploadBytes: config.maxUploadBytes },
+      server: { name: config.serverName, maxUploadBytes: config.maxUploadBytes, build: BUILD_ID },
       users: sql('SELECT * FROM users ORDER BY display_name').all().map((u) => ({ ...publicUser(u), online: online.has(u.id) })),
       channels: sql('SELECT * FROM channels ORDER BY position, id').all().map(publicChannel),
       voice: voiceSnapshot(),

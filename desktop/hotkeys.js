@@ -13,7 +13,7 @@ for (const [name, code] of Object.entries(UiohookKey)) KEY_NAMES[code] ??= name;
 const MODS = new Set([UiohookKey.Ctrl, UiohookKey.CtrlRight, UiohookKey.Shift, UiohookKey.ShiftRight, UiohookKey.Alt, UiohookKey.AltRight, UiohookKey.Meta, UiohookKey.MetaRight].map((c) => `k:${c}`));
 const ESC = `k:${UiohookKey.Escape}`;
 
-let bindings = {}; // action -> codes[]
+let bindings = {}; // action -> combos (codes[][]): any one of them triggers the action
 const pressed = new Set();
 const active = new Set();
 let recorder = null; // { peak: Set, resolve }
@@ -28,8 +28,8 @@ function label(code) {
 }
 
 function evaluate() {
-  for (const [action, codes] of Object.entries(bindings)) {
-    const down = codes.length > 0 && codes.every((c) => pressed.has(c));
+  for (const [action, combos] of Object.entries(bindings)) {
+    const down = combos.some((codes) => codes.length > 0 && codes.every((c) => pressed.has(c)));
     if (down && !active.has(action)) { active.add(action); emit(action, 'down'); }
     else if (!down && active.has(action)) { active.delete(action); emit(action, 'up'); }
   }
@@ -86,9 +86,12 @@ function stop() {
 
 function setBindings(b) {
   const clean = {};
+  const combo = (codes) => (Array.isArray(codes) ? codes.filter((c) => typeof c === 'string' && /^[km]:\d+$/.test(c)).slice(0, 4) : []);
   for (const action of ['ptt', 'mute', 'deafen']) {
-    const codes = Array.isArray(b?.[action]) ? b[action].filter((c) => typeof c === 'string' && /^[km]:\d+$/.test(c)).slice(0, 4) : [];
-    clean[action] = codes;
+    const v = b?.[action];
+    // Either one combo (['k:29', 'k:50'], older pages) or several ([['k:29'], ['m:4']]).
+    const combos = Array.isArray(v) && v.some(Array.isArray) ? v.slice(0, 4).map(combo) : [combo(v)];
+    clean[action] = combos.filter((c) => c.length);
   }
   // Release anything that's no longer bound so PTT can't get stuck "on".
   for (const action of [...active]) {

@@ -272,7 +272,11 @@ export function sharedRoutes(app) {
         visited++;
         const childRel = dirRel ? `${dirRel}/${d.name}` : d.name;
         if (d.isDirectory()) queue.push([path.join(dirAbs, d.name), childRel]);
-        else if (GAME.test(d.name)) results.push({ name: d.name, path: childRel });
+        else if (GAME.test(d.name)) {
+          let st = null;
+          try { st = await fsp.stat(path.join(dirAbs, d.name)); } catch { continue; }
+          results.push({ name: d.name, path: childRel, size: st.size, mtime: Math.floor(st.mtimeMs), addedBy: metaFor(childRel)?.uploader_id ?? null });
+        }
       }
     }
     results.sort((a, b) => a.path.localeCompare(b.path));

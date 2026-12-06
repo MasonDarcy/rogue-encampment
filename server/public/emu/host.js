@@ -50,6 +50,9 @@ window.boot = ({ rom, name }) => new Promise((resolve, reject) => {
       resumeAudio: () => window.__emuAudio?.ctx?.resume?.(),
       input: (player, index, value) => emu.gameManager.simulateInput(player, index, value),
       reset: () => emu.gameManager.restart(),
+      pause: () => emu.pause(),
+      play: () => emu.play(),
+      isPaused: () => !!emu.paused,
     };
     resolve(window.arcade);
   };

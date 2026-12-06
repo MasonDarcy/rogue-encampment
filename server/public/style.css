@@ -796,3 +796,53 @@ input[type=range] { accent-color: var(--brand); width: 100%; }
 .update-banner.app-update { top: auto; bottom: 18px; background: #5865f2; }
 .update-banner.app-update .btn { color: #3c45a5; }
 .update-banner.app-update .btn:disabled { opacity: .7; }
+
+/* Arcade library */
+.ar-stage:has(.ar-picker) { align-items: flex-start; }
+.ar-picker { width: min(1100px, 94%); }
+.ar-lib-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.ar-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 14px; }
+.ar-tile { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; color: inherit; border-radius: 8px; }
+.ar-cover { position: relative; aspect-ratio: 4 / 3; border-radius: 8px; overflow: hidden; display: flex; align-items: flex-end; padding: 10px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08), 0 4px 14px rgba(0,0,0,.4); transition: transform .12s, box-shadow .12s; }
+.ar-cover::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(0,0,0,.18) 0 1px, transparent 1px 3px); pointer-events: none; }
+.ar-cover-sys { position: absolute; top: 8px; left: 8px; font: 800 10px/1 system-ui; letter-spacing: .12em; color: #fff; background: rgba(0,0,0,.45); padding: 3px 6px; border-radius: 3px; }
+.ar-cover-title { position: relative; font: 800 18px/1.1 "Segoe UI", system-ui; color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.5); text-transform: uppercase; letter-spacing: .02em; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.ar-play { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.45); opacity: 0; transition: opacity .12s; }
+.ar-play svg { fill: #fff; width: 44px; height: 44px; }
+.ar-tile:hover .ar-cover { transform: translateY(-2px); box-shadow: inset 0 0 0 2px #5865f2, 0 8px 20px rgba(0,0,0,.5); }
+.ar-tile:hover .ar-play { opacity: 1; }
+.ar-tile-name { margin-top: 7px; font-size: 14px; font-weight: 600; color: #f2f3f5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ar-tile-sub { font-size: 12px; color: #949ba4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ar-empty { grid-column: 1 / -1; padding: 28px; border: 2px dashed #2b2d31; border-radius: 10px; text-align: center; }
+.ar-empty-title { font-weight: 700; color: #dbdee1; margin-bottom: 4px; }
+.ar-mods { display: flex; flex-wrap: wrap; gap: 6px; }
+.ar-chip { height: 28px; padding: 0 12px; border-radius: 14px; border: 1px solid #3f4147; background: #1e1f22; color: #dbdee1; font-size: 13px; cursor: pointer; }
+.ar-chip:hover { background: #2b2d31; }
+.ar-chip.on { background: #3b4470; border-color: #5865f2; color: #fff; }
+.ar-chip.add { border-style: dashed; color: #b5bac1; }
+.ar-check { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #dbdee1; cursor: pointer; }
+.ar-muted.small { font-size: 12px; }
+.ar-busy { cursor: progress; }
+.ar-busy .ar-tile, .ar-busy .btn { pointer-events: none; opacity: .6; }
+.ar-stage:has(.ar-picker) .ar-picker { margin: 0 auto; }
+
+/* Keybinds: several per action */
+.kb-list { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; justify-content: flex-end; max-width: 420px; }
+.kb-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 4px 0 10px; border-radius: 4px; background: #1e1f22; border: 1px solid #3f4147; font-size: 14px; font-weight: 600; color: #f2f3f5; }
+.kb-x { width: 22px; height: 22px; border: 0; border-radius: 3px; background: none; color: #b5bac1; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.kb-x:hover { background: #da373c; color: #fff; }
+.kb-x svg { fill: currentColor; }
+.kb-warn { width: 16px; height: 16px; border-radius: 50%; background: #f0b232; color: #000; font-size: 11px; font-weight: 800; display: grid; place-items: center; cursor: help; }
+.kb-add.recording { background: #da373c; color: #fff; }
+
+/* Arcade: the host's game dock (page-level, laid over the activity) and pause screens */
+.ar-dock { position: fixed; z-index: 3; background: #000; }
+/* Parked (host looking elsewhere): invisible and click-through, but still laid out so the
+   browser doesn't throttle the frame. The game is paused anyway. */
+.ar-dock.parked { opacity: 0; pointer-events: none; }
+.ar-dock .ar-frame { width: 100%; height: 100%; border: 0; display: block; }
+.ar-paused, .ar-guest-paused { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: rgba(5,5,8,.78); backdrop-filter: blur(3px); text-align: center; }
+.ar-paused[hidden], .ar-guest-paused[hidden] { display: none; }
+.ar-paused-title { font: 800 34px/1 "Segoe UI", system-ui; letter-spacing: .18em; text-transform: uppercase; color: #fff; }
+.ar-resume-btn { display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; height: 42px; padding: 0 22px; font-size: 16px; }
+.ar-resume-btn svg { fill: currentColor; }

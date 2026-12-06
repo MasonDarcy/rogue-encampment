@@ -153,11 +153,12 @@ export function mountActivity(container, id) {
     refreshHeader: renderHeader,
     destroy() {
       destroyed = true;
-      inner?.destroy?.();
+      // An activity can stay joined while you look elsewhere (the arcade's paused game).
+      const kept = inner?.destroy?.();
       offs.forEach((f) => f());
       state.socket.off('mod:op', onOp);
       state.socket.off('mod:ephemeral', onEph);
-      if (m?.type !== 'music' && state.socket.connected) call('mod:leave', { id }).catch(() => {});
+      if (m?.type !== 'music' && !kept?.keepJoined && state.socket.connected) call('mod:leave', { id }).catch(() => {});
     },
   };
 }

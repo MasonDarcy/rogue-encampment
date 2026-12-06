@@ -7,11 +7,18 @@ import { isDesktop } from './util.js';
  *   and only reports "action down/up" back. The page never sees raw keystrokes.
  * - Browser: works only while the tab is focused.
  * A binding is a key combo: { codes: ['k:ControlLeft', 'k:KeyM'], label: 'Ctrl + M' }.
+ * Each action can have several (any of them triggers it), e.g. a key AND a mouse side button.
  */
+export const MAX_BINDINGS = 4;
 
 const ACTIONS = ['ptt', 'mute', 'deafen'];
 const platformKey = () => (isDesktop() ? 'desktop' : 'browser');
 export const bindingsFor = () => settings.keybinds[platformKey()];
+/** All bindings for an action (older settings stored a single binding, or null). */
+export const listFor = (action) => {
+  const v = bindingsFor()[action];
+  return (Array.isArray(v) ? v : v ? [v] : []).filter((b) => b?.codes?.length);
+};
 
 let handler = () => {};
 
@@ -26,17 +33,31 @@ export function initHotkeys(onAction) {
 }
 
 function pushDesktopBindings() {
-  const b = bindingsFor();
   const out = {};
-  for (const a of ACTIONS) out[a] = b[a]?.codes ?? [];
+  // Desktop app 1.2+ takes several combos per action; older ones only the first.
+  for (const a of ACTIONS) out[a] = window.desktop.hotkeysMulti ? listFor(a).map((b) => b.codes) : (listFor(a)[0]?.codes ?? []);
   window.desktop.setBindings(out);
 }
 
-export function setBinding(action, binding) {
-  settings.keybinds[platformKey()][action] = binding;
+function saveList(action, list) {
+  settings.keybinds[platformKey()][action] = list.slice(0, MAX_BINDINGS);
   saveSettings('keybinds');
   if (isDesktop()) pushDesktopBindings();
 }
+/** Add a binding to an action (ignoring an exact duplicate). */
+export function addBinding(action, binding) {
+  const list = listFor(action);
+  const key = (b) => [...b.codes].sort().join('+');
+  if (list.some((b) => key(b) === key(binding))) return;
+  saveList(action, [...list, binding]);
+}
+export function removeBinding(action, index) {
+  const list = listFor(action);
+  list.splice(index, 1);
+  saveList(action, list);
+}
+/** Older desktop apps only listen to the first binding. */
+export const multiSupported = () => !isDesktop() || !!window.desktop.hotkeysMulti;
 
 /** Resolves to a binding (or null if cancelled with Escape). */
 export function recordBinding() {
@@ -73,13 +94,13 @@ function isTyping(e) {
 }
 
 function evaluate(e) {
-  const b = bindingsFor();
   for (const a of ACTIONS) {
-    const codes = b[a]?.codes;
-    const down = !!codes?.length && codes.every((c) => pressed.has(c));
+    // While typing, ignore single-key bindings without modifiers (so you can still type that letter).
+    const typingKey = (codes) => e && isTyping(e) && !codes.some((c) => MOD_CODES.has(c)) && codes.every((c) => c.startsWith('k:'));
+    const held = listFor(a).filter((b) => b.codes.every((c) => pressed.has(c)));
+    const down = held.length > 0;
     if (down && !active.has(a)) {
-      // While typing, ignore single-key bindings without modifiers (so you can still type that letter).
-      if (e && isTyping(e) && !codes.some((c) => MOD_CODES.has(c)) && codes.every((c) => c.startsWith('k:'))) continue;
+      if (held.every((b) => typingKey(b.codes))) continue;
       active.add(a);
       handler(a, 'down');
     } else if (!down && active.has(a)) {

@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('desktop', {
     return () => ipcRenderer.removeListener('loopback:data', listener);
   },
 
+  hotkeysMulti: true, // several keybinds per action (1.2+)
   setBindings: (bindings) => ipcRenderer.invoke('hotkeys:set', bindings),
   recordBinding: () => ipcRenderer.invoke('hotkeys:record'),
   cancelRecord: () => ipcRenderer.invoke('hotkeys:cancel'),

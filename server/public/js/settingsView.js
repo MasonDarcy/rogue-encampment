@@ -5,7 +5,7 @@ import { h, avatar, toast, isDesktop, add } from './util.js';
 import { icon } from './icons.js';
 import { api, uploadFile, logout } from './api.js';
 import { VoiceEngine } from './voice.js';
-import { bindingsFor, setBinding, recordBinding, cancelRecording } from './hotkeys.js';
+import { listFor, addBinding, removeBinding, recordBinding, cancelRecording, MAX_BINDINGS, multiSupported } from './hotkeys.js';
 import { renderSidebar } from './sidebar.js';
 
 const COLORS = ['#5865f2', '#eb459e', '#3ba55c', '#faa61a', '#ed4245', '#9b59b6', '#1abc9c', '#e67e22', '#3498db', '#e91e63', '#607d8b', '#795548'];
@@ -254,7 +254,7 @@ function voicePage(el) {
     camBtn.textContent = 'Test Video';
   }
 
-  const ptt = bindingsFor().ptt;
+  const pttKeys = listFor('ptt');
   add(el, 
     h('h2', null, 'Voice Settings'),
     h('div', { class: 'grid-2' },
@@ -276,7 +276,7 @@ function voicePage(el) {
         h('div', { class: 'hint' }, 'Drag to set the threshold. The bar turns green when you\'d be transmitting.'))
       : h('div', null,
         h('div', { class: 'field' }, h('label', null, 'Push to Talk Shortcut'),
-          h('div', { class: 'hint', style: { marginTop: 0 } }, ptt ? `Currently: ${ptt.label}` : 'Not set!', ' Change it in ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); document.querySelectorAll('.settings-nav-item')[2]?.click(); } }, 'Keybinds'), '.'),
+          h('div', { class: 'hint', style: { marginTop: 0 } }, pttKeys.length ? `Currently: ${pttKeys.map((b) => b.label).join(', ')}` : 'Not set!', ' Change it in ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); document.querySelectorAll('.settings-nav-item')[2]?.click(); } }, 'Keybinds'), '.'),
           h('div', { class: 'meter' }, fill)),
         h('div', { class: 'hint' }, 'The meter shows your mic level. You only transmit while holding the key.'),
         h('div', { class: 'field' }, h('label', null, h('span', null, 'Push to Talk Release Delay '), pttDelayLabel), pttDelay)),
@@ -298,33 +298,35 @@ function voicePage(el) {
 // ---------------- keybinds ----------------
 function keybindsPage(el) {
   const rowFor = (action, title, sub) => {
-    const b = bindingsFor()[action];
-    const label = h('span', { class: `kb-label ${b ? '' : 'empty'}` }, b?.label ?? 'No keybind set');
-    const box = h('div', { class: 'keybind', title: 'Click to record a new shortcut' }, label, h('button', { class: 'btn btn-sm' }, b ? 'Edit' : 'Record'));
-    box.addEventListener('click', async () => {
-      if (box.classList.contains('recording')) { cancelRecording(); return; }
-      box.classList.add('recording');
-      label.classList.remove('empty');
-      label.textContent = 'Press a key, combo, or mouse button… (Esc cancels)';
+    const list = listFor(action);
+    const chips = list.map((b, i) => h('div', { class: 'kb-chip' },
+      h('span', null, b.label),
+      i > 0 && !multiSupported() ? h('span', { class: 'kb-warn', title: 'Your desktop app only listens to the first key. Update the app to use all of them.' }, '!') : null,
+      h('button', { class: 'kb-x', title: 'Remove', onclick: () => { removeBinding(action, i); keybindsPage(clear(el)); } }, icon('close', 14))));
+    const recordBtn = h('button', { class: `btn btn-sm kb-add ${list.length ? '' : 'btn-primary'}`, hidden: list.length >= MAX_BINDINGS }, list.length ? '+ Add another' : 'Record');
+    recordBtn.addEventListener('click', async () => {
+      if (recordBtn.classList.contains('recording')) { cancelRecording(); return; }
+      recordBtn.classList.add('recording');
+      recordBtn.textContent = 'Press a key, combo, or mouse button… (Esc cancels)';
       const res = await recordBinding();
-      box.classList.remove('recording');
-      if (res && res.codes?.length) setBinding(action, res);
+      recordBtn.classList.remove('recording');
+      if (res && res.codes?.length) addBinding(action, res);
       keybindsPage(clear(el));
     });
     return h('div', { class: 'keybind-row' },
       h('div', null, h('div', { class: 'sr-title' }, title), h('div', { class: 'sr-sub' }, sub)),
-      box,
-      b ? h('button', { class: 'icon-btn', title: 'Remove', onclick: () => { setBinding(action, null); keybindsPage(clear(el)); } }, icon('close')) : h('span'));
+      h('div', { class: 'kb-list' }, list.length ? chips : h('span', { class: 'kb-label empty' }, 'No keybind set'), recordBtn),
+      h('span'));
   };
   add(el, 
     h('h2', null, 'Keybinds'),
     isDesktop()
       ? h('div', { class: 'notice' }, 'These shortcuts are global: they work even when a game or another app is focused. Mouse side buttons are supported.')
       : h('div', { class: 'notice warn' }, 'In a browser these shortcuts only work while this tab is focused. Use the Campfire desktop app for global push-to-talk.'),
-    rowFor('ptt', 'Push to Talk', 'Hold to transmit (switch Input Mode to Push to Talk in Voice & Video).'),
+    rowFor('ptt', 'Push to Talk', 'Hold to transmit. Add several keys if you like (e.g. a key and a mouse side button): any of them works.'),
     rowFor('mute', 'Toggle Mute', 'Mute or unmute your microphone.'),
     rowFor('deafen', 'Toggle Deafen', 'Stop hearing everyone (and mute yourself).'),
-    settings.inputMode !== 'ptt' && bindingsFor().ptt
+    settings.inputMode !== 'ptt' && listFor('ptt').length
       ? h('div', { class: 'notice warn', style: { marginTop: '20px' } }, 'You have a Push to Talk key, but your Input Mode is Voice Activity. ',
         h('a', { href: '#', onclick: (e) => { e.preventDefault(); setSetting('inputMode', 'ptt'); keybindsPage(clear(el)); } }, 'Switch to Push to Talk'))
       : null);

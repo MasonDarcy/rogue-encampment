@@ -8,7 +8,8 @@ const { spawn } = require('node:child_process');
 
 // Over ZeroTier, peers reach each other by their real virtual-LAN IPs; Chromium's default mDNS
 // obfuscation of local IPs can stop them from connecting, so turn it off.
-app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
+// Keep rendering when covered or minimized (occlusion), so a hosted Arcade game and streams don't freeze.
+app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns,CalculateNativeWinOcclusion');
 // Keep voice processing running at full speed while minimized / in a game.
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-background-timer-throttling');

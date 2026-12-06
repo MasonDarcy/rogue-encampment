@@ -385,11 +385,19 @@ export class VoiceEngine extends EventTarget {
 
   setPtt(down) {
     clearTimeout(this.pttReleaseTimer);
+    // Chime only for real transitions in a call (held keys repeat "down"; a quick re-press
+    // inside the release delay never let go).
+    const audible = () => this.channelId && settings.inputMode === 'ptt' && !this.muted && !this.deafened;
     if (down) {
+      if (!this.pttActive && audible()) sounds.pttOn();
       this.pttActive = true;
       this.updateTransmit();
     } else {
-      this.pttReleaseTimer = setTimeout(() => { this.pttActive = false; this.updateTransmit(); }, settings.pttReleaseDelay);
+      this.pttReleaseTimer = setTimeout(() => {
+        if (this.pttActive && audible()) sounds.pttOff();
+        this.pttActive = false;
+        this.updateTransmit();
+      }, settings.pttReleaseDelay);
     }
   }
 

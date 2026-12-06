@@ -24,6 +24,10 @@ const DEFAULTS = {
   streamAudio: true,
   notifications: 'mentions', // 'all' | 'mentions' | 'none'
   sounds: true,
+  soundPack: 'campfire', // see sounds.js PACKS
+  soundVolume: 1,
+  soundMap: {}, // event -> pack id | 'off' | 'custom'
+  soundCustom: {}, // event -> uploaded clip (attachment id)
   linkPreviews: true,
   showMembers: true,
   lastRead: {}, // channelId -> messageId

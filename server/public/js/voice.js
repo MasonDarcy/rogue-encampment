@@ -282,7 +282,7 @@ export class VoiceEngine extends EventTarget {
   leave({ silent = false } = {}) {
     if (!this.channelId) return;
     this.cleanup({ notifyServer: true });
-    if (!silent) sounds.leave();
+    if (!silent) sounds.selfLeave();
   }
 
   cleanup({ notifyServer, keepRejoin = false }) {

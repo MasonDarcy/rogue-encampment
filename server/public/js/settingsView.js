@@ -7,6 +7,7 @@ import { api, uploadFile, logout } from './api.js';
 import { VoiceEngine } from './voice.js';
 import { listFor, addBinding, removeBinding, recordBinding, cancelRecording, MAX_BINDINGS, multiSupported } from './hotkeys.js';
 import { renderSidebar } from './sidebar.js';
+import { EVENTS, PACKS, playEvent, previewPack, sourceFor } from './sounds.js';
 
 const COLORS = ['#5865f2', '#eb459e', '#3ba55c', '#faa61a', '#ed4245', '#9b59b6', '#1abc9c', '#e67e22', '#3498db', '#e91e63', '#607d8b', '#795548'];
 
@@ -22,6 +23,7 @@ export function openSettings(initial = 'account') {
     voice: ['Voice & Video', voicePage],
     keybinds: ['Keybinds', keybindsPage],
     notifications: ['Notifications', notificationsPage],
+    sounds: ['Sounds', soundsPage],
     ...(isDesktop() ? { app: ['Desktop App', appPage] } : {}),
   };
 
@@ -333,6 +335,75 @@ function keybindsPage(el) {
   pageCleanup = () => cancelRecording();
 }
 
+// ---------------- sounds ----------------
+function soundsPage(el) {
+  const redraw = () => soundsPage(clear(el));
+  const setMap = (event, value) => {
+    const m = { ...settings.soundMap };
+    if (value === 'pack') delete m[event]; else m[event] = value;
+    setSetting('soundMap', m);
+  };
+  const vol = h('input', { type: 'range', min: 0, max: 1.5, step: 0.05, value: String(settings.soundVolume ?? 1), class: 'snd-vol' });
+  vol.addEventListener('change', () => { setSetting('soundVolume', Number(vol.value)); playEvent('message', { force: true }); });
+
+  const packCards = h('div', { class: 'snd-packs' }, Object.entries(PACKS).map(([id, p]) => h('div', {
+    class: `snd-pack ${settings.soundPack === id ? 'active' : ''}`,
+    onclick: () => { setSetting('soundPack', id); previewPack(id); redraw(); },
+  },
+  h('div', { class: 'snd-pack-head' }, h('span', { class: 'snd-pack-name' }, p.name),
+    p.silent ? null : h('button', { class: 'snd-play', title: 'Preview', onclick: (e) => { e.stopPropagation(); previewPack(id); } }, icon('play', 16))),
+  h('div', { class: 'snd-pack-desc' }, p.desc))));
+
+  const fileInput = h('input', { type: 'file', accept: 'audio/*', hidden: true });
+  let uploadFor = null;
+  fileInput.addEventListener('change', async () => {
+    const f = fileInput.files[0];
+    fileInput.value = '';
+    if (!f || !uploadFor) return;
+    if (f.size > 1024 * 1024) { toast('Keep sound clips under 1 MB (a second or two).', 'error'); return; }
+    try {
+      const att = await uploadFile(f).promise;
+      setSetting('soundCustom', { ...settings.soundCustom, [uploadFor]: att.id });
+      setMap(uploadFor, 'custom');
+      playEvent(uploadFor, { force: true });
+      redraw();
+    } catch (e) { toast(e.message, 'error'); }
+  });
+
+  const rows = EVENTS.map(([event, label]) => {
+    const current = settings.soundMap?.[event] ?? 'pack';
+    const sel = h('select', { class: 'input snd-select' },
+      h('option', { value: 'pack', selected: current === 'pack' }, `Pack (${PACKS[settings.soundPack]?.name ?? 'Campfire'})`),
+      Object.entries(PACKS).filter(([, p]) => !p.silent).map(([id, p]) => h('option', { value: id, selected: current === id }, p.name)),
+      h('option', { value: 'custom', selected: current === 'custom' }, settings.soundCustom?.[event] ? 'Your clip' : 'Your clip… (upload)'),
+      h('option', { value: 'off', selected: current === 'off' }, 'Off'));
+    sel.addEventListener('change', () => {
+      if (sel.value === 'custom' && !settings.soundCustom?.[event]) { uploadFor = event; fileInput.click(); sel.value = current; return; }
+      setMap(event, sel.value);
+      playEvent(event, { force: true });
+      redraw();
+    });
+    return h('div', { class: 'snd-row' },
+      h('div', { class: 'snd-label' }, label),
+      sel,
+      h('button', { class: 'snd-play', title: 'Play', onclick: () => playEvent(event, { force: true, source: sourceFor(event) }) }, icon('play', 16)),
+      current === 'custom' ? h('button', { class: 'btn btn-sm', title: 'Use a different clip', onclick: () => { uploadFor = event; fileInput.click(); } }, 'Replace') : h('span'));
+  });
+
+  add(el,
+    h('h2', null, 'Sounds'),
+    row('Play sounds', 'All of Campfire\'s sound effects.', toggle(settings.sounds, (v) => setSetting('sounds', v))),
+    row('Volume', 'How loud the sound effects are (not voices or music).', vol),
+    h('h3', { class: 'snd-h' }, 'Sound pack'),
+    h('div', { class: 'hint', style: { marginTop: 0 } }, 'Click a pack to use it (and hear a sample).'),
+    packCards,
+    h('h3', { class: 'snd-h' }, 'Each sound'),
+    h('div', { class: 'hint', style: { marginTop: 0 } }, 'Mix and match: give any sound a different pack, turn it off, or upload your own short clip.'),
+    h('div', { class: 'snd-rows' }, rows),
+    h('div', { style: { marginTop: '16px' } }, h('button', { class: 'btn', onclick: () => { setSetting('soundMap', {}); setSetting('soundCustom', {}); setSetting('soundPack', 'campfire'); setSetting('soundVolume', 1); redraw(); } }, 'Reset to defaults')),
+    fileInput);
+}
+
 // ---------------- notifications ----------------
 function notificationsPage(el) {
   const sel = h('select', { class: 'input', style: { width: '220px' } },
@@ -344,7 +415,7 @@ function notificationsPage(el) {
   add(el, 
     h('h2', null, 'Notifications'),
     row('Desktop notifications', 'When to notify you about messages in channels you aren\'t looking at.', sel),
-    row('Sounds', 'Join/leave, mute and message sounds.', toggle(settings.sounds, (v) => setSetting('sounds', v))),
+    row('Sounds', 'Join/leave, mute and message sounds. Pick how they sound under Sounds.', toggle(settings.sounds, (v) => setSetting('sounds', v))),
     row('Link previews', 'Show a card with the title and picture for links in messages. The server fetches them for you, so sites never see your address.', toggle(settings.linkPreviews, (v) => setSetting('linkPreviews', v))),
     'Notification' in window && Notification.permission === 'denied'
       ? h('div', { class: 'notice warn', style: { marginTop: '16px' } }, 'Notifications are blocked by your browser for this site.')

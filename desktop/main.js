@@ -298,7 +298,9 @@ app.on('will-quit', () => hotkeys.stop());
 app.on('browser-window-focus', () => win?.flashFrame(false));
 
 app.whenReady().then(() => {
-  app.setAppUserModelId('Campfire');
+  // Must match the installer's shortcuts (build.appId), or Windows shows a pinned Campfire and
+  // the running one as two separate taskbar buttons.
+  app.setAppUserModelId('chat.campfire.desktop');
   setupCertificatePinning();
   setupPermissions();
   setupIpc();

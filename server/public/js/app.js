@@ -49,8 +49,9 @@ export function startApp() {
   socket.on('connect_error', (err) => {
     if (err.message === 'unauthorized') location.reload();
   });
-  socket.on('disconnect', () => { state.connected = false; emit('connection'); });
-  socket.on('connect', () => { state.connected = true; emit('connection'); });
+  let everConnected = false;
+  socket.on('disconnect', () => { state.connected = false; emit('connection'); sounds.disconnect(); });
+  socket.on('connect', () => { state.connected = true; emit('connection'); if (everConnected) sounds.reconnect(); everConnected = true; });
 
   socket.on('init', (data) => {
     state.me = data.me;
@@ -316,7 +317,7 @@ function onMessageNew(m) {
   // A DM is always for you: it notifies like a mention.
   const mention = isMention(m) || isDm(ch);
   if (settings.notifications === 'all' || (settings.notifications === 'mentions' && mention)) {
-    sounds.message();
+    (mention ? sounds.mention : sounds.message)();
     if ('Notification' in window && Notification.permission === 'granted') {
       const n = new Notification(isDm(ch) ? (dmOthers(ch).length > 1 ? `${displayName(m.userId)} (${dmName(ch)})` : displayName(m.userId)) : `${displayName(m.userId)} (#${ch?.name ?? ''})`, {
         body: m.content ? stripMarkdown(m.content) : `Sent ${m.attachments.length} file(s)`,

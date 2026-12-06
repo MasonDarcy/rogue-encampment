@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS module_items (
 );
 `);
 
-const TYPES = { whiteboard: whiteboardType, life: lifeType, music: musicType, scrabble: scrabbleType, arcade: arcadeType, wiki: wikiType, showdown: { snapshot: () => ({}), applyOp: () => null } };
+const TYPES = { whiteboard: whiteboardType, life: lifeType, music: musicType, scrabble: scrabbleType, arcade: arcadeType, wiki: wikiType, showdown: { snapshot: () => ({}), applyOp: () => null }, camp: { snapshot: () => ({}), applyOp: () => null } };
 
 class ModError extends Error { expose = true; }
 export const modFail = (m) => { throw new ModError(m); };

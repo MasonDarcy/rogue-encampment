@@ -1,0 +1,25 @@
+# /etc/systemd/system/campfire.service
+# Campfire (Rogue Encampment) on the Raspberry Pi, reachable over ZeroTier only.
+#
+# Install (once): see deploy/README.md, or run deploy/pi-install.sh on the Pi.
+
+[Unit]
+Description=Campfire (Rogue Encampment) chat server over ZeroTier
+# The server binds the ZeroTier address, so wait for the network (and retry until ZeroTier is up).
+After=network-online.target zerotier-one.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=mason
+WorkingDirectory=/home/mason/campfire/server
+Environment=HOST=10.62.26.175
+Environment=PORT=9443
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning src/index.js
+Restart=always
+RestartSec=5
+# Showdown runs as a child process; stop it with the service.
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

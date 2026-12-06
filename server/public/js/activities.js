@@ -58,6 +58,12 @@ export const ACTIVITY_TYPES = {
     blurb: 'Pokémon battles on your own private Showdown server: random battles, every format, the teambuilder. You are signed in as your Campfire name.',
     load: () => import('./activities/showdown.js'),
   },
+  camp: {
+    label: 'The Campsite',
+    icon: 'campfire',
+    blurb: 'A little diorama: everyone online hangs around the fire. Click to walk your guy around.',
+    load: () => import('./activities/camp.js'),
+  },
   music: {
     label: 'Music',
     icon: 'music',

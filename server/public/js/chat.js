@@ -4,6 +4,8 @@ import { state, on, call, user, displayName } from './state.js';
 import { settings, setSetting } from './settings.js';
 import { h, iconBtn, avatar, formatTimestamp, formatTime, formatDate, isSameDay, formatSize, toast, throttle, add } from './util.js';
 import { icon } from './icons.js';
+import { openEmojiPicker } from './emojiPicker.js';
+import { searchEmoji, replaceShortcodes, isOnlyEmoji, noteEmoji } from './emoji.js';
 import { renderMarkdown, stripMarkdown } from './markdown.js';
 import { uploadFile } from './api.js';
 import { lightbox, confirmDialog, contextMenu } from './ui.js';
@@ -38,11 +40,24 @@ export function mountChat(container, channelId) {
   const sendBtn = h('button', { class: 'composer-send', type: 'button', title: 'Send', 'aria-label': 'Send',
     onpointerdown: (e) => e.preventDefault(), // keep the keyboard up
     onclick: () => send() }, icon('send', 20));
+  const emojiBtn = h('button', { class: 'icon-btn composer-emoji', type: 'button', title: 'Emoji', 'aria-label': 'Emoji',
+    onclick: () => openEmojiPicker(emojiBtn, (e) => insertAtCursor(e)) }, icon('mood'));
   const composer = h('div', { class: 'composer' },
     iconBtn('addCircle', 'Upload a file', () => fileInput.click()),
     ta,
+    emojiBtn,
     sendBtn,
     fileInput);
+  function insertAtCursor(text) {
+    const a = ta.selectionStart ?? ta.value.length, b = ta.selectionEnd ?? a;
+    const before = ta.value.slice(0, a);
+    const pad = before && !/\s$/.test(before) ? ' ' : '';
+    ta.value = before + pad + text + ta.value.slice(b);
+    const at = a + pad.length + text.length;
+    ta.setSelectionRange(at, at);
+    ta.dispatchEvent(new Event('input'));
+    if (!document.body.classList.contains('mobile')) ta.focus();
+  }
   const composerWrap = h('div', { class: 'composer-wrap' }, replySlot, pendingSlot, composer, typingEl);
   const chat = h('div', { class: 'chat' }, scroller, composerWrap);
   add(container, header, chat);
@@ -107,6 +122,7 @@ export function mountChat(container, channelId) {
       ? h('div', { class: 'msg-content' })
       : null;
     if (content) {
+      if (isOnlyEmoji(m.content)) content.classList.add('jumbo');
       content.innerHTML = renderMarkdown(m.content, { usernames: usernames() });
       if (m.editedAt) content.appendChild(h('span', { class: 'edited', title: formatTimestamp(m.editedAt) }, '(edited)'));
     }
@@ -131,11 +147,35 @@ export function mountChat(container, channelId) {
     content,
     m.content ? linkPreviews(m.content, keepBottom) : null,
     m.attachments.length ? h('div', { class: 'attachments' }, m.attachments.map(attachmentEl)) : null,
+    m.reactions?.length ? reactionsEl(m) : null,
     h('div', { class: 'msg-actions' },
+      h('button', { class: 'icon-btn', title: 'Add Reaction', 'aria-label': 'Add Reaction', onclick: (e) => openEmojiPicker(e.currentTarget, (emoji) => react(m, emoji, true)) }, icon('addReaction')),
       iconBtn('reply', 'Reply', () => startReply(m)),
       mine && m.content ? iconBtn('edit', 'Edit', () => startEdit(m)) : null,
       mine || state.me.isAdmin ? iconBtn('trash', 'Delete (Shift+click to skip confirmation)', (e) => deleteMsg(m, e.shiftKey), 'danger') : null));
     return el;
+  }
+
+  // ---------------- reactions ----------------
+  function react(m, emoji, on) {
+    call('message:react', { id: m.id, emoji, on }).catch((e) => toast(e.message, 'error'));
+  }
+  function reactionsEl(m) {
+    const names = (ids) => {
+      const list = ids.map((id) => (id === state.me.id ? 'You' : displayName(id)));
+      return list.length > 6 ? `${list.slice(0, 6).join(', ')} and ${list.length - 6} more` : list.join(', ');
+    };
+    const row = h('div', { class: 'reactions' },
+      m.reactions.map((r) => {
+        const mine = r.users.includes(state.me.id);
+        return h('button', {
+          class: `reaction ${mine ? 'mine' : ''}`, type: 'button',
+          title: `${names(r.users)} reacted with ${r.emoji}`,
+          onclick: () => react(m, r.emoji, !mine),
+        }, h('span', { class: 'r-emoji' }, r.emoji), h('span', { class: 'r-count' }, String(r.users.length)));
+      }),
+      h('button', { class: 'reaction add', type: 'button', title: 'Add Reaction', onclick: (e) => openEmojiPicker(e.currentTarget, (emoji) => react(m, emoji, true)) }, icon('addReaction', 16)));
+    return row;
   }
 
   function renderAll({ keep = 'bottom' } = {}) {
@@ -311,7 +351,13 @@ export function mountChat(container, channelId) {
     if (ta.value.trim()) sendTyping();
   });
   ta.addEventListener('keydown', (e) => {
+    if (suggest.handleKey(e)) return; // the :shortcode: suggestions take arrows / Tab / Enter / Esc
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+    else if (e.key === 'Escape' && replyTo) { replyTo = null; renderReplyBar(); }
+    else if (e.key === 'ArrowUp' && !ta.value) {
+      const last = [...cache.list].reverse().find((m) => m.userId === state.me.id && m.content);
+      if (last) { e.preventDefault(); startEdit(last); }
+    }
   });
   // iPhone/iPad keyboards don't always report Return as an Enter keydown (predictive text): catch
   // the line break it's about to insert instead. Shift+Return still makes a new line.
@@ -319,13 +365,57 @@ export function mountChat(container, channelId) {
   ta.addEventListener('keydown', (e) => { shiftDown = e.shiftKey; });
   ta.addEventListener('keyup', (e) => { shiftDown = e.shiftKey; });
   ta.addEventListener('beforeinput', (e) => {
-    if ((e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') && !shiftDown && !e.isComposing) { e.preventDefault(); send(); }
-    else if (e.key === 'Escape' && replyTo) { replyTo = null; renderReplyBar(); }
-    else if (e.key === 'ArrowUp' && !ta.value) {
-      const last = [...cache.list].reverse().find((m) => m.userId === state.me.id && m.content);
-      if (last) { e.preventDefault(); startEdit(last); }
+    if ((e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') && !shiftDown && !e.isComposing) {
+      e.preventDefault();
+      if (!suggest.pickCurrent()) send();
     }
   });
+
+  // :shortcode: suggestions while typing (":fir" -> 🔥 fire ...).
+  const suggest = (() => {
+    const box = h('div', { class: 'emoji-suggest', hidden: true });
+    composer.appendChild(box); // sits just above the message box
+    let items = [], sel = 0, range = null;
+    const hide = () => { box.hidden = true; items = []; range = null; };
+    const insert = (e) => {
+      if (!range) return;
+      ta.value = ta.value.slice(0, range[0]) + e.emoji + ' ' + ta.value.slice(range[1]);
+      const at = range[0] + e.emoji.length + 1;
+      ta.setSelectionRange(at, at);
+      noteEmoji(e.emoji);
+      hide();
+      ta.dispatchEvent(new Event('input'));
+      ta.focus();
+    };
+    const draw = () => {
+      box.innerHTML = '';
+      box.append(h('div', { class: 'es-title' }, 'Emoji matching ', h('b', null, `:${ta.value.slice(range[0] + 1, range[1])}`)),
+        ...items.map((e, i) => h('div', { class: `es-item ${i === sel ? 'on' : ''}`, onpointerdown: (ev) => { ev.preventDefault(); insert(e); }, onmouseenter: () => { sel = i; draw(); } },
+          h('span', { class: 'es-emoji' }, e.emoji), `:${e.name}:`)));
+      box.hidden = false;
+    };
+    ta.addEventListener('input', () => {
+      const upto = ta.value.slice(0, ta.selectionStart);
+      const m = upto.match(/(^|[\s(])(:[a-z0-9_+-]{2,32})$/i);
+      if (!m) { hide(); return; }
+      items = searchEmoji(m[2], 8);
+      if (!items.length) { hide(); return; }
+      range = [upto.length - m[2].length, ta.selectionStart];
+      sel = 0;
+      draw();
+    });
+    ta.addEventListener('blur', () => setTimeout(hide, 150));
+    return {
+      handleKey(e) {
+        if (box.hidden || !items.length) return false;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length; draw(); return true; }
+        if ((e.key === 'Tab' || e.key === 'Enter') && !e.shiftKey) { e.preventDefault(); insert(items[sel]); return true; }
+        if (e.key === 'Escape') { e.preventDefault(); hide(); return true; }
+        return false;
+      },
+      pickCurrent() { if (box.hidden || !items.length) return false; insert(items[sel]); return true; },
+    };
+  })();
   ta.addEventListener('paste', (e) => {
     const files = [...(e.clipboardData?.files ?? [])];
     if (files.length) { e.preventDefault(); addFiles(files); }
@@ -383,7 +473,7 @@ export function mountChat(container, channelId) {
   let sending = false;
   async function send() {
     if (sending) return;
-    const content = ta.value.trim();
+    const content = replaceShortcodes(ta.value.trim());
     if (!content && !pending.length) return;
     if (content.length > 4000) { toast('Message is too long (4000 characters max).', 'error'); return; }
     sending = true;

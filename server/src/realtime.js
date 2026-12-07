@@ -7,6 +7,10 @@ import { sharedEvents } from './shared.js';
 import { attachModules } from './modules.js';
 import { attachFeeds } from './feeds.js';
 
+/** One emoji (with its variation selectors, skin tone, flags and ZWJ sequences), nothing else. */
+const EMOJI_RE = /^(?:\p{Regional_Indicator}{2}|[#*0-9]️?⃣|\p{Extended_Pictographic}(?:️|\p{Emoji_Modifier})?(?:‍\p{Extended_Pictographic}(?:️|\p{Emoji_Modifier})?)*)$/u;
+const isEmoji = (e) => typeof e === 'string' && e.length <= 32 && EMOJI_RE.test(e);
+
 class UserError extends Error {}
 const fail = (msg) => { throw new UserError(msg); };
 const isId = (v) => Number.isInteger(v) && v > 0;
@@ -156,6 +160,23 @@ export function attachRealtime(httpServer) {
       sql('DELETE FROM messages WHERE id = ?').run(id);
       deleteAttachmentFiles(atts);
       emitTo(m.channel_id, 'message:delete', { id, channelId: m.channel_id });
+    });
+
+    // Reactions: toggle one emoji of yours on a message. Everyone gets the updated message.
+    on('message:react', ({ id, emoji, on: add }) => {
+      const m = isId(id) && sql('SELECT * FROM messages WHERE id = ?').get(id);
+      if (!m || !canSeeChannel(m.channel_id, userId)) fail('Unknown message');
+      if (!isEmoji(emoji)) fail("That isn't an emoji");
+      if (add) {
+        const kinds = sql('SELECT COUNT(DISTINCT emoji) AS n FROM reactions WHERE message_id = ?').get(id).n;
+        const has = sql('SELECT 1 FROM reactions WHERE message_id = ? AND emoji = ? LIMIT 1').get(id, emoji);
+        if (!has && kinds >= 20) fail('That message has plenty of reactions already');
+        sql('INSERT OR IGNORE INTO reactions (message_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)').run(id, userId, emoji, Date.now());
+      } else {
+        sql('DELETE FROM reactions WHERE message_id = ? AND user_id = ? AND emoji = ?').run(id, userId, emoji);
+      }
+      const [msg] = hydrateMessages([sql('SELECT * FROM messages WHERE id = ?').get(id)]);
+      emitTo(m.channel_id, 'message:update', msg);
     });
 
     on('typing', ({ channelId }) => {

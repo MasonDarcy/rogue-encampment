@@ -46,6 +46,14 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 CREATE INDEX IF NOT EXISTS idx_messages_channel ON messages(channel_id, id);
 
+CREATE TABLE IF NOT EXISTS reactions (
+  message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  emoji TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (message_id, user_id, emoji)
+);
+
 CREATE TABLE IF NOT EXISTS attachments (
   id TEXT PRIMARY KEY,
   message_id INTEGER REFERENCES messages(id) ON DELETE SET NULL,
@@ -130,6 +138,14 @@ export function hydrateMessages(rows) {
       replies.set(r.id, { id: r.id, userId: r.user_id, content: r.content.slice(0, 200) });
     }
   }
+  // Reactions: [{ emoji, users: [ids] }] in the order each emoji was first used.
+  const reacts = new Map();
+  for (const x of db.prepare(`SELECT message_id, user_id, emoji FROM reactions WHERE message_id IN (${ph}) ORDER BY created_at`).all(...ids)) {
+    if (!reacts.has(x.message_id)) reacts.set(x.message_id, new Map());
+    const m = reacts.get(x.message_id);
+    if (!m.has(x.emoji)) m.set(x.emoji, []);
+    m.get(x.emoji).push(x.user_id);
+  }
   return rows.map((r) => ({
     id: r.id,
     channelId: r.channel_id,
@@ -140,6 +156,7 @@ export function hydrateMessages(rows) {
     replyTo: r.reply_to,
     reply: r.reply_to ? replies.get(r.reply_to) ?? { id: r.reply_to, deleted: true } : null,
     attachments: byMsg.get(r.id) ?? [],
+    reactions: [...(reacts.get(r.id) ?? new Map())].map(([emoji, users]) => ({ emoji, users })),
   }));
 }
 

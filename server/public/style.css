@@ -1165,3 +1165,24 @@ input[type=range] { accent-color: var(--brand); width: 100%; }
   .composer-send svg { fill: currentColor; }
   .composer-send:active { filter: brightness(1.15); }
 }
+
+/* Arcade: Controls window */
+.ar-controls-btn { display: inline-flex; align-items: center; gap: 5px; flex: none; }
+.ar-controls-btn svg { fill: currentColor; }
+.ac-box { width: min(640px, 94vw); }
+.ac-tabs { display: flex; gap: 6px; margin: 4px 0 10px; }
+.ac-hint { margin-bottom: 8px; }
+.ac-warn { background: #3a2f17; border: 1px solid #f0b232; color: #f2e3bf; border-radius: 6px; padding: 8px 10px; font-size: 13px; }
+.ac-list { display: flex; flex-direction: column; gap: 4px; }
+.ac-row { display: flex; align-items: center; gap: 12px; padding: 6px 8px; border-radius: 6px; background: #232428; border: 1px solid transparent; transition: background .06s, border-color .06s; }
+.ac-row.pressed { background: #2b305e; border-color: #5865f2; }
+.ac-snes { width: 64px; flex: none; text-align: center; font-weight: 800; font-size: 13px; color: #dbdee1; background: #383a40; border-radius: 12px; padding: 4px 0; }
+.ac-snes.s-a { background: #c0392b; color: #fff; } .ac-snes.s-b { background: #b7950b; color: #fff; } .ac-snes.s-x { background: #2471a3; color: #fff; } .ac-snes.s-y { background: #1e8449; color: #fff; }
+.ac-binds { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ac-binds .kb-chip { height: 26px; font-size: 13px; }
+.ac-capture { color: #f0b232; font-size: 13px; font-weight: 600; animation: ac-blink 1s ease-in-out infinite; }
+@keyframes ac-blink { 50% { opacity: .45; } }
+.ac-extra { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.ac-field { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #b5bac1; flex-wrap: wrap; }
+.ac-field .ar-pick { max-width: 320px; }
+.ac-field input[type=range] { flex: 1; min-width: 140px; }

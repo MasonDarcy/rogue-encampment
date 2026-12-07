@@ -3,6 +3,7 @@ import { icon } from '../icons.js';
 import { state, call } from '../state.js';
 import { hifi } from '../audioHub.js';
 import { readerFor } from './arcadeGames.js';
+import { keyButton, padMask as controllerMask, openControls, controlsOpen } from './arcadeControls.js';
 
 /**
  * Arcade: SNES games played together.
@@ -29,14 +30,7 @@ import { readerFor } from './arcadeGames.js';
 
 // SNES buttons in RetroArch's joypad order (what the emulator's simulateInput takes).
 const B = { B: 0, Y: 1, SELECT: 2, START: 3, UP: 4, DOWN: 5, LEFT: 6, RIGHT: 7, A: 8, X: 9, L: 10, R: 11 };
-// Same keys as the emulator's own defaults.
-const KEYS = {
-  KeyX: B.B, KeyS: B.Y, KeyV: B.SELECT, Enter: B.START, ArrowUp: B.UP, ArrowDown: B.DOWN,
-  ArrowLeft: B.LEFT, ArrowRight: B.RIGHT, KeyZ: B.A, KeyA: B.X, KeyQ: B.L, KeyE: B.R,
-};
-// Standard gamepad layout -> SNES (Xbox A = SNES B, the bottom face button, like the real pad).
-const PAD = { 0: B.B, 1: B.A, 2: B.Y, 3: B.X, 4: B.L, 5: B.R, 6: B.L, 7: B.R, 8: B.SELECT, 9: B.START, 12: B.UP, 13: B.DOWN, 14: B.LEFT, 15: B.RIGHT };
-const LEGEND = 'Arrows move · X = B · Z = A · S = Y · A = X · Q / E = L / R · Enter = Start · V = Select · or plug in a gamepad';
+const LEGEND = 'Keyboard or controller. Controls shows (and changes) which button does what.';
 
 const AUTOSAVE_MS = 3 * 60_000;
 /*
@@ -903,7 +897,9 @@ export function mount(container, ctx) {
     const text = !S.host ? 'SNES games: .sfc / .smc (or zipped). Mods: .ips / .bps patches.'
       : seat ? `You are P${seat}. ${touchScreen.matches ? 'Play with the buttons below.' : LEGEND}`
         : amHost() ? 'Your computer runs the game, but you hold no controller: sit in a seat above to play.' : 'Watching. Take an open seat above to play.';
-    foot.append(h('span', { class: 'ar-legend' }, text), h('span', { class: 'ar-stats' }, extra));
+    foot.append(h('span', { class: 'ar-legend' }, text),
+      touchScreen.matches ? null : h('button', { class: 'ar-btn small ghost ar-controls-btn', title: 'Keyboard and controller buttons', onclick: openControls }, icon('gamepad', 14), 'Controls'),
+      h('span', { class: 'ar-stats' }, extra));
   }
 
   // ---------- saves ----------
@@ -1229,10 +1225,11 @@ export function mount(container, ctx) {
   let keyMask = 0, padMask = 0, sentMask = -1, lastSend = 0;
   const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName) || e.target?.isContentEditable;
   const onKey = (e) => {
-    if (!mySeat() || typing(e) || !(e.code in KEYS)) return;
+    const k = keyButton(e.code);
+    if (!mySeat() || typing(e) || k === undefined) return;
     if (!root.isConnected || !root.offsetParent || document.querySelector('.ar-modal')) return;
     e.preventDefault();
-    const bit = 1 << KEYS[e.code];
+    const bit = 1 << k;
     keyMask = e.type === 'keydown' ? keyMask | bit : keyMask & ~bit;
   };
   window.addEventListener('keydown', onKey);
@@ -1241,15 +1238,7 @@ export function mount(container, ctx) {
   window.addEventListener('blur', onBlur);
 
   function pollPad() {
-    let m = 0;
-    for (const gp of navigator.getGamepads?.() ?? []) {
-      if (!gp) continue;
-      gp.buttons.forEach((b, i) => { if (b.pressed && PAD[i] !== undefined) m |= 1 << PAD[i]; });
-      const [x = 0, y = 0] = gp.axes;
-      if (x < -0.5) m |= 1 << B.LEFT; if (x > 0.5) m |= 1 << B.RIGHT;
-      if (y < -0.5) m |= 1 << B.UP; if (y > 0.5) m |= 1 << B.DOWN;
-    }
-    padMask = m;
+    padMask = controlsOpen() ? 0 : controllerMask(); // nothing reaches the game while binding
   }
   function sendInput(mask) {
     const dc = guest?.dc;

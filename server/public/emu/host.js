@@ -72,7 +72,7 @@ window.boot = ({ rom, name, multitap = false }) => new Promise((resolve, reject)
   window.EJS_disableAutoLang = true;
   window.EJS_color = '#5865f2';
   window.EJS_backgroundColor = '#000000';
-  window.EJS_Buttons = { netplay: false };
+  window.EJS_Buttons = { netplay: false, gamepad: false }; // controls are Campfire's (Controls in the Arcade)
   window.EJS_onGameStart = () => {
     const emu = window.EJS_emulator;
     const gm = emu.gameManager;

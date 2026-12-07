@@ -26,7 +26,38 @@
   };
 })();
 
-window.boot = ({ rom, name }) => new Promise((resolve, reject) => {
+/*
+ * Extra RetroArch settings for this game, added to the config file the emulator writes at
+ * start. Used to plug a Multitap (SNES 4-player adapter) into port 2: players 2-5 then go
+ * through it, which games like Secret of Mana and Super Bomberman need for 3+ players.
+ */
+let extraCfg = '';
+const NL = String.fromCharCode(10);
+let GM;
+Object.defineProperty(window, 'EJS_GameManager', {
+  configurable: true,
+  get: () => GM,
+  set(v) {
+    GM = v;
+    const orig = v.prototype.getRetroArchCfg;
+    v.prototype.getRetroArchCfg = function () {
+      // Newer RetroArch keeps each port's device type in a "remap" file: write one for
+      // snes9x too, in a folder of our own, so the Multitap is plugged in at start.
+      if (extraCfg) {
+        try {
+          this.FS.mkdirTree('/campfire-remaps/Snes9x');
+          this.FS.writeFile('/campfire-remaps/Snes9x/Snes9x.rmp', extraCfg);
+        } catch (e) { console.warn('arcade remap', e); }
+        return orig.call(this) + extraCfg + ['input_remapping_directory = "/campfire-remaps"', 'auto_remaps_enable = "true"', ''].join(NL);
+      }
+      return orig.call(this);
+    };
+  },
+});
+
+window.boot = ({ rom, name, multitap = false }) => new Promise((resolve, reject) => {
+  // 257 = RETRO_DEVICE_JOYPAD_MULTITAP
+  extraCfg = multitap ? ['input_max_users = "5"', 'input_libretro_device_p2 = "257"', ''].join(NL) : '';
   // The bytes come from the parent page: rebuild them with this frame's own types, since the
   // emulator checks `instanceof Blob` against this window's Blob.
   rom = new Blob([new Uint8Array(rom)]);

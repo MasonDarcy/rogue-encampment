@@ -29,7 +29,9 @@ import path from 'node:path';
 import { DATA_DIR } from '../config.js';
 import { getSave } from '../arcadeSaves.js';
 
-const SEATS = [1, 2, 3, 4];
+// Two controller ports; a Multitap in port 2 makes it five.
+const SEATS = [1, 2, 3, 4, 5];
+const seatsFor = (h) => (h?.multitap ? 5 : 2);
 
 /*
  * The library's "last played" record, shared by every Arcade: Shared Files path ->
@@ -132,7 +134,7 @@ export const arcadeType = {
       case 'host': {
         if (d.host && !isHost) fail('Someone is already hosting a game here');
         const rom = okPath(op.rom) ? op.rom : '';
-        d.host = { userId: user.id, title: clean(op.title) || 'A game', rom, mod: okPath(op.mod) ? op.mod : '', startedAt: Date.now(), paused: false, lastSave: typeof op.save === 'string' ? op.save.slice(0, 40) : null };
+        d.host = { userId: user.id, title: clean(op.title) || 'A game', rom, mod: okPath(op.mod) ? op.mod : '', multitap: !!op.multitap, startedAt: Date.now(), paused: false, lastSave: typeof op.save === 'string' ? op.save.slice(0, 40) : null };
         d.pending = null; d.ask = null; d.resume = null; d.hud = null;
         // Hosted from the library (Shared Files): remember it for the tiles.
         if (rom) {
@@ -141,6 +143,7 @@ export const arcadeType = {
           if (keys.length > 500) for (const k of keys.sort((a, b) => plays[a].at - plays[b].at).slice(0, keys.length - 500)) delete plays[k];
           savePlays();
         }
+        for (const k of Object.keys(d.seats)) if (Number(k) > seatsFor(d.host)) delete d.seats[k];
         if (!seatOf(d, user.id) && !d.seats[1]) d.seats[1] = user.id;
         event(inst, op.save ? `{${user.id}} picked up ${d.host.title} from a save` : `{${user.id}} started ${d.host.title}`, 'start');
         break;
@@ -162,7 +165,7 @@ export const arcadeType = {
         return null;
       case 'sit': {
         const seat = Number(op.seat);
-        if (!SEATS.includes(seat)) fail('Bad seat');
+        if (!SEATS.includes(seat) || (d.host && seat > seatsFor(d.host))) fail('Bad seat');
         if (d.seats[seat] && d.seats[seat] !== user.id) fail('That seat is taken');
         unseat(d, user.id);
         d.seats[seat] = user.id;

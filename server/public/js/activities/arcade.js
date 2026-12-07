@@ -39,6 +39,11 @@ const PAD = { 0: B.B, 1: B.A, 2: B.Y, 3: B.X, 4: B.L, 5: B.R, 6: B.L, 7: B.R, 8:
 const LEGEND = 'Arrows move · X = B · Z = A · S = Y · A = X · Q / E = L / R · Enter = Start · V = Select · or plug in a gamepad';
 
 const AUTOSAVE_MS = 3 * 60_000;
+/*
+ * Games that use the SNES Multitap (the 4-player adapter) for 3-5 players: it's plugged in
+ * automatically for these. Others can have it via the checkbox in the library.
+ */
+const MULTITAP_RE = /secret of mana|seiken densetsu|trials of mana|bomberman|nba jam|nba hang ?time|top gear 3000|street racer|saturday night slam|micro machines|super slam dunk|barkley|fifa|nhl|madden|rugby|international superstar soccer deluxe/i;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const seatOf = (S, uid) => Number(Object.entries(S?.seats ?? {}).find(([, u]) => u === uid)?.[0] ?? 0);
 
@@ -249,7 +254,7 @@ class HostSession {
   /** Start the game; with a save, continue from that moment. */
   async boot(file, saveBytes = null) {
     await new Promise((res) => this.frame.addEventListener('load', res, { once: true }));
-    const arcade = await this.frame.contentWindow.boot({ rom: file.bytes, name: file.name });
+    const arcade = await this.frame.contentWindow.boot({ rom: file.bytes, name: file.name, multitap: !!this.game.multitap });
     if (this.ended) return;
     this.arcade = arcade;
     if (saveBytes) {
@@ -356,7 +361,7 @@ class HostSession {
     if (!this.canSave) throw new Error('Only games from the library can be saved');
     if (!this.arcade) throw new Error('The game hasn\'t started yet');
     const body = await gz(this.arcade.saveState());
-    const q = new URLSearchParams({ rom: this.game.rom, mod: this.game.mod ?? '', title: this.game.title, kind, label });
+    const q = new URLSearchParams({ rom: this.game.rom, mod: this.game.mod ?? '', title: this.game.title, kind, label, tap: this.game.multitap ? '1' : '0' });
     const res = await fetch(`/api/arcade/saves?${q}`, { method: 'POST', body, headers: { 'content-type': 'application/octet-stream' } });
     const out = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(out.error || 'Saving failed');
@@ -657,8 +662,8 @@ export function mount(container, ctx) {
         h('button', { class: 'ar-btn', disabled: !!(S.pending || S.ask), title: 'Move the console to your computer: you host from this exact moment', onclick: () => send({ t: 'ask' }) }, 'Take over'));
     }
     top.append(
-      h('div', { class: 'ar-title' }, icon('gamepad', 22), h('span', null, S.host.title), h('span', { class: 'ar-sub' }, `${amHost() ? 'Running on your computer' : `Running on ${name(S.host.userId)}'s computer`}${S.host.paused ? ' · paused' : ''}`)),
-      h('div', { class: 'ar-seats' }, [1, 2, 3, 4].map(seatChip)),
+      h('div', { class: 'ar-title' }, icon('gamepad', 22), h('span', null, S.host.title), h('span', { class: 'ar-sub' }, `${amHost() ? 'Running on your computer' : `Running on ${name(S.host.userId)}'s computer`}${S.host.multitap ? ' · Multitap: up to 5 players' : ''}${S.host.paused ? ' · paused' : ''}`)),
+      h('div', { class: 'ar-seats' }, [1, 2, 3, 4, 5].slice(0, S.host.multitap ? 5 : 2).map(seatChip)),
       actions);
   }
 
@@ -920,6 +925,7 @@ export function mount(container, ctx) {
   }
 
   let pickerMod = null; // { name, path?, bytes } applied to the next game launched
+  let pickerTap = false; // plug a Multitap into the next game even if it isn't a known multitap game
   async function launch(file, romPath) {
     let bytes = file.bytes;
     let title = tidy(file.name);
@@ -931,7 +937,7 @@ export function mount(container, ctx) {
       mod = pickerMod.path ?? '';
       if (!mod) romPath = null; // a mod from your computer: nobody else could rebuild this game
     }
-    await startHosting({ name: file.name, bytes }, { title, rom: romPath, mod });
+    await startHosting({ name: file.name, bytes }, { title, rom: romPath, mod, multitap: pickerTap || MULTITAP_RE.test(title) });
   }
 
   /** Host a game from a save: the same ROM (and mod), put in that moment. */
@@ -939,7 +945,7 @@ export function mount(container, ctx) {
     save ??= (await listSaves(rom)).find((s) => s.id === saveId);
     if (!save) throw new Error('That save is gone');
     const [{ file, title }, bytes] = await Promise.all([gameFiles(save.rom, save.mod), fetchState(save.id)]);
-    await startHosting(file, { title, rom: save.rom, mod: save.mod, save: save.id }, bytes);
+    await startHosting(file, { title, rom: save.rom, mod: save.mod, save: save.id, multitap: save.tap || MULTITAP_RE.test(title) }, bytes);
   }
 
   function renderPicker() {
@@ -961,6 +967,7 @@ export function mount(container, ctx) {
     const romInput = h('input', { type: 'file', accept: '.sfc,.smc,.swc,.fig,.zip', hidden: true });
     const patchInput = h('input', { type: 'file', accept: '.ips,.bps', hidden: true });
     const save = h('input', { type: 'checkbox', checked: true });
+    const tap = h('input', { type: 'checkbox', checked: pickerTap, onchange: () => { pickerTap = tap.checked; } });
     romInput.onchange = () => guard(async () => {
       const f = romInput.files[0];
       romInput.value = '';
@@ -1039,6 +1046,9 @@ export function mount(container, ctx) {
       grid,
       h('h3', null, 'Mods (ROM hacks)'),
       mods,
+      h('h3', null, 'More than 2 players'),
+      h('label', { class: 'ar-check' }, tap, 'Plug in a Multitap (the SNES 4-player adapter): 5 controllers instead of 2'),
+      h('p', { class: 'ar-sub small' }, 'Only games made for it use players 3-5 (Secret of Mana, Super Bomberman, NBA Jam…). Those get it automatically.'),
       h('h3', null, 'Host from your computer'),
       h('div', { class: 'ar-row' },
         h('button', { class: 'btn btn-primary', onclick: () => romInput.click() }, 'Choose game…'),
@@ -1054,7 +1064,7 @@ export function mount(container, ctx) {
   /** game: { title, rom, mod, save } */
   async function startHosting(file, game, saveBytes = null) {
     starting = true;
-    try { await ctx.send({ t: 'host', title: game.title, rom: game.rom, mod: game.mod, save: game.save }); } catch (e) { starting = false; throw e; }
+    try { await ctx.send({ t: 'host', title: game.title, rom: game.rom, mod: game.mod, save: game.save, multitap: !!game.multitap }); } catch (e) { starting = false; throw e; }
     stage.innerHTML = '';
     const s = new HostSession(ctx.module.id, me, S, game);
     starting = false;
@@ -1079,7 +1089,7 @@ export function mount(container, ctx) {
       if (!save) throw new Error('The handoff save is gone');
       const [{ file }, bytes] = await Promise.all([gameFiles(save.rom, save.mod), fetchState(save.id)]);
       if (S.pending?.save !== p.save) return; // called off meanwhile
-      const s = new HostSession(ctx.module.id, me, S, { rom: host.rom, mod: host.mod, title: host.title });
+      const s = new HostSession(ctx.module.id, me, S, { rom: host.rom, mod: host.mod, title: host.title, multitap: !!host.multitap });
       s.takingOver = true;
       s.onChange = hostChanged;
       s.attach(stage, { hidden: true }); // runs out of sight behind the old host's picture until it's ours

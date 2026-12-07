@@ -70,6 +70,7 @@ export function arcadeSaveRoutes(app) {
       rom, mod: okPath(mod) ? mod : '', kind,
       title: str(req.query.title, 80) || 'A game',
       label: str(req.query.label, 80),
+      tap: req.query.tap === '1',
       by: req.user.id, at: Date.now(), size: body.length, thumb: false,
     };
     await fsp.writeFile(fileOf(s.id, 'state.gz'), body);

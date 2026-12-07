@@ -14,6 +14,7 @@ import { mountFiles } from './filesView.js';
 import { mountActivity } from './activities.js';
 import { mountStreams } from './streamsView.js';
 import { initAudioHub } from './audioHub.js';
+import { initMobile, showMain } from './mobile.js';
 
 let mainView = null; // currently mounted { destroy }
 let started = false;
@@ -28,6 +29,7 @@ export function startApp() {
     h('aside', { class: 'sidebar', id: 'sidebar' }),
     h('main', { class: 'main', id: 'main' }),
     h('aside', { class: `members ${settings.showMembers ? '' : 'hidden-panel'}`, id: 'members' })));
+  initMobile(root.querySelector('.layout'));
 
   const socket = io({ transports: ['websocket'], reconnectionDelayMax: 5000 });
   state.socket = socket;
@@ -210,6 +212,7 @@ function filesViewFromHash() {
 }
 
 export function setView(view) {
+  showMain();
   if (view?.kind === 'files') {
     // Already in Files: just navigate, keeping the view (and its scroll/search) alive.
     if (state.view?.kind === 'files' && mainView?.navigate) {

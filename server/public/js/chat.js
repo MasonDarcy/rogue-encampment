@@ -33,10 +33,15 @@ export function mountChat(container, channelId) {
   const pendingSlot = h('div');
   const typingEl = h('div', { class: 'typing' });
   const fileInput = h('input', { type: 'file', multiple: true, hidden: true });
-  const ta = h('textarea', { rows: 1, placeholder: isDm(ch) ? `Message @${dmName(ch)}` : `Message #${ch.name}`, maxLength: 4000 });
+  const ta = h('textarea', { rows: 1, placeholder: isDm(ch) ? `Message @${dmName(ch)}` : `Message #${ch.name}`, maxLength: 4000, enterKeyHint: 'send' });
+  // Touchscreens have no Enter key to speak of: a send button (CSS shows it on phones/tablets).
+  const sendBtn = h('button', { class: 'composer-send', type: 'button', title: 'Send', 'aria-label': 'Send',
+    onpointerdown: (e) => e.preventDefault(), // keep the keyboard up
+    onclick: () => send() }, icon('send', 20));
   const composer = h('div', { class: 'composer' },
     iconBtn('addCircle', 'Upload a file', () => fileInput.click()),
     ta,
+    sendBtn,
     fileInput);
   const composerWrap = h('div', { class: 'composer-wrap' }, replySlot, pendingSlot, composer, typingEl);
   const chat = h('div', { class: 'chat' }, scroller, composerWrap);
@@ -307,6 +312,14 @@ export function mountChat(container, channelId) {
   });
   ta.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+  });
+  // iPhone/iPad keyboards don't always report Return as an Enter keydown (predictive text): catch
+  // the line break it's about to insert instead. Shift+Return still makes a new line.
+  let shiftDown = false;
+  ta.addEventListener('keydown', (e) => { shiftDown = e.shiftKey; });
+  ta.addEventListener('keyup', (e) => { shiftDown = e.shiftKey; });
+  ta.addEventListener('beforeinput', (e) => {
+    if ((e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') && !shiftDown && !e.isComposing) { e.preventDefault(); send(); }
     else if (e.key === 'Escape' && replyTo) { replyTo = null; renderReplyBar(); }
     else if (e.key === 'ArrowUp' && !ta.value) {
       const last = [...cache.list].reverse().find((m) => m.userId === state.me.id && m.content);

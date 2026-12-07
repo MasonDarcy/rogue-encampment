@@ -6,7 +6,7 @@ import {
   hashPassword, verifyPassword, safeEqual, createSession, destroySession, parseCookies,
   setSessionCookie, clearSessionCookie, requireAuth, rateLimited, noteFailure, noteSuccess,
 } from './auth.js';
-import { loadOrCreateCert } from './cert.js';
+import { loadOrCreateCert, watchPhoneCert } from './cert.js';
 import { fileRoutes } from './files.js';
 import { sharedRoutes } from './shared.js';
 import { arcadeSaveRoutes } from './arcadeSaves.js';
@@ -144,7 +144,12 @@ app.use(express.static(PUBLIC_DIR, { index: 'index.html', maxAge: 0 }));
 
 // ---------- start ----------
 const tls = loadOrCreateCert([config.zeroTierIp, config.host]);
-const server = https.createServer({ cert: tls.cert, key: tls.key }, app);
+// Phones (Safari won't accept the self-signed certificate) reach Campfire by a real domain name
+// with a real certificate: data/phone/fullchain.pem + key.pem, kept fresh by acme.sh (see
+// deploy/README.md). Picked by the name the browser asks for (SNI); the desktop app connects
+// by IP and keeps getting the self-signed certificate it has pinned.
+const phoneCert = watchPhoneCert();
+const server = https.createServer({ cert: tls.cert, key: tls.key, SNICallback: (name, cb) => cb(null, phoneCert.contextFor(name)) }, app);
 const realtime = attachRealtime(server);
 attachShowdownUpgrade(server);
 
@@ -155,6 +160,7 @@ server.listen(config.port, config.host, () => {
   console.log(`  URL:          ${url}`);
   console.log(`  Invite code:  ${config.joinCode}`);
   console.log(`  Cert:         ${tls.fingerprint}`);
+  if (phoneCert.names.length) console.log(`  Phones:       https://${phoneCert.names[0]}:${config.port}`);
   console.log(`  Data:         ${config.configPath.replace(/config\.json$/, '')}`);
   console.log(`  Shared files: ${config.sharedDir}`);
   if (!config.zeroTierIp && !process.env.HOST) {

@@ -47,6 +47,51 @@ const MULTITAP_RE = /secret of mana|seiken densetsu|trials of mana|bomberman|nba
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const seatOf = (S, uid) => Number(Object.entries(S?.seats ?? {}).find(([, u]) => u === uid)?.[0] ?? 0);
 
+// ---------- the touch controller (phones and tablets) ----------
+
+/**
+ * An on-screen SNES pad: D-pad (with diagonals), A/B/X/Y, L/R, Start/Select. Several fingers at
+ * once, and a finger can slide from button to button. Reports the held buttons as a mask.
+ */
+function buildTouchPad(onMask) {
+  const btn = (cls, label, bit) => h('div', { class: `tp-btn ${cls}`, dataset: { bit: String(bit) } }, label);
+  const dpad = h('div', { class: 'tp-dpad', dataset: { dpad: '1' } },
+    h('span', { class: 'tp-arrow up' }), h('span', { class: 'tp-arrow down' }), h('span', { class: 'tp-arrow left' }), h('span', { class: 'tp-arrow right' }));
+  const pad = h('div', { class: 'ar-pad', hidden: true },
+    h('div', { class: 'tp-shoulders' }, btn('tp-l', 'L', B.L), btn('tp-r', 'R', B.R)),
+    h('div', { class: 'tp-main' },
+      dpad,
+      h('div', { class: 'tp-mid' }, btn('tp-small', 'SELECT', B.SELECT), btn('tp-small', 'START', B.START)),
+      h('div', { class: 'tp-face' }, btn('tp-x', 'X', B.X), btn('tp-y', 'Y', B.Y), btn('tp-a', 'A', B.A), btn('tp-b', 'B', B.B))));
+  const touches = new Map(); // pointerId -> mask
+  const bitsAt = (x, y) => {
+    const el = document.elementFromPoint(x, y)?.closest('[data-bit], [data-dpad]');
+    if (!el || !pad.contains(el)) return 0;
+    if (el.dataset.bit) return 1 << Number(el.dataset.bit);
+    const r = el.getBoundingClientRect();
+    const dx = x - (r.left + r.width / 2), dy = y - (r.top + r.height / 2);
+    const t = r.width * 0.16;
+    let m = 0;
+    if (dx < -t) m |= 1 << B.LEFT; if (dx > t) m |= 1 << B.RIGHT;
+    if (dy < -t) m |= 1 << B.UP; if (dy > t) m |= 1 << B.DOWN;
+    return m;
+  };
+  const update = () => {
+    let m = 0;
+    for (const v of touches.values()) m |= v;
+    onMask(m);
+    for (const b of pad.querySelectorAll('[data-bit]')) b.classList.toggle('on', !!(m & (1 << Number(b.dataset.bit))));
+    for (const [dir, bit] of [['up', B.UP], ['down', B.DOWN], ['left', B.LEFT], ['right', B.RIGHT]]) dpad.querySelector(`.${dir}`).classList.toggle('on', !!(m & (1 << bit)));
+  };
+  pad.addEventListener('pointerdown', (e) => { e.preventDefault(); touches.set(e.pointerId, bitsAt(e.clientX, e.clientY)); update(); });
+  pad.addEventListener('pointermove', (e) => { if (!touches.has(e.pointerId)) return; e.preventDefault(); touches.set(e.pointerId, bitsAt(e.clientX, e.clientY)); update(); });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(t, (e) => { if (touches.delete(e.pointerId)) update(); });
+  pad.addEventListener('contextmenu', (e) => e.preventDefault());
+  pad.release = () => { touches.clear(); update(); };
+  return pad;
+}
+const touchScreen = matchMedia('(pointer: coarse)');
+
 // ---------- mods: IPS / BPS patches ----------
 
 const crcTable = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
@@ -590,7 +635,9 @@ export function mount(container, ctx) {
   const tools = h('div', { class: 'ar-tools' });
   side.append(info, tools);
   const foot = h('div', { class: 'ar-foot' });
-  const root = h('div', { class: 'ar-root', tabIndex: 0 }, top, notice, h('div', { class: 'ar-body' }, stage, side), foot);
+  let touchMask = 0;
+  const touchPad = buildTouchPad((m) => { touchMask = m; });
+  const root = h('div', { class: 'ar-root', tabIndex: 0 }, top, notice, h('div', { class: 'ar-body' }, stage, touchPad, side), foot);
   container.appendChild(root);
 
   const mySeat = () => seatOf(S, me);
@@ -851,8 +898,10 @@ export function mount(container, ctx) {
   function renderFoot(extra = '') {
     foot.innerHTML = '';
     const seat = mySeat();
+    const showPad = !!(seat && S.host && touchScreen.matches);
+    if (touchPad.hidden === showPad) { touchPad.hidden = !showPad; if (!showPad) touchPad.release(); }
     const text = !S.host ? 'SNES games: .sfc / .smc (or zipped). Mods: .ips / .bps patches.'
-      : seat ? `You are P${seat}. ${LEGEND}`
+      : seat ? `You are P${seat}. ${touchScreen.matches ? 'Play with the buttons below.' : LEGEND}`
         : amHost() ? 'Your computer runs the game, but you hold no controller: sit in a seat above to play.' : 'Watching. Take an open seat above to play.';
     foot.append(h('span', { class: 'ar-legend' }, text), h('span', { class: 'ar-stats' }, extra));
   }
@@ -1216,7 +1265,7 @@ export function mount(container, ctx) {
   let raf = 0;
   const loop = () => {
     pollPad();
-    const mask = mySeat() ? keyMask | padMask : 0;
+    const mask = mySeat() ? keyMask | padMask | touchMask : 0;
     const s = sess();
     if (s && amHost() && !s.takingOver) s.applyMask(me, mask);
     else sendInput(mask);

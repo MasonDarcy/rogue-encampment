@@ -139,6 +139,9 @@ function clientPage() {
   html = html.replace("scriptEl.src = src.replace(/.*\\/(data|js)\\//g, 'https://play.pokemonshowdown.com/$1/');", 'scriptEl.src = src;');
   html = html.replace(/<script src="\.\.\/config\/testclient-key\.js"><\/script>/, '');
   html = html.replace('<title>Showdown!</title>', '<title>Pokémon Showdown · Campfire</title>');
+  // Campfire's skin: a calmer look and a tidier main menu (server/public/ps-skin).
+  html = html.replace('</head>', '<link rel="stylesheet" href="/ps-skin/campfire.css" />\n</head>');
+  html = html.replace('</body>', '<script src="/ps-skin/campfire.js"></script>\n</body>');
   html = html.replace(/<div class="newsentry"><h4>Test client<\/h4>[\s\S]*?<\/div>/, "<div class=\"newsentry\"><h4>Welcome to Campfire's Showdown</h4><p>This is your group's own private server. You're signed in as your Campfire name, and your teams are saved on this computer.</p><p>Click <strong>Battle!</strong> for a random opponent, or use <strong>Find a user</strong> to challenge a friend.</p></div>");
   return html;
 }

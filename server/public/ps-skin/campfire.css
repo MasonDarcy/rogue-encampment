@@ -1,0 +1,53 @@
+/*
+ * Campfire's skin for Pokémon Showdown: the same app, calmer. Loaded after Showdown's own
+ * styles (see server/src/showdown.js). Nothing here changes how battles work.
+ */
+:root { --cf-bg: #1e1f22; --cf-panel: #2b2d31; --cf-line: #3f4147; --cf-text: #dbdee1; --cf-muted: #949ba4; --cf-accent: #5865f2; --cf-go: #23a55a; }
+
+/* A plain dark background instead of the wallpaper art. */
+html body, body.dark { background: var(--cf-bg) !important; background-image: none !important; }
+.bgcredit { display: none !important; }
+.mainmenuwrapper, .ps-room:has(> .mainmenuwrapper) { background: transparent !important; }
+
+/* Campfire's font across the menus. */
+.mainmenuwrapper, .header, .ps-room-light, .roomtab, .menugroup, .button { font-family: "gg sans", "Segoe UI", system-ui, sans-serif !important; }
+
+/* Header: flat, with the tabs Campfire-style. */
+.header, .dark .header { background: #111214 !important; border-bottom: 1px solid #000 !important; box-shadow: none !important; }
+.header .maintabbarbottom { background: var(--cf-panel) !important; border-color: var(--cf-line) !important; }
+/* The Staff room is for big public servers' moderators. */
+.roomtabs li:has(> a.roomtab[href$="/staff"]) { display: none !important; }
+
+/* The news box (the official server's announcements). */
+.news-embed { display: none !important; }
+
+/* Menu groups: simple panels. */
+.mainmenu .menugroup, .dark .mainmenu .menugroup { background: var(--cf-panel) !important; border: 1px solid #26282c !important; border-radius: 10px !important; box-shadow: none !important; padding: 12px 14px !important; margin-bottom: 12px !important; }
+.mainmenu .label, .mainmenu .checkbox { color: var(--cf-muted) !important; text-shadow: none !important; font-weight: 600; }
+.mainmenu .checkbox { font-weight: 400; font-size: 9.5pt; }
+.mainmenu p:has(input[name="allowbots"]) { display: none !important; } /* no bots on a private server */
+
+/* Buttons: flat Campfire buttons instead of the coloured gradients. */
+.mainmenu .button.mainmenu2, .mainmenu .button.mainmenu3, .mainmenu .button.mainmenu4,
+.mainmenu .button.mainmenu5, .mainmenu .button.mainmenu6, .mainmenu .button.mainmenu7 {
+  background: #383a40 !important; border: 1px solid var(--cf-line) !important; color: var(--cf-text) !important;
+  text-shadow: none !important; box-shadow: none !important; border-radius: 6px !important; font-size: 11pt !important; width: 100% !important;
+}
+.mainmenu .button.mainmenu2:hover, .mainmenu .button.mainmenu3:hover, .mainmenu .button.mainmenu4:hover,
+.mainmenu .button.mainmenu5:hover, .mainmenu .button.mainmenu6:hover, .mainmenu .button.mainmenu7:hover { background: #404249 !important; }
+.mainmenu .button.mainmenu1.big { background: var(--cf-go) !important; border: 0 !important; color: #fff !important; text-shadow: none !important; box-shadow: none !important; border-radius: 8px !important; width: 100% !important; }
+.mainmenu .button.mainmenu1.big:hover { filter: brightness(1.08); }
+.mainmenu .button.mainmenu1.big small { color: rgba(255,255,255,.8) !important; }
+.mainmenu .button.disabled { opacity: .55; }
+.mainmenu .menugroup p { margin: 6px 0 !important; }
+
+/* "More": the rest of the menu, folded away. */
+.cf-more-toggle { background: none !important; border: 0 !important; color: var(--cf-muted) !important; cursor: pointer; font-size: 10pt; padding: 2px 0 !important; text-shadow: none !important; box-shadow: none !important; }
+.cf-more-toggle:hover { color: var(--cf-text) !important; }
+.cf-more-list[hidden] { display: none !important; }
+.cf-links { font-size: 9pt; color: var(--cf-muted); margin-top: 8px !important; }
+.cf-links a { color: #00a8fc !important; }
+.mainmenufooter { display: none !important; }
+
+/* Rooms panel: just the rooms. */
+.ps-room select[name="sections"], .ps-room button[name="toggleMoreRooms"] { display: none !important; }

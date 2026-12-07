@@ -201,7 +201,7 @@ export function mount(container, ctx) {
   const root = h('div', { class: 'camp-root' }, canvas,
     h('div', { class: 'camp-hud' }, h('div', { class: 'camp-title' }, 'The Campsite'), count, picker),
     mini,
-    h('div', { class: 'camp-hint' }, 'Click to walk. Explore the camp, the woods and the river.'));
+    h('div', { class: 'camp-hint' }, 'Click to walk · scroll to zoom. Explore the camp, the woods and the river.'));
   container.appendChild(root);
   const g = canvas.getContext('2d');
   const mg = mini.getContext('2d');
@@ -214,7 +214,10 @@ export function mount(container, ctx) {
   const embers = [];
 
   // Projection: tile coords -> world pixels -> screen.
-  const U = () => Math.max(0.55, Math.min(0.95, H / 950)); // zoom: sprite pixels to screen pixels
+  // Zoom (screen pixels per sprite pixel): close in by default; the mouse wheel changes it,
+  // remembered on this computer.
+  let zoom = Math.max(0.35, Math.min(1.8, Number(localStorage.getItem('campfire.camp.zoom2')) || 1.15));
+  const U = () => zoom * Math.max(0.75, Math.min(1.25, H / 850));
   const TW = () => 160 * U(), TH = () => 80 * U();
   const wx = (x, y) => (x - y) * TW() / 2;
   const wy = (x, y) => (x + y) * TH() / 2;
@@ -550,6 +553,13 @@ export function mount(container, ctx) {
   }
 
   // ---------------- you ----------------
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    zoom = Math.max(0.35, Math.min(1.8, zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)));
+    localStorage.setItem('campfire.camp.zoom2', zoom.toFixed(3));
+    const me0 = walkers.get(me);
+    if (me0) { cam.x = wx(me0.x, me0.y); cam.y = wy(me0.x, me0.y) - 30 * U(); } // stay centred on you
+  }, { passive: false });
   canvas.addEventListener('pointerdown', (e) => {
     const r = canvas.getBoundingClientRect();
     const t = screenToTile(e.clientX - r.left, e.clientY - r.top);

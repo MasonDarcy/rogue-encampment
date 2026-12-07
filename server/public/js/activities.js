@@ -64,6 +64,12 @@ export const ACTIVITY_TYPES = {
     blurb: 'A little diorama: everyone online hangs around the fire. Click to walk your guy around.',
     load: () => import('./activities/camp.js'),
   },
+  gems: {
+    label: 'Gems',
+    icon: 'gem',
+    blurb: 'A little glass instrument. Click the gem, pick a glass, turn the knobs. Something is hidden in there.',
+    load: () => import('./activities/gems.js'),
+  },
   music: {
     label: 'Music',
     icon: 'music',

@@ -5,6 +5,7 @@ import { parseCookies, userFromToken } from './auth.js';
 import { deleteAttachmentFiles } from './files.js';
 import { sharedEvents } from './shared.js';
 import { attachModules } from './modules.js';
+import { CHARACTERS } from './modules/camp.js';
 import { attachFeeds } from './feeds.js';
 
 /** One emoji (with its variation selectors, skin tone, flags and ZWJ sequences), nothing else. */
@@ -275,6 +276,13 @@ export function attachRealtime(httpServer) {
         }
       }
       sql('UPDATE users SET display_name = ?, color = ?, avatar_id = ? WHERE id = ?').run(name, col, av, userId);
+      io.emit('user:update', { ...publicUser(me()), online: true });
+    });
+
+    // Your character (the member list and the Campsite).
+    on('profile:hero', ({ hero }) => {
+      if (!CHARACTERS.includes(hero)) fail('Unknown character');
+      sql('UPDATE users SET hero = ? WHERE id = ?').run(hero, userId);
       io.emit('user:update', { ...publicUser(me()), online: true });
     });
 

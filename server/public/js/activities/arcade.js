@@ -38,6 +38,23 @@ const AUTOSAVE_MS = 3 * 60_000;
  * automatically for these. Others can have it via the checkbox in the library.
  */
 const MULTITAP_RE = /secret of mana|seiken densetsu|trials of mana|bomberman|nba jam|nba hang ?time|top gear 3000|street racer|saturday night slam|micro machines|super slam dunk|barkley|fifa|nhl|madden|rugby|international superstar soccer deluxe/i;
+/*
+ * PC games: not emulated here. Each player runs the game on their own computer, and the
+ * Arcade shows who's playing (server op pcStart/pcJoin/pcLeave/pcEnd). The desktop app (1.3+)
+ * can start it: the player picks the program once, then Play opens it.
+ */
+const PC_GAMES = [{
+  id: 'dkr-r',
+  title: 'Diddy Kong Racing',
+  sys: 'PC · DKR-R',
+  exe: 'DKR-R.exe',
+  hue: 28,
+  blurb: 'Diddy Kong Racing, recompiled for PC (DKR-R). Up to 4 racers online, 2 in Adventure.',
+  how: 'In DKR-R: Online › sign in with Discord › one person hosts a Private or Friends lobby, everyone else joins it. Everyone needs the same DKR-R version and their own US ROM.',
+  get: 'https://github.com/ThatGuyMcd/DKR-R/releases',
+}];
+const pcGame = (id) => PC_GAMES.find((g) => g.id === id);
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const seatOf = (S, uid) => Number(Object.entries(S?.seats ?? {}).find(([, u]) => u === uid)?.[0] ?? 0);
 
@@ -619,7 +636,7 @@ class HostSession {
 
 export function mount(container, ctx) {
   const me = ctx.me.id;
-  let S = { host: null, seats: {}, pending: null, ask: null, relay: { mode: 'off', minutes: 5, queue: [], turnAt: 0 }, resume: null, hud: null, events: [], plays: {}, ...(ctx.snapshot ?? {}) };
+  let S = { pc: null, host: null, seats: {}, pending: null, ask: null, relay: { mode: 'off', minutes: 5, queue: [], turnAt: 0 }, resume: null, hud: null, events: [], plays: {}, ...(ctx.snapshot ?? {}) };
 
   const top = h('div', { class: 'ar-top' });
   const notice = h('div', { class: 'ar-notice', hidden: true });
@@ -670,6 +687,11 @@ export function mount(container, ctx) {
   // ---------- top bar ----------
   function renderTop() {
     top.innerHTML = '';
+    if (!S.host && S.pc) {
+      const n = S.pc.players.length;
+      top.append(h('div', { class: 'ar-title' }, icon('gamepad', 22), h('span', null, S.pc.title), h('span', { class: 'ar-sub' }, `PC game · ${n} playing`)));
+      return;
+    }
     if (!S.host) {
       top.append(h('div', { class: 'ar-title' }, icon('gamepad', 22), h('span', null, 'Arcade'), h('span', { class: 'ar-sub' }, 'Nobody is playing. Pick a game to host it.')));
       return;
@@ -894,6 +916,7 @@ export function mount(container, ctx) {
     const seat = mySeat();
     const showPad = !!(seat && S.host && touchScreen.matches);
     if (touchPad.hidden === showPad) { touchPad.hidden = !showPad; if (!showPad) touchPad.release(); }
+    if (!S.host && S.pc) { foot.append(h('span', { class: 'ar-legend' }, `${S.pc.title} runs on each player’s computer. Controls are set in the game.`)); return; }
     const text = !S.host ? 'SNES games: .sfc / .smc (or zipped). Mods: .ips / .bps patches.'
       : seat ? `You are P${seat}. ${touchScreen.matches ? 'Play with the buttons below.' : LEGEND}`
         : amHost() ? 'Your computer runs the game, but you hold no controller: sit in a seat above to play.' : 'Watching. Take an open seat above to play.';
@@ -993,6 +1016,69 @@ export function mount(container, ctx) {
     await startHosting(file, { title, rom: save.rom, mod: save.mod, save: save.id, multitap: save.tap || MULTITAP_RE.test(title) }, bytes);
   }
 
+  // ---------- PC games ----------
+  const canLaunch = () => typeof window.desktop?.launchGame === 'function';
+  /** Open the game on this computer (desktop app only). */
+  async function openGame(g) {
+    if (!canLaunch()) return false;
+    const r = await window.desktop.launchGame(g.id, g.exe);
+    if (r?.ok) { toast(r.already ? `${g.title} is already open` : `Starting ${g.title}…`); return true; }
+    if (r?.reason && r.reason !== 'cancelled') fail(r.reason);
+    return false;
+  }
+  async function playPc(g) {
+    if (canLaunch() && !(await openGame(g))) return; // cancelled finding the program: don't announce it
+    await ctx.send(S.pc ? { t: 'pcJoin' } : { t: 'pcStart', game: g.id });
+  }
+  function pcTile(g) {
+    const live = S.pc?.game === g.id;
+    return h('div', { class: 'ar-tile', role: 'button', tabIndex: 0, title: canLaunch() ? `Click to play ${g.title}` : `Click to show everyone you're playing ${g.title}`, onclick: run(() => playPc(g)) },
+      h('div', { class: 'ar-cover', style: { background: `linear-gradient(135deg, hsl(${g.hue} 75% 45%), hsl(${(g.hue + 330) % 360} 70% 22%))` } },
+        h('span', { class: 'ar-cover-sys' }, g.sys),
+        h('span', { class: 'ar-cover-title' }, g.title),
+        h('span', { class: 'ar-play' }, icon('play', 28))),
+      h('div', { class: 'ar-tile-name' }, g.title),
+      h('div', { class: 'ar-tile-sub' }, live ? `${S.pc.players.length} playing now` : canLaunch() ? 'Opens on your computer' : 'Runs on your computer'));
+  }
+  // Closing the game on this computer takes you out of the session.
+  const offGameExit = window.desktop?.onGameExit?.(({ id, quick }) => {
+    if (quick || S.pc?.game !== id || !S.pc.players.includes(me)) return;
+    send({ t: 'pcLeave' });
+  });
+  let pcKey = '';
+  function renderPc() {
+    const g = pcGame(S.pc.game) ?? { title: S.pc.title, hue: 200, sys: 'PC' };
+    const key = JSON.stringify([S.pc, canLaunch()]);
+    if (pcKey === key && stage.querySelector('.ar-pc')) return;
+    pcKey = key;
+    const mine = S.pc.players.includes(me);
+    const where = h('span', { class: 'ar-sub small' });
+    if (canLaunch()) {
+      window.desktop.gameInfo(g.id).then((i) => {
+        where.innerHTML = '';
+        where.append(i?.path ? `Opens ${i.path} ` : 'You’ll be asked where the game is the first time. ',
+          h('button', { class: 'ar-link', onclick: run(async () => { if (await window.desktop.pickGame(g.id, g.exe)) { pcKey = ''; renderPc(); } }) }, i?.path ? 'Change' : 'Find it now'));
+      }).catch(() => {});
+    }
+    stage.innerHTML = '';
+    stage.append(h('div', { class: 'ar-pc' },
+      h('div', { class: 'ar-pc-cover', style: { background: `linear-gradient(135deg, hsl(${g.hue} 75% 45%), hsl(${(g.hue + 330) % 360} 70% 22%))` } },
+        h('span', { class: 'ar-cover-sys' }, g.sys),
+        h('div', { class: 'ar-pc-title' }, g.title),
+        h('div', { class: 'ar-pc-live' }, h('span', { class: 'ar-pc-dot' }), `Playing now · started ${ago(S.pc.startedAt)}`)),
+      g.blurb ? h('p', { class: 'ar-sub' }, g.blurb) : null,
+      h('div', { class: 'ar-pc-players' }, S.pc.players.map((u) => h('div', { class: `ar-pc-player ${u === me ? 'mine' : ''}` }, avatar(ctx.user(u), 32), h('span', null, u === me ? 'You' : name(u))))),
+      h('div', { class: 'ar-row' },
+        mine
+          ? [canLaunch() ? h('button', { class: 'btn btn-primary', onclick: run(() => openGame(g)) }, `Open ${g.title}`) : null,
+            h('button', { class: 'ar-btn ghost', onclick: () => send({ t: 'pcLeave' }) }, 'I’m done'),
+            h('button', { class: 'ar-btn danger', title: 'End it for everyone', onclick: () => send({ t: 'pcEnd' }) }, 'End')]
+          : h('button', { class: 'btn btn-primary', onclick: run(() => playPc(g)) }, canLaunch() ? 'Join · open the game' : 'Join')),
+      canLaunch() ? where : h('p', { class: 'ar-sub small' }, `Start ${g.title} yourself. In the Campfire desktop app, Join opens it for you.`),
+      g.how ? h('div', { class: 'ar-pc-how' }, h('b', null, 'Racing together: '), g.how) : null,
+      g.get ? h('p', { class: 'ar-sub small' }, 'Don’t have it yet? ', h('a', { href: g.get, target: '_blank', rel: 'noopener' }, `Get ${g.sys.replace(/^PC · /, '')}`), ' (free; bring your own ROM).') : null));
+  }
+
   function renderPicker() {
     stage.innerHTML = '';
     const grid = h('div', { class: 'ar-tiles' }, h('div', { class: 'ar-sub' }, 'Loading the library…'));
@@ -1089,6 +1175,9 @@ export function mount(container, ctx) {
     stage.append(h('div', { class: 'ar-picker' },
       h('div', { class: 'ar-lib-head' }, h('h2', null, 'Arcade'), h('span', { class: 'ar-sub' }, 'Click a game to host it. It runs on your computer and streams to everyone here. Anyone can sit at a controller, and the console can be handed to someone else mid-game.')),
       grid,
+      h('h3', null, 'PC games'),
+      h('div', { class: 'ar-tiles' }, PC_GAMES.map((g) => pcTile(g))),
+      h('p', { class: 'ar-sub small' }, 'These run on each player\u2019s own computer. The Arcade shows who\u2019s playing, and the desktop app can start the game for you.'),
       h('h3', null, 'Mods (ROM hacks)'),
       mods,
       h('h3', null, 'More than 2 players'),
@@ -1286,7 +1375,11 @@ export function mount(container, ctx) {
       if (finder && S.host?.userId !== JSON.parse(toolsKey || '[]')[0]) finder = null; // the console moved: start again
       renderTools();
     }
-    if (!S.host) {
+    if (!S.host && S.pc) {
+      if (!sess()?.takingOver) sess()?.end();
+      teardownGuest();
+      renderPc();
+    } else if (!S.host) {
       if (!sess()?.takingOver) sess()?.end();
       teardownGuest();
       if (!stage.querySelector('.ar-picker')) renderPicker(); else renderPicker.refresh?.();
@@ -1323,6 +1416,8 @@ export function mount(container, ctx) {
       const s = sess();
       let keepJoined = false;
       if (s && !s.ended && !s.takingOver) { s.pause({ away: true }); s.detach(); s.onChange = () => {}; keepJoined = true; } else if (amHost()) ctx.send({ t: 'unhost' }).catch(() => {});
+      if (S.pc?.players.includes(me)) keepJoined = true; // still racing in the other window
+      offGameExit?.();
       teardownGuest();
       cancelAnimationFrame(raf);
       clearInterval(statTimer);

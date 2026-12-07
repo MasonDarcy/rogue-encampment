@@ -35,7 +35,17 @@ contextBridge.exposeInMainWorld('desktop', {
     return () => ipcRenderer.removeListener('hotkey', listener);
   },
 
-  saveServer: (url) => ipcRenderer.invoke('app:save-server', url),
+  // PC games the Arcade launches (1.3+): the program is one picked in a file dialog.
+  gameInfo: (id) => ipcRenderer.invoke('games:get', id),
+  pickGame: (id, name) => ipcRenderer.invoke('games:pick', id, name),
+  launchGame: (id, name) => ipcRenderer.invoke('games:launch', id, name),
+  onGameExit: (cb) => {
+    const listener = (_e, data) => cb(data);
+    ipcRenderer.on('games:exit', listener);
+    return () => ipcRenderer.removeListener('games:exit', listener);
+  },
+
+  saveServer:(url) => ipcRenderer.invoke('app:save-server', url),
   getServer: () => ipcRenderer.invoke('app:get-server'),
   changeServer: () => ipcRenderer.invoke('app:change-server'),
   flashFrame: () => ipcRenderer.invoke('app:flash'),

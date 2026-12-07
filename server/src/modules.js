@@ -5,7 +5,7 @@ import { musicType } from './modules/music.js';
 import { scrabbleType } from './scrabble.js';
 import { arcadeType } from './modules/arcade.js';
 import { wikiType } from './modules/wiki.js';
-import { campType } from './modules/camp.js';
+import { campType, CHARACTERS } from './modules/camp.js';
 
 /**
  * Activities ("modules"): shared interactive things like a whiteboard or the Game of Life.
@@ -35,7 +35,14 @@ CREATE TABLE IF NOT EXISTS module_items (
 );
 `);
 
-const TYPES = { whiteboard: whiteboardType, life: lifeType, music: musicType, scrabble: scrabbleType, arcade: arcadeType, wiki: wikiType, showdown: { snapshot: () => ({}), applyOp: () => null }, camp: campType };
+// Characters picked in a Campsite before they were saved per person: carry them over once.
+for (const row of db.prepare("SELECT state FROM modules WHERE type = 'camp' ORDER BY id").all()) {
+  let picks = {};
+  try { picks = JSON.parse(row.state)?.picks ?? {}; } catch { /* none */ }
+  for (const [uid, c] of Object.entries(picks)) if (CHARACTERS.includes(c)) db.prepare('UPDATE users SET hero = ? WHERE id = ? AND hero IS NULL').run(c, Number(uid));
+}
+
+const TYPES = { whiteboard: whiteboardType, life: lifeType, music: musicType, scrabble: scrabbleType, arcade: arcadeType, wiki: wikiType, showdown: { snapshot: () => ({}), applyOp: () => null }, gems: { snapshot: () => ({}), applyOp: () => null }, camp: campType };
 
 class ModError extends Error { expose = true; }
 export const modFail = (m) => { throw new ModError(m); };

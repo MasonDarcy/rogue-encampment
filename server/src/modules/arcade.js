@@ -23,6 +23,10 @@
  *   { t:'relay', mode: off|timer|death, minutes } { t:'queue', on } { t:'next' }
  *   { t:'hud', hud } { t:'event', text, kind }  the host's game reader: status line, happenings
  *   { t:'watch', watch } { t:'unwatch', id }  trackers friends made with the memory search
+ *   { t:'pcStart', game } { t:'pcJoin' } { t:'pcLeave' } { t:'pcEnd' }
+ *                                            PC games: not emulated here, each player runs the
+ *                                            game on their own computer (the desktop app can
+ *                                            launch it). The Arcade just shows who's playing.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -57,11 +61,14 @@ const watchesFor = (title) => watches[gameKey(title)] ?? [];
 const clean = (v) => (typeof v === 'string' ? v.replace(/\.[^.]{1,5}$/, '').replace(/[_]+/g, ' ').replace(/[{}]/g, '').trim().slice(0, 80) : '');
 const okPath = (p) => typeof p === 'string' && p.length > 0 && p.length < 500 && !p.includes('..');
 
-const fresh = () => ({ host: null, seats: {}, pending: null, ask: null, relay: { mode: 'off', minutes: 5, queue: [], turnAt: 0 }, resume: null, hud: null, events: [] });
+/* PC games the Arcade can show a session for (the client has the same list, with details). */
+const PC_GAMES = { 'dkr-r': 'Diddy Kong Racing' };
+
+const fresh = () => ({ pc: null, host: null, seats: {}, pending: null, ask: null, relay: { mode: 'off', minutes: 5, queue: [], turnAt: 0 }, resume: null, hud: null, events: [] });
 
 function stateMsg(inst) {
   const d = inst.data;
-  return { t: 'state', host: d.host, seats: d.seats, pending: d.pending, ask: d.ask, relay: d.relay, resume: d.resume, hud: d.hud, events: d.events, watches: d.host ? watchesFor(d.host.title) : [], plays };
+  return { t: 'state', pc: d.pc, host: d.host, seats: d.seats, pending: d.pending, ask: d.ask, relay: d.relay, resume: d.resume, hud: d.hud, events: d.events, watches: d.host ? watchesFor(d.host.title) : [], plays };
 }
 function broadcast(inst) {
   inst.io.to(inst.room).emit('mod:op', { id: inst.id, from: 0, op: stateMsg(inst) });
@@ -70,6 +77,8 @@ function broadcast(inst) {
 const send = (inst, op) => inst.io.to(inst.room).emit('mod:op', { id: inst.id, from: 0, op });
 function publish(inst) {
   const h = inst.data.host;
+  const pc = inst.data.pc;
+  if (pc && !h) { inst.setInfo({ title: pc.title, hostId: pc.by, players: pc.players.length, paused: false }); return; }
   inst.setInfo(h ? { title: h.title, hostId: h.userId, players: Object.keys(inst.data.seats).length, paused: !!h.paused } : null);
 }
 const members = (inst) => new Set(inst.members.values());
@@ -131,8 +140,39 @@ export const arcadeType = {
     const fail = (m) => { const e = new Error(m); e.expose = true; throw e; };
     const isHost = d.host?.userId === user.id;
     switch (op.t) {
+      case 'pcStart': {
+        const title = PC_GAMES[op.game];
+        if (!title) fail('Unknown game');
+        if (d.host) fail('Stop the console game first');
+        if (d.pc && d.pc.game !== op.game) fail(`${d.pc.title} is already going here`);
+        if (!d.pc) {
+          d.pc = { game: op.game, title, by: user.id, startedAt: Date.now(), players: [] };
+          event(inst, `{${user.id}} started ${title}`, 'start');
+        }
+        if (!d.pc.players.includes(user.id)) d.pc.players.push(user.id);
+        break;
+      }
+      case 'pcJoin':
+        if (!d.pc) fail('Nobody is playing a PC game here');
+        if (d.pc.players.includes(user.id)) return null;
+        if (d.pc.players.length >= 12) fail('The game is full here');
+        d.pc.players.push(user.id);
+        event(inst, `{${user.id}} joined ${d.pc.title}`, 'info');
+        break;
+      case 'pcLeave':
+        if (!d.pc?.players.includes(user.id)) return null;
+        d.pc.players = d.pc.players.filter((u) => u !== user.id);
+        if (!d.pc.players.length) { event(inst, `${d.pc.title} is over`, 'info'); d.pc = null; }
+        break;
+      case 'pcEnd':
+        if (!d.pc) return null;
+        if (!d.pc.players.includes(user.id) && !user.isAdmin) fail('Only a player can end it');
+        event(inst, `{${user.id}} ended ${d.pc.title}`, 'info');
+        d.pc = null;
+        break;
       case 'host': {
         if (d.host && !isHost) fail('Someone is already hosting a game here');
+        if (d.pc) fail(`${d.pc.title} is going here: end it first`);
         const rom = okPath(op.rom) ? op.rom : '';
         d.host = { userId: user.id, title: clean(op.title) || 'A game', rom, mod: okPath(op.mod) ? op.mod : '', multitap: !!op.multitap, startedAt: Date.now(), paused: false, lastSave: typeof op.save === 'string' ? op.save.slice(0, 40) : null };
         d.pending = null; d.ask = null; d.resume = null; d.hud = null;
@@ -323,6 +363,11 @@ export const arcadeType = {
     if (d.pending?.to === userId) { d.pending = null; changed = true; }
     if (d.ask?.uid === userId) { d.ask = null; changed = true; }
     if (seatOf(d, userId)) { unseat(d, userId); changed = true; }
+    if (d.pc?.players.includes(userId)) {
+      d.pc.players = d.pc.players.filter((u) => u !== userId);
+      if (!d.pc.players.length) d.pc = null;
+      changed = true;
+    }
     if (d.relay.queue.includes(userId)) { d.relay.queue = d.relay.queue.filter((u) => u !== userId); changed = true; }
     if (changed) broadcast(inst);
   },

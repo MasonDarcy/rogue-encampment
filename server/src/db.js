@@ -82,6 +82,9 @@ CREATE TABLE IF NOT EXISTS shared_meta (
 );
 `);
 
+// Each person's character: the Campsite and the member list show it.
+if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'hero')) db.exec('ALTER TABLE users ADD COLUMN hero TEXT');
+
 // Seed default channels on first run.
 if (db.prepare('SELECT COUNT(*) AS n FROM channels').get().n === 0) {
   const ins = db.prepare('INSERT INTO channels (name, type, position, created_at) VALUES (?, ?, ?, ?)');
@@ -108,6 +111,7 @@ export function publicUser(u) {
     color: u.color,
     avatarId: u.avatar_id,
     isAdmin: !!u.is_admin,
+    hero: u.hero ?? null,
   };
 }
 

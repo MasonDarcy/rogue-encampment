@@ -1,5 +1,6 @@
 import { h, toast } from '../util.js';
 import { state, on } from '../state.js';
+import { heroOf } from '../heroes.js';
 
 /**
  * The Campsite: a small explorable diorama. A palisaded camp in a forest clearing, with a river
@@ -192,7 +193,8 @@ const dirFor = (dx, dy, dirs) => (dirs <= 1 ? 0 : ((Math.round((Math.atan2(-dx, 
 export function mount(container, ctx) {
   const me = ctx.me.id;
   let picks = { ...(ctx.snapshot?.picks ?? {}) };
-  const charOf = (uid) => (CHARS[picks[uid]] ? picks[uid] : DEFAULT_CHAR);
+  // Their character (the member list shows the same one): saved on them, else this camp's pick.
+  const charOf = (uid) => { const u = state.users.get(Number(uid)); return CHARS[u?.hero] ? u.hero : CHARS[picks[uid]] ? picks[uid] : CHARS[heroOf(u ?? { id: Number(uid) })] ? heroOf(u ?? { id: Number(uid) }) : DEFAULT_CHAR; };
 
   const canvas = h('canvas', { class: 'camp-canvas' });
   const mini = h('canvas', { class: 'camp-mini', width: 200, height: 104 });
@@ -588,7 +590,7 @@ export function mount(container, ctx) {
   resize();
   syncPresence();
   drawPicker();
-  const offUsers = on('users', syncPresence);
+  const offUsers = on('users', () => { syncPresence(); applyPicks(); });
   loadArt('scenery').catch((e) => { root.appendChild(h('div', { class: 'stage-empty' }, `Couldn't load the campsite art: ${e.message}`)); });
   for (const id of new Set([charOf(me), ...Object.values(picks)])) if (CHARS[id]) loadArt(id).catch(() => {});
   raf = requestAnimationFrame(frame);

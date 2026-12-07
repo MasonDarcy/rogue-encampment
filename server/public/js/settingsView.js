@@ -3,6 +3,7 @@ import { state, call } from './state.js';
 import { settings, setSetting } from './settings.js';
 import { h, avatar, toast, isDesktop, add } from './util.js';
 import { icon } from './icons.js';
+import { HEROES, heroOf, heroSprite } from './heroes.js';
 import { api, uploadFile, logout } from './api.js';
 import { VoiceEngine } from './voice.js';
 import { listFor, addBinding, removeBinding, recordBinding, cancelRecording, MAX_BINDINGS, multiSupported } from './hotkeys.js';
@@ -125,6 +126,15 @@ function accountPage(el) {
         me.avatarId ? h('button', { class: 'btn', onclick: () => save({ avatarId: null }) }, 'Remove Icon') : null),
       avatarInput),
     h('div', { class: 'field' }, h('label', null, 'Profile Color'), swatches),
+    h('div', { class: 'field' }, h('label', null, 'Character'),
+      h('div', { class: 'hint', style: { marginTop: 0, marginBottom: '8px' } }, 'Stands next to your name in the member list, and walks around the Campsite.'),
+      h('div', { class: 'hero-grid' }, Object.entries(HEROES).map(([id, x]) => h('button', {
+        class: `hero-opt ${heroOf(me) === id ? 'selected' : ''}`,
+        title: x.label,
+        onclick: async () => {
+          try { await call('profile:hero', { hero: id }); toast(`You are now the ${x.label}`, 'success'); setTimeout(() => accountPage(clear(el)), 50); } catch (e) { toast(e.message, 'error'); }
+        },
+      }, heroSprite({ ...me, hero: id }, { w: 56, h: 72 }), h('span', null, x.label))))),
     h('hr', { class: 'sep' }),
     h('h3', null, 'Change Password'),
     h('div', { class: 'grid-2' },

@@ -285,6 +285,50 @@ function setupIpc() {
     win.loadURL(url);
     return url;
   });
+  /*
+   * PC games the Arcade can launch (e.g. DKR-R). The page only names a game id; the program is
+   * one this person picked in a file dialog here, so a page can never run anything else.
+   */
+  config.games ??= {};
+  const running = new Map(); // game id -> child process
+  const okId = (id) => typeof id === 'string' && /^[a-z0-9-]{1,40}$/.test(id);
+  const pickGame = async (id, name) => {
+    const r = await dialog.showOpenDialog(win, {
+      title: `Find ${String(name || 'the game').slice(0, 60)}`,
+      properties: ['openFile'],
+      filters: process.platform === 'win32' ? [{ name: 'Programs', extensions: ['exe'] }] : [],
+    });
+    if (r.canceled || !r.filePaths[0]) return null;
+    config.games[id] = r.filePaths[0];
+    saveConfig();
+    return config.games[id];
+  };
+  handle('games:get', (id) => (okId(id) ? { path: config.games[id] ?? null, running: running.has(id) } : null));
+  handle('games:pick', (id, name) => (okId(id) ? pickGame(id, name) : null));
+  handle('games:launch', async (id, name) => {
+    if (!okId(id)) return { ok: false, reason: 'Bad game' };
+    if (running.has(id)) return { ok: true, already: true };
+    let exe = config.games[id];
+    if (!exe || !fs.existsSync(exe)) exe = await pickGame(id, name);
+    if (!exe) return { ok: false, reason: 'cancelled' };
+    try {
+      const started = Date.now();
+      const p = spawn(exe, [], { cwd: path.dirname(exe), detached: true, stdio: 'ignore' });
+      running.set(id, p);
+      p.on('error', () => running.delete(id));
+      // A program that exits within seconds probably handed off to another process (a
+      // launcher), so only report a real session ending.
+      p.on('exit', () => {
+        if (running.get(id) === p) running.delete(id);
+        if (win && !win.isDestroyed()) win.webContents.send('games:exit', { id, quick: Date.now() - started < 15_000 });
+      });
+      p.unref();
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, reason: e.message };
+    }
+  });
+
   handle('app:get-server', () => config.serverUrl);
   handle('app:change-server', () => win.loadFile(path.join(__dirname, 'setup.html')));
   handle('app:flash', () => { if (!win.isFocused()) win.flashFrame(true); });

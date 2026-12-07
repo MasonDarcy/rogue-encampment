@@ -5,7 +5,9 @@ import { musicType } from './modules/music.js';
 import { scrabbleType } from './scrabble.js';
 import { arcadeType } from './modules/arcade.js';
 import { wikiType } from './modules/wiki.js';
+import { steamType } from './modules/steam.js';
 import { campType, CHARACTERS } from './modules/camp.js';
+import { gemsType } from './modules/gems.js';
 
 /**
  * Activities ("modules"): shared interactive things like a whiteboard or the Game of Life.
@@ -42,7 +44,7 @@ for (const row of db.prepare("SELECT state FROM modules WHERE type = 'camp' ORDE
   for (const [uid, c] of Object.entries(picks)) if (CHARACTERS.includes(c)) db.prepare('UPDATE users SET hero = ? WHERE id = ? AND hero IS NULL').run(c, Number(uid));
 }
 
-const TYPES = { whiteboard: whiteboardType, life: lifeType, music: musicType, scrabble: scrabbleType, arcade: arcadeType, wiki: wikiType, showdown: { snapshot: () => ({}), applyOp: () => null }, gems: { snapshot: () => ({}), applyOp: () => null }, camp: campType };
+const TYPES = { whiteboard: whiteboardType, life: lifeType, music: musicType, scrabble: scrabbleType, arcade: arcadeType, wiki: wikiType, steam: steamType, showdown: { snapshot: () => ({}), applyOp: () => null }, gems: gemsType, camp: campType };
 
 class ModError extends Error { expose = true; }
 export const modFail = (m) => { throw new ModError(m); };

@@ -10,3 +10,6 @@ showdown/server/
 showdown/client/
 showdown/*.pem
 showdown/*.log
+
+# Built by deploy/reliquary/build.sh
+deploy/reliquary/dist/

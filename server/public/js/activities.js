@@ -52,6 +52,12 @@ export const ACTIVITY_TYPES = {
     blurb: 'Browse Wikipedia together on a phosphor terminal. Anyone can jump to an article or scroll, and everyone follows (or reads on their own).',
     load: () => import('./activities/wiki.js'),
   },
+  steam: {
+    label: 'STEAM//NET',
+    icon: 'signal',
+    blurb: 'Live Steam telemetry on a cyberpunk console: most-played charts, player signals, store feeds and game dossiers. Anyone can jack into a game and everyone follows.',
+    load: () => import('./activities/steam.js'),
+  },
   showdown: {
     label: 'Pokémon Showdown',
     icon: 'pokeball',
@@ -67,7 +73,7 @@ export const ACTIVITY_TYPES = {
   gems: {
     label: 'Gems',
     icon: 'gem',
-    blurb: 'A little glass instrument. Click the gem, pick a glass, turn the knobs. Something is hidden in there.',
+    blurb: 'The Reliquary: a candlelit cluster of glass crystals you play together. Strike, sing and retune them; six sealed geodes hide new glass.',
     load: () => import('./activities/gems.js'),
   },
   music: {

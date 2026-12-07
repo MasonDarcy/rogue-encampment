@@ -121,6 +121,12 @@ Anyone can rename an activity. Only whoever created it (or an admin) can delete 
 
 **Adding a new activity type:** write `server/public/js/activities/<name>.js` exporting `mount(container, ctx)` and register it in `ACTIVITY_TYPES` in `public/js/activities.js`. If it needs to store or simulate anything, add a server type in `server/src/modules/` and register it in `server/src/modules.js`. The comments at the top of those two files describe the interface.
 
+## STEAM//NET
+
+Activities → + → **STEAM//NET**: live Steam telemetry on a cyan phosphor console. The grid shows Steam's 30 most-played games with live player counts, week-on-week rank changes and 24h peaks, plus the store's feeds (top sellers, new, specials, coming soon). Click any game for its dossier: live concurrent-player signal (hover the chart), store data, achievement rarity, DLC, base game, news and screenshots. Search the store from the top bar. Navigation is shared, so everyone in the activity follows whoever jumps, and BACK walks the shared history. The pin board on the right keeps up to 8 games' live counts on screen for everyone. Hovering a row highlights it in your colour on everyone else's screen.
+
+Everything comes from Steam's open, keyless endpoints through the server (`/api/steam/*`, cached), so no API key is needed and friends' addresses never reach Valve. Player counts are sampled every 3 minutes for games someone looked at in the last half hour, and every minute while a dossier is open. The history is kept in `data/steam-signal.json`, so the charts fill in over time.
+
 ## Arcade (SNES)
 
 Activities → + → **Arcade**. One person hosts: they load a game (`.sfc`/`.smc`, or zipped) from their PC or from Shared Files, optionally with a mod (`.ips`/`.bps` ROM-hack patch, applied before boot). The emulator ([EmulatorJS](https://emulatorjs.org) + the snes9x core, vendored in `server/public/emu/`) runs in the host's app and streams picture and sound to everyone in the activity over WebRTC. Friends take seats P2-P4, and their keyboard or gamepad presses go straight to the host over a data channel. Only the host needs the game file. Bring your own game dumps.

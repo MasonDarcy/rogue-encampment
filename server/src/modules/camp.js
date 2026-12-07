@@ -5,7 +5,7 @@ import { sql } from '../db.js';
  * remembers who picked which character, so everyone sees the same thing (and it survives restarts).
  * Ops: { t:'pick', char }
  */
-export const CHARACTERS = ['amazon', 'demon', 'spirit'];
+export const CHARACTERS = ['amazon', 'valkyrie', 'assassin', 'barbarian', 'druid', 'necromancer', 'sorceress', 'paladin', 'demon', 'goatman', 'spirit'];
 
 const stateMsg = (inst) => ({ t: 'state', picks: inst.data.picks });
 

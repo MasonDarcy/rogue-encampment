@@ -36,6 +36,81 @@ CHARACTERS = {
             'idle': (3517, 15581, 263, 1695 / 8, 12, 8),  # "Neutral"
         },
     },
+    'valkyrie': {
+        'sheet': "assets/PC _ Computer - Diablo 2 _ Diablo 2_ Lord of Destruction - Classes - Amazon (Heavy).gif",
+        'keygray': True,
+        'scale': 1.0,
+        'anims': {
+            'walk': (961, 13, 400 / 8, 1311 / 16, 8, 16),
+            'idle': (0, 13, 960 / 16, 1279 / 16, 16, 16),
+        },
+    },
+    'assassin': {
+        'sheet': "assets/PC _ Computer - Diablo 2 _ Diablo 2_ Lord of Destruction - Classes - Assassin (Heavy).gif",
+        'keygray': True,
+        'scale': 1.0,
+        'anims': {
+            'walk': (409, 13, 336 / 8, 1215 / 16, 8, 16),
+            'idle': (0, 13, 408 / 12, 1231 / 16, 12, 16),
+        },
+    },
+    'barbarian': {
+        'sheet': "assets/PC _ Computer - Diablo 2 _ Diablo 2_ Lord of Destruction - Classes - Barbarian (Heavy).gif",
+        'keygray': True,
+        'scale': 1.0,
+        'anims': {
+            'walk': (0, 13, 704 / 8, 1583 / 16, 8, 16),
+            'idle': (705, 13, 1248 / 16, 1567 / 16, 16, 16),
+        },
+    },
+    'druid': {
+        'sheet': "assets/PC _ Computer - Diablo 2 _ Diablo 2_ Lord of Destruction - Classes - Druid (Heavy).gif",
+        'keygray': True,
+        'scale': 1.0,
+        'anims': {
+            'walk': (0, 13, 624 / 8, 1439 / 16, 8, 16),
+            'idle': (625, 13, 680 / 10, 1439 / 16, 10, 16),
+        },
+    },
+    'necromancer': {
+        'sheet': "assets/PC _ Computer - Diablo 2 _ Diablo 2_ Lord of Destruction - Classes - Necromancer (Medium).gif",
+        'keygray': True,
+        'scale': 1.0,
+        'anims': {
+            'walk': (0, 13, 496 / 8, 1215 / 16, 8, 16),
+            'idle': (497, 13, 864 / 16, 1183 / 16, 16, 16),
+        },
+    },
+    'sorceress': {
+        'sheet': "assets/PC _ Computer - Diablo 2 _ Diablo 2_ Lord of Destruction - Classes - Sorceress (Heavy).gif",
+        'keygray': True,
+        'scale': 1.0,
+        'anims': {
+            'walk': (769, 13, 400 / 8, 1343 / 16, 8, 16),
+            'idle': (0, 13, 768 / 16, 1295 / 16, 16, 16),
+        },
+    },
+    'paladin': {
+        'sheet': "assets/paladin.gif",
+        'keygray': True,
+        'scale': 1.0,
+        'anims': {
+            'walk': (993, 13, 1040 / 10, 1295 / 16, 10, 16),
+            'idle': (0, 13, 992 / 16, 1279 / 16, 16, 16),
+        },
+    },
+    'goatman': {
+        'sheet': 'assets/PC _ Computer - Diablo 2 _ Diablo 2_ Lord of Destruction - Enemies & Bosses - Goatman (Halberd).png',
+        'key': [(0, 128, 128)],  # teal background and grid lines
+        # This sheet starts facing north (N, NE, E, SE, S, SW, W, NW): put it south-first like the rest.
+        'dirmap': [4, 5, 6, 7, 0, 1, 2, 3],
+        'keygray': True,
+        'scale': 1.0,
+        'anims': {
+            'walk': (2108, 2209, 1009 / 8, 807 / 8, 8, 8),
+            'idle': (816, 2209, 1291 / 10, 807 / 8, 10, 8),
+        },
+    },
     'spirit': {
         'sheet': 'assets/creativecommons_commons.png',
         'key': [(255, 0, 153), (0, 128, 128)],
@@ -51,16 +126,19 @@ CHARACTERS = {
 
 def build(name, cfg):
     sheet = Image.open(cfg['sheet']).convert('RGBA')
-    key = set(cfg['key'])
+    key = set(cfg.get('key', [(170, 170, 170)]))
 
     def frame(anim, f, d):
         x, y, cw, rh, frames, dirs = cfg['anims'][anim]
+        d = cfg.get('dirmap', list(range(dirs)))[d]  # which sheet row holds this direction
         fx, fy = round(x + f * cw), round(y + d * rh)
         c = sheet.crop((fx, fy, fx + round(cw), fy + round(rh))).copy()
         px = c.load()
+        tolerant = cfg.get('keygray')  # these sheets' grey drifts a little (around 170)
         for j in range(c.height):
             for i in range(c.width):
-                if px[i, j][:3] in key:
+                r, g_, b, _a = px[i, j]
+                if (r, g_, b) in key or (tolerant and abs(r - 170) <= 4 and abs(g_ - 170) <= 4 and abs(b - 170) <= 4):
                     px[i, j] = (0, 0, 0, 0)
         return c
 

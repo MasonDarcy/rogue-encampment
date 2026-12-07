@@ -1,0 +1,21 @@
+{
+ "cell": [
+  62,
+  76
+ ],
+ "dirs": 16,
+ "anims": {
+  "walk": {
+   "col": 0,
+   "frames": 8
+  },
+  "idle": {
+   "col": 8,
+   "frames": 16
+  }
+ },
+ "anchor": [
+  33,
+  73
+ ]
+}

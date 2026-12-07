@@ -981,3 +981,6 @@ input[type=range] { accent-color: var(--brand); width: 100%; }
 .camp-pick:hover { background: rgba(60,40,20,.75); }
 .camp-pick.on { background: #c56a1c; border-color: #ffb46a; color: #fff; }
 .camp-mini { position: absolute; top: 12px; right: 14px; width: 200px; height: 104px; background: rgba(5,7,10,.55); border: 1px solid rgba(255,217,168,.25); border-radius: 6px; pointer-events: none; }
+.camp-pick-menu { position: absolute; top: 100%; left: 0; margin-top: 6px; display: grid; grid-template-columns: repeat(2, minmax(130px, 1fr)); gap: 5px; padding: 8px; background: rgba(12,10,8,.92); border: 1px solid rgba(255,217,168,.3); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.6); z-index: 5; }
+.camp-pick-menu .camp-pick { width: 100%; text-align: left; border-radius: 6px; }
+.camp-picker { position: relative; }

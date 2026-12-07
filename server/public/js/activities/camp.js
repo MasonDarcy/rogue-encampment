@@ -17,7 +17,15 @@ import { state, on } from '../state.js';
 
 const CHARS = {
   amazon: { label: 'Amazon', scale: 1, speed: 2.4, walkFps: 12, idleFps: 9 },
+  valkyrie: { label: 'Amazon (Heavy)', scale: 1, speed: 2.4, walkFps: 12, idleFps: 9 },
+  assassin: { label: 'Assassin', scale: 1, speed: 2.5, walkFps: 12, idleFps: 9 },
+  barbarian: { label: 'Barbarian', scale: 1, speed: 2.3, walkFps: 12, idleFps: 9 },
+  druid: { label: 'Druid', scale: 1, speed: 2.3, walkFps: 12, idleFps: 8 },
+  necromancer: { label: 'Necromancer', scale: 1, speed: 2.3, walkFps: 12, idleFps: 9 },
+  sorceress: { label: 'Sorceress', scale: 1, speed: 2.4, walkFps: 12, idleFps: 9 },
+  paladin: { label: 'Paladin', scale: 1, speed: 2.3, walkFps: 14, idleFps: 9 },
   demon: { label: 'Demon', scale: 1.05, speed: 2.1, walkFps: 13, idleFps: 10 },
+  goatman: { label: 'Goatman', scale: 1, speed: 2.3, walkFps: 12, idleFps: 9 },
   spirit: { label: 'Spirit', scale: 1.05, speed: 2.8, idleFps: 14, float: true },
 };
 const DEFAULT_CHAR = 'amazon';
@@ -167,16 +175,15 @@ function randomCampSpot() {
 }
 
 // ---------------- assets ----------------
-let assetsPromise = null;
+// Art loads on demand: the scenery up front, each character the first time someone is it.
+const LOADED = {}; // name -> { meta, img } once loaded
+const loading = {};
 function loadImage(src) {
   return new Promise((res, rej) => { const img = new Image(); img.onload = () => res(img); img.onerror = () => rej(new Error(`couldn't load ${src}`)); img.src = src; });
 }
-function loadAssets() {
-  assetsPromise ??= Promise.all([
-    ...Object.keys(CHARS).map(async (id) => [id, { meta: await (await fetch(`/diorama/${id}.json`)).json(), img: await loadImage(`/diorama/${id}.png`) }]),
-    (async () => ['scenery', { meta: await (await fetch('/diorama/scenery.json')).json(), img: await loadImage('/diorama/scenery.png') }])(),
-  ]).then((pairs) => Object.fromEntries(pairs));
-  return assetsPromise;
+function loadArt(name) {
+  loading[name] ??= (async () => { LOADED[name] = { meta: await (await fetch(`/diorama/${name}.json`)).json(), img: await loadImage(`/diorama/${name}.png`) }; return LOADED[name]; })();
+  return loading[name];
 }
 
 /** Which of `dirs` facing directions (south first, clockwise on screen) points along screen dx, dy. */
@@ -198,7 +205,7 @@ export function mount(container, ctx) {
   container.appendChild(root);
   const g = canvas.getContext('2d');
   const mg = mini.getContext('2d');
-  let A = null;
+  const A = LOADED; // art loaded so far (shared by every campsite on the page)
   let raf = 0;
   let last = performance.now();
   let W = 0, H = 0, dpr = 1;
@@ -219,15 +226,22 @@ export function mount(container, ctx) {
     return { x: (a + b) / 2, y: (b - a) / 2 };
   }
 
+  let pickerOpen = false;
   function drawPicker() {
     picker.innerHTML = '';
-    picker.append(h('span', { class: 'camp-pick-label' }, 'You are'));
-    for (const [id, c] of Object.entries(CHARS)) {
-      picker.append(h('button', {
-        class: `camp-pick ${charOf(me) === id ? 'on' : ''}`,
-        onclick: () => { if (charOf(me) !== id) ctx.send({ t: 'pick', char: id }).catch((e) => toast(e.message, 'error')); },
-      }, c.label));
-    }
+    const cur = CHARS[charOf(me)];
+    picker.append(h('span', { class: 'camp-pick-label' }, 'You are'),
+      h('button', { class: 'camp-pick on', title: 'Pick your character', onclick: () => { pickerOpen = !pickerOpen; drawPicker(); } }, `${cur.label} ▾`));
+    if (!pickerOpen) return;
+    picker.append(h('div', { class: 'camp-pick-menu' }, Object.entries(CHARS).map(([id, c]) => h('button', {
+      class: `camp-pick ${charOf(me) === id ? 'on' : ''}`,
+      onclick: () => {
+        pickerOpen = false;
+        drawPicker();
+        loadArt(id).catch(() => {});
+        if (charOf(me) !== id) ctx.send({ t: 'pick', char: id }).catch((e) => toast(e.message, 'error'));
+      },
+    }, c.label))));
   }
 
   // ---------------- people ----------------
@@ -381,6 +395,7 @@ export function mount(container, ctx) {
 
   function drawWalker(w, now) {
     const c = CHARS[w.char];
+    if (!A[w.char]) { loadArt(w.char).catch(() => {}); return; } // shows up as soon as its art arrives
     const { meta, img } = A[w.char];
     const s = U() * c.scale;
     const px = scrX(w.x, w.y), py = scrY(w.x, w.y);
@@ -515,7 +530,7 @@ export function mount(container, ctx) {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     raf = requestAnimationFrame(frame);
-    if (!A || !W || !H) return;
+    if (!A.scenery || !W || !H) return;
     WALLS ??= wallSprites();
     step(dt, now);
     const meW = walkers.get(me);
@@ -564,7 +579,8 @@ export function mount(container, ctx) {
   syncPresence();
   drawPicker();
   const offUsers = on('users', syncPresence);
-  loadAssets().then((a) => { A = a; }).catch((e) => { root.appendChild(h('div', { class: 'stage-empty' }, `Couldn't load the campsite art: ${e.message}`)); });
+  loadArt('scenery').catch((e) => { root.appendChild(h('div', { class: 'stage-empty' }, `Couldn't load the campsite art: ${e.message}`)); });
+  for (const id of new Set([charOf(me), ...Object.values(picks)])) if (CHARS[id]) loadArt(id).catch(() => {});
   raf = requestAnimationFrame(frame);
 
   return {

@@ -38,7 +38,8 @@ export function mountFiles(container, initialPath = '') {
   const list = h('div', { class: 'files-list' });
   const footer = h('div', { class: 'files-footer' });
   const overlay = h('div', { class: 'drop-overlay', hidden: true }, h('div', null, 'Drop files or folders to upload'));
-  const body = h('div', { class: 'files-body' }, toolbar, list, footer, overlay);
+  const storage = h('div', { class: 'files-storage' });
+  const body = h('div', { class: 'files-body' }, storage, toolbar, list, footer, overlay);
   add(container, header, body);
 
   const fileInput = h('input', { type: 'file', multiple: true, hidden: true });
@@ -71,7 +72,38 @@ export function mountFiles(container, initialPath = '') {
     load();
   }
 
+  // How full the server is, and what of it is ours.
+  let storageAt = 0;
+  async function refreshStorage(force = false) {
+    if (!force && Date.now() - storageAt < 5000) return;
+    storageAt = Date.now();
+    let st;
+    try { st = await api.get('/api/storage'); } catch { return; }
+    if (st.total == null) { storage.hidden = true; return; }
+    const { free, total, campfire: c } = st;
+    const usedOther = Math.max(0, total - free - c.all);
+    const pct = (v) => `${Math.max(0, (v / total) * 100).toFixed(2)}%`;
+    const freeFrac = free / total;
+    storage.className = `files-storage ${freeFrac < 0.05 ? 'critical' : freeFrac < 0.12 ? 'low' : ''}`;
+    storage.innerHTML = '';
+    storage.append(
+      h('div', { class: 'fs-bar', title: `Server disk: ${formatSize(total)}` },
+        h('span', { class: 'fs-seg fs-shared', style: { width: pct(c.shared) }, title: `Shared Files: ${formatSize(c.shared)}` }),
+        h('span', { class: 'fs-seg fs-uploads', style: { width: pct(c.uploads) }, title: `Files sent in chat: ${formatSize(c.uploads)}` }),
+        h('span', { class: 'fs-seg fs-other', style: { width: pct(c.other) }, title: `Database, games, caches: ${formatSize(c.other)}` }),
+        h('span', { class: 'fs-seg fs-system', style: { width: pct(usedOther) }, title: `Everything else on the server's disk: ${formatSize(usedOther)}` })),
+      h('div', { class: 'fs-text' },
+        h('span', { class: 'fs-free' }, `${formatSize(free)} free`), ` of ${formatSize(total)}`,
+        h('span', { class: 'fs-legend' },
+          h('i', { class: 'fs-dot fs-shared' }), `Shared Files ${formatSize(c.shared)}`,
+          h('i', { class: 'fs-dot fs-uploads' }), `Chat files ${formatSize(c.uploads)}`,
+          h('i', { class: 'fs-dot fs-other' }), `Campfire data ${formatSize(c.other)}`,
+          h('i', { class: 'fs-dot fs-system' }), `Other ${formatSize(usedOther)}`),
+        freeFrac < 0.12 ? h('span', { class: 'fs-warn' }, freeFrac < 0.05 ? 'The server is nearly full: uploads will start failing.' : 'Space is getting low.') : null));
+  }
+
   async function load() {
+    refreshStorage(true);
     loading = true;
     renderHeader();
     try {

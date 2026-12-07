@@ -44,15 +44,23 @@ window.boot = ({ rom, name }) => new Promise((resolve, reject) => {
   window.EJS_Buttons = { netplay: false };
   window.EJS_onGameStart = () => {
     const emu = window.EJS_emulator;
+    const gm = emu.gameManager;
+    takeOverControls(emu);
+    const ram = gameMemory(emu);
     window.arcade = {
       canvas: emu.canvas,
       audio: () => window.__emuAudio?.stream ?? null,
       resumeAudio: () => window.__emuAudio?.ctx?.resume?.(),
-      input: (player, index, value) => emu.gameManager.simulateInput(player, index, value),
-      reset: () => emu.gameManager.restart(),
+      input: (player, index, value) => gm.simulateInput(player, index, value),
+      reset: () => gm.restart(),
       pause: () => emu.pause(),
       play: () => emu.play(),
       isPaused: () => !!emu.paused,
+      frame: () => Number(gm.getFrameNum()),
+      /** The whole machine at this moment (a save state), and back. */
+      saveState: () => new Uint8Array(gm.getState()),
+      loadState: (bytes) => gm.loadState(new Uint8Array(bytes)),
+      ram,
     };
     resolve(window.arcade);
   };
@@ -62,3 +70,90 @@ window.boot = ({ rom, name }) => new Promise((resolve, reject) => {
   document.body.appendChild(s);
   setTimeout(() => reject(new Error('The game took too long to start')), 60000);
 });
+
+/*
+ * Campfire decides who controls what, so the emulator's own keyboard and gamepad handling is
+ * switched off: keys pressed in this frame go up to the page (which maps them to whatever
+ * controller you hold), and the page polls gamepads itself.
+ */
+function takeOverControls(emu) {
+  const mute = () => { for (const k of ['buttondown', 'buttonup', 'axischanged']) if (emu.gamepad?.listeners) delete emu.gamepad.listeners[k]; };
+  mute();
+  setTimeout(mute, 2000);
+  const forward = (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.code)) return; // shortcuts still work
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    window.parent.dispatchEvent(new window.parent.KeyboardEvent(e.type, { code: e.code, key: e.key, repeat: e.repeat, bubbles: true }));
+  };
+  window.addEventListener('keydown', forward, true);
+  window.addEventListener('keyup', forward, true);
+}
+
+/*
+ * The console's work RAM (128 KB at $7E0000-$7FFFFF), read and written live.
+ *
+ * It lives somewhere in the emulator's heap. To find it, take a save state (which carries a
+ * copy of the RAM in its "RAM:" block) and look for the heap region that matches it exactly at
+ * that same instant. Nothing runs in between, so the live RAM is a perfect match.
+ */
+function gameMemory(emu) {
+  const SIZE = 0x20000;
+  let base = -1;
+  let tries = 0;
+  const heap = () => emu.Module.HEAPU8;
+  const marker = new TextEncoder().encode('RAM:131072:');
+
+  function indexOf(hay, needle, from = 0, to = hay.length) {
+    const first = needle[0];
+    outer: for (let i = hay.indexOf(first, from); i !== -1 && i < to - needle.length; i = hay.indexOf(first, i + 1)) {
+      for (let j = 1; j < needle.length; j++) if (hay[i + j] !== needle[j]) continue outer;
+      return i;
+    }
+    return -1;
+  }
+
+  function locate() {
+    tries++;
+    const info = emu.gameManager.functions.saveStateInfo().split('|');
+    if (info[2] !== '1') return false;
+    const size = parseInt(info[0], 10), ds = parseInt(info[1], 10);
+    const H = heap();
+    const st = H.subarray(ds, ds + size);
+    const at = indexOf(st, marker);
+    if (at < 0) return false;
+    const copy = st.subarray(at + marker.length, at + marker.length + SIZE);
+    // A 64-byte stretch with plenty of different values, to search the heap for.
+    let probe = -1;
+    for (let i = 0; i < SIZE - 64; i += 64) if (new Set(copy.subarray(i, i + 64)).size > 24) { probe = i; break; }
+    if (probe < 0) return false;
+    const pat = copy.slice(probe, probe + 64);
+    const found = [];
+    for (let i = indexOf(H, pat); i !== -1; i = indexOf(H, pat, i + 1)) {
+      const b = i - probe;
+      if (b < 0 || (b + SIZE > ds && b < ds + size)) continue; // the save state's own copy
+      let same = true;
+      for (let k = 0; k < SIZE; k += 1) if (H[b + k] !== copy[k]) { same = false; break; }
+      if (same) found.push(b);
+      if (found.length > 1) break;
+    }
+    if (found.length !== 1) return false;
+    base = found[0];
+    return true;
+  }
+
+  const addr = (a) => a & 0x1ffff; // $7E0000-based or plain offsets both work
+  const api = {
+    /** True once the RAM has been found (tries a few times: a blank screen may not be distinctive). */
+    ready() {
+      if (base >= 0) return true;
+      if (tries > 40) return false;
+      try { return locate(); } catch { return false; }
+    },
+    u8: (a) => (base < 0 ? 0 : heap()[base + addr(a)]),
+    u16: (a) => (base < 0 ? 0 : heap()[base + addr(a)] | (heap()[base + addr(a) + 1] << 8)),
+    read: (a, n) => (base < 0 ? new Uint8Array(n) : heap().slice(base + addr(a), base + addr(a) + n)),
+    write(a, v) { if (base >= 0) heap()[base + addr(a)] = v & 255; },
+  };
+  return api;
+}

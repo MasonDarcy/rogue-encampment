@@ -9,6 +9,7 @@ import {
 import { loadOrCreateCert } from './cert.js';
 import { fileRoutes } from './files.js';
 import { sharedRoutes } from './shared.js';
+import { arcadeSaveRoutes } from './arcadeSaves.js';
 import { scrabbleRoutes } from './scrabble.js';
 import { unfurlRoutes } from './unfurl.js';
 import { wikiRoutes } from './modules/wiki.js';
@@ -127,6 +128,7 @@ app.post('/api/password', requireAuth, async (req, res) => {
 // ---------- files ----------
 fileRoutes(app);
 sharedRoutes(app);
+arcadeSaveRoutes(app);
 scrabbleRoutes(app);
 unfurlRoutes(app);
 wikiRoutes(app);

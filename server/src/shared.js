@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import busboy from 'busboy';
 import archiver from 'archiver';
-import { config } from './config.js';
+import { config, DATA_DIR, UPLOAD_DIR } from './config.js';
 import { sql } from './db.js';
 import { requireAuth } from './auth.js';
 import { INLINE_TYPES, guessMime } from './files.js';
@@ -281,6 +281,38 @@ export function sharedRoutes(app) {
     }
     results.sort((a, b) => a.path.localeCompare(b.path));
     res.json({ results });
+  }));
+
+  /*
+   * Storage: how full the server's disk is, and what of it Campfire uses (Shared Files, chat
+   * attachments, everything else of ours: database, Scrabble, caches). Folder sizes are walked and
+   * cached for a minute; the free/total figures are live.
+   */
+  let storageCache = null;
+  async function dirSize(dir) {
+    let total = 0;
+    const stack = [dir];
+    while (stack.length) {
+      const d = stack.pop();
+      let ents;
+      try { ents = await fsp.readdir(d, { withFileTypes: true }); } catch { continue; }
+      for (const e of ents) {
+        const p = path.join(d, e.name);
+        if (e.isDirectory()) stack.push(p);
+        else if (e.isFile()) { try { total += (await fsp.stat(p)).size; } catch { /* gone */ } }
+      }
+    }
+    return total;
+  }
+  app.get('/api/storage', requireAuth, wrap(async (_req, res) => {
+    if (!storageCache || Date.now() - storageCache.at > 60_000) {
+      const [shared, uploads, all] = await Promise.all([dirSize(ROOT_REAL), dirSize(UPLOAD_DIR), dirSize(DATA_DIR)]);
+      storageCache = { at: Date.now(), shared, uploads, other: Math.max(0, all - shared - uploads) };
+    }
+    const { free, total } = await diskSpace();
+    const { shared, uploads, other } = storageCache;
+    res.set('cache-control', 'no-store');
+    res.json({ free, total, campfire: { shared, uploads, other, all: shared + uploads + other } });
   }));
 
   app.post('/api/shared/mkdir', requireAuth, wrap(async (req, res) => {

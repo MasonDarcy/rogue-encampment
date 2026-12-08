@@ -19,6 +19,7 @@ import { attachNetwatch, netlog, cleanIp } from './netwatch.js';
 import { accountRoutes, findInvite, useInvite } from './account.js';
 import { revokeSessions } from './auth.js';
 import { showdownRoutes, attachShowdownUpgrade } from './showdown.js';
+import { attachDosNet } from './dosnet.js';
 import { attachRealtime, randomColor } from './realtime.js';
 
 const app = express();
@@ -156,8 +157,8 @@ showdownRoutes(app);
 
 // ---------- static client ----------
 app.use((req, res, next) => {
-  // Diablo (/diablo/) is the same kind of page: a vendored WebAssembly game in an iframe.
-  if (req.path.startsWith('/emu/') || req.path.startsWith('/diablo/')) res.setHeader('Content-Security-Policy', EMU_CSP);
+  // Diablo (/diablo/) and DOS Games (/dos/) are the same kind of page: a vendored WebAssembly game in an iframe.
+  if (req.path.startsWith('/emu/') || req.path.startsWith('/diablo/') || req.path.startsWith('/dos/')) res.setHeader('Content-Security-Policy', EMU_CSP);
   else if (!req.path.startsWith('/files/') && !req.path.startsWith('/shared/') && !req.path.startsWith('/api/')) res.setHeader('Content-Security-Policy', APP_CSP);
   next();
 });
@@ -174,6 +175,7 @@ const server = https.createServer({ cert: tls.cert, key: tls.key, SNICallback: (
 const realtime = attachRealtime(server);
 attachNetwatch(server, realtime.io);
 attachShowdownUpgrade(server);
+attachDosNet(server);
 
 server.listen(config.port, config.host, () => {
   const url = `https://${config.host}:${config.port}`;

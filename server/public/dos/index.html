@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DOS Games</title>
+  <link rel="stylesheet" href="jsdos/js-dos.css">
+  <link rel="stylesheet" href="host.css">
+</head>
+<body>
+  <div id="dos"></div>
+
+  <div id="menu" class="screen">
+    <div class="win">
+      <div class="win-title"><span>C:\CAMPFIRE\DOS GAMES</span></div>
+
+      <div id="lan-box" class="box" hidden>
+        <div class="box-title">LAN</div>
+        <div id="lan-text"></div>
+        <div id="lan-actions" class="row"></div>
+      </div>
+
+      <div id="join-pick" class="notice" hidden>
+        <span id="join-pick-text"></span> <a href="#" id="join-cancel">cancel</a>
+      </div>
+
+      <div class="box grow">
+        <div class="box-title">GAMES IN SHARED FILES</div>
+        <div id="shared-list" class="list"><div class="dim">Looking…</div></div>
+      </div>
+
+      <div class="box">
+        <div class="box-title">ON THIS COMPUTER</div>
+        <div id="local-list" class="list"></div>
+        <div class="row">
+          <label class="btn" for="pick">Add a game…</label>
+          <input id="pick" type="file" accept=".zip,.jsdos" hidden>
+          <span class="dim">A .zip of the game's folder, or a .jsdos bundle. It stays on this computer.</span>
+        </div>
+      </div>
+
+      <div class="foot dim" id="foot">Put games in Shared Files (any folder) and everyone can play them. Host a LAN game and friends here can join it.</div>
+    </div>
+  </div>
+
+  <div id="loading" class="screen" hidden>
+    <div class="win small">
+      <div class="win-title"><span>LOADING</span></div>
+      <div id="load-text">Loading…</div>
+      <div class="bar"><span id="load-bar"></span></div>
+    </div>
+  </div>
+
+  <div id="error" class="screen" hidden>
+    <div class="win small">
+      <div class="win-title err"><span>ERROR</span></div>
+      <pre id="error-text"></pre>
+      <div class="row"><button id="reload" class="btn">Back to the menu</button></div>
+    </div>
+  </div>
+
+  <div id="hud" hidden>
+    <span id="hud-lan"></span>
+    <button id="hud-tips" class="btn tiny" title="How to start a network game">LAN help</button>
+    <button id="hud-quit" class="btn tiny">Quit</button>
+  </div>
+  <div id="tips" class="popup" hidden>
+    <div class="box-title">STARTING A NETWORK GAME</div>
+    <p>Everyone in the LAN is on one IPX network, like a real LAN party. Start the game, then pick
+      its <b>IPX</b> / <b>network</b> multiplayer option on every computer.</p>
+    <p id="tips-game"></p>
+    <p class="dim">Joining starts DOSBox already plugged into the host's network. Wait for everyone before starting the match.</p>
+    <div class="row"><button id="tips-close" class="btn tiny">OK</button></div>
+  </div>
+  <div id="banner" hidden></div>
+
+  <script src="host.js"></script>
+</body>
+</html>

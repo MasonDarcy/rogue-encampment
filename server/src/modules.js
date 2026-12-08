@@ -9,6 +9,7 @@ import { steamType } from './modules/steam.js';
 import { lootType } from './modules/loot.js';
 import { campType, CHARACTERS } from './modules/camp.js';
 import { gemsType } from './modules/gems.js';
+import { dosNetClose } from './dosnet.js';
 import { netwatchType, netlog, sources, nameOf, cleanIp } from './netwatch.js';
 
 /**
@@ -46,7 +47,7 @@ for (const row of db.prepare("SELECT state FROM modules WHERE type = 'camp' ORDE
   for (const [uid, c] of Object.entries(picks)) if (CHARACTERS.includes(c)) db.prepare('UPDATE users SET hero = ? WHERE id = ? AND hero IS NULL').run(c, Number(uid));
 }
 
-const TYPES = { whiteboard: whiteboardType, life: lifeType, music: musicType, scrabble: scrabbleType, arcade: arcadeType, wiki: wikiType, steam: steamType, loot: lootType, patchnotes: { snapshot: () => ({}), applyOp: () => null }, diablo: { snapshot: () => ({}), applyOp: () => null }, netwatch: netwatchType, showdown: { snapshot: () => ({}), applyOp: () => null }, gems: gemsType, camp: campType };
+const TYPES = { whiteboard: whiteboardType, life: lifeType, music: musicType, scrabble: scrabbleType, arcade: arcadeType, wiki: wikiType, steam: steamType, loot: lootType, patchnotes: { snapshot: () => ({}), applyOp: () => null }, diablo: { snapshot: () => ({}), applyOp: () => null }, dos: { snapshot: () => ({}), applyOp: () => null, onDelete: dosNetClose }, netwatch: netwatchType, showdown: { snapshot: () => ({}), applyOp: () => null }, gems: gemsType, camp: campType };
 
 class ModError extends Error { expose = true; }
 export const modFail = (m) => { throw new ModError(m); };

@@ -283,6 +283,32 @@ export function sharedRoutes(app) {
     res.json({ results });
   }));
 
+  // DOS games in Shared Files (for the DOS Games activity's picker): .jsdos bundles and zipped game folders.
+  app.get('/api/shared/dosgames', requireAuth, wrap(async (_req, res) => {
+    const GAME = /\.(jsdos|zip)$/i;
+    const results = [];
+    let visited = 0;
+    const queue = [[ROOT_REAL, '']];
+    while (queue.length && results.length < 3000 && visited < 50000) {
+      const [dirAbs, dirRel] = queue.shift();
+      let dirents;
+      try { dirents = await fsp.readdir(dirAbs, { withFileTypes: true }); } catch { continue; }
+      for (const d of dirents) {
+        if (d.name.startsWith(TMP_PREFIX)) continue;
+        visited++;
+        const childRel = dirRel ? `${dirRel}/${d.name}` : d.name;
+        if (d.isDirectory()) queue.push([path.join(dirAbs, d.name), childRel]);
+        else if (GAME.test(d.name)) {
+          let st = null;
+          try { st = await fsp.stat(path.join(dirAbs, d.name)); } catch { continue; }
+          results.push({ name: d.name, path: childRel, size: st.size, mtime: Math.floor(st.mtimeMs) });
+        }
+      }
+    }
+    results.sort((a, b) => a.path.localeCompare(b.path));
+    res.json({ results });
+  }));
+
   /*
    * Storage: how full the server's disk is, and what of it Campfire uses (Shared Files, chat
    * attachments, everything else of ours: database, Scrabble, caches). Folder sizes are walked and

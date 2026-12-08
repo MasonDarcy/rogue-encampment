@@ -76,6 +76,12 @@ export const ACTIVITY_TYPES = {
     blurb: 'The 1996 original, right in the app. Point it at your own DIABDAT.MPQ once; your heroes are saved on your computer. Single player for now.',
     load: () => import('./activities/diablo.js'),
   },
+  dos: {
+    label: 'DOS Games',
+    icon: 'floppy',
+    blurb: 'DOS games right in the app, from Shared Files or your own computer, and LAN games: host one and everyone here joins, like a 90s LAN party.',
+    load: () => import('./activities/dos.js'),
+  },
   loot: {
     label: 'Loot Forge',
     icon: 'sword',

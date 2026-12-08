@@ -1,0 +1,12 @@
+js-dos for the Campfire "DOS Games" activity.
+
+jsdos/js-dos.js and jsdos/js-dos.css are copied unchanged from the npm package js-dos 8.5.4
+(https://github.com/caiiiycuk/js-dos, dist/). jsdos/emulators/ holds the files of its emulators
+8.5.3 package that we use, unchanged: emulators.js, wdosbox.js/.wasm (DOSBox), wdosbox-x.js/.wasm
+(DOSBox-X, for bundles that ask for it) and wlibzip.js/.wasm. Both are GPL-2.0 (jsdos/LICENSE).
+
+Not included: webrtcnet.mjs/.wasm (js-dos's own networking, which uses public servers at
+net.dos.zone). host.js gives js-dos a `sharedNet` of its own instead, carried by Campfire
+(server/src/dosnet.js). Also not included: the debug, JSPI and file-explorer builds.
+
+No games are included. People put their own in Shared Files or pick them from their computer.

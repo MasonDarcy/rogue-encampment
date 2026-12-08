@@ -16,7 +16,7 @@ import { mountStreams } from './streamsView.js';
 import { initAudioHub } from './audioHub.js';
 import { initMobile, showMain } from './mobile.js';
 import { initNetReport } from './netReport.js';
-import { initDeviceKey, forgetDeviceKeys } from './e2ee.js';
+import { initDeviceKey, forgetDeviceKeys, openMessage } from './e2ee.js';
 
 let mainView = null; // currently mounted { destroy }
 let started = false;
@@ -126,18 +126,21 @@ export function startApp() {
     emit('voice');
   });
 
-  socket.on('message:new', onMessageNew);
-  socket.on('message:update', (m) => {
+  // Encrypted DMs are opened before anything sees them; one queue keeps events in order.
+  let inbox = Promise.resolve();
+  const inOrder = (fn) => (m) => { inbox = inbox.then(() => openMessage(m)).then(() => fn(m)).catch((e) => console.error(e)); };
+  socket.on('message:new', inOrder(onMessageNew));
+  socket.on('message:update', inOrder((m) => {
     const cache = state.messages.get(m.channelId);
     const i = cache?.list.findIndex((x) => x.id === m.id) ?? -1;
     if (i >= 0) cache.list[i] = m;
     emit('message:update', m);
-  });
-  socket.on('message:delete', ({ id, channelId }) => {
+  }));
+  socket.on('message:delete', inOrder(({ id, channelId }) => {
     const cache = state.messages.get(channelId);
     if (cache) cache.list = cache.list.filter((x) => x.id !== id);
     emit('message:delete', { id, channelId });
-  });
+  }));
   socket.on('typing', (t) => emit('typing', t));
   socket.on('shared:changed', (d) => emit('shared:changed', d));
   socket.on('mod:created', (m) => { state.modules.set(m.id, m); emit('modules'); renderSidebar(); });

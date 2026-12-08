@@ -1,4 +1,5 @@
-import { linkPreviews } from './linkPreview.js';
+import { linkPreviews, linkPreviewsOnClick } from './linkPreview.js';
+import { openMessages, sendMessage, editMessage } from './e2ee.js';
 import { isDm, dmName, dmOthers, dmAvatar } from './dms.js';
 import { state, on, call, user, displayName } from './state.js';
 import { settings, setSetting } from './settings.js';
@@ -120,8 +121,11 @@ export function mountChat(container, channelId) {
     const mine = m.userId === state.me.id;
     const content = m.content
       ? h('div', { class: 'msg-content' })
-      : null;
-    if (content) {
+      : m.sealed && m.sealed !== 'ok'
+        ? h('div', { class: 'msg-content msg-locked', title: 'End-to-end encrypted: only devices it was sealed for can open it' },
+          m.sealed === 'not-for-device' ? '🔒 Encrypted for other devices: this device was signed in after it was sent.' : '🔒 This message couldn\'t be opened on this device.')
+        : null;
+    if (content && m.content) {
       if (isOnlyEmoji(m.content)) content.classList.add('jumbo');
       content.innerHTML = renderMarkdown(m.content, { usernames: usernames() });
       if (m.editedAt) content.appendChild(h('span', { class: 'edited', title: formatTimestamp(m.editedAt) }, '(edited)'));
@@ -137,7 +141,7 @@ export function mountChat(container, channelId) {
     },
     m.reply.deleted
       ? h('span', { class: 'r-text' }, 'Original message was deleted')
-      : [avatar(user(m.reply.userId), 16), h('span', { class: 'r-author' }, `@${displayName(m.reply.userId)}`), h('span', { class: 'r-text' }, stripMarkdown(m.reply.content) || 'Click to see attachment')]) : null,
+      : [avatar(user(m.reply.userId), 16), h('span', { class: 'r-author' }, `@${displayName(m.reply.userId)}`), h('span', { class: 'r-text' }, stripMarkdown(m.reply.content) || (m.reply.sealed ? '🔒 Encrypted message' : 'Click to see attachment'))]) : null,
     grouped
       ? h('span', { class: 'msg-gutter-time' }, formatTime(m.createdAt))
       : h('div', { class: 'msg-avatar', onclick: (e) => showProfile(m.userId, e.currentTarget.getBoundingClientRect()) }, avatar(u, 40)),
@@ -145,7 +149,7 @@ export function mountChat(container, channelId) {
       h('span', { class: 'msg-author', style: { color: u?.color }, onclick: (e) => showProfile(m.userId, e.currentTarget.getBoundingClientRect()) }, u?.displayName ?? 'Unknown'),
       h('span', { class: 'msg-time', title: new Date(m.createdAt).toLocaleString() }, formatTimestamp(m.createdAt))),
     content,
-    m.content ? linkPreviews(m.content, keepBottom) : null,
+    m.content ? (m.e2e ? linkPreviewsOnClick(m.content, keepBottom) : linkPreviews(m.content, keepBottom)) : null,
     m.attachments.length ? h('div', { class: 'attachments' }, m.attachments.map(attachmentEl)) : null,
     m.reactions?.length ? reactionsEl(m) : null,
     h('div', { class: 'msg-actions' },
@@ -188,7 +192,8 @@ export function mountChat(container, channelId) {
         ? h('div', { class: 'chat-welcome' },
           h('div', { class: 'big-icon dm-big' }, dmAvatar(c, 80)),
           h('h2', null, dmName(c)),
-          h('p', null, dmOthers(c).length > 1 ? `The start of your group message with ${dmName(c)}. Only the people in it can see it.` : `This is the beginning of your direct message history with ${dmName(c)}. Only the two of you can see it.`))
+          h('p', null, dmOthers(c).length > 1 ? `The start of your group message with ${dmName(c)}. Only the people in it can see it.` : `This is the beginning of your direct message history with ${dmName(c)}. Only the two of you can see it.`),
+          h('p', { class: 'e2e-note' }, '🔒 New messages here are end-to-end encrypted: they\'re locked on your device, and only the devices of the people in this conversation can open them. The Pi only stores and passes them on.'))
         : h('div', { class: 'chat-welcome' },
           h('div', { class: 'big-icon' }, icon('hash')),
           h('h2', null, `Welcome to #${c?.name ?? ''}!`),
@@ -233,6 +238,7 @@ export function mountChat(container, channelId) {
   async function loadInitial() {
     try {
       const res = await call('messages:fetch', { channelId });
+      await openMessages(res.messages);
       cache.list = res.messages;
       cache.hasMore = res.hasMore;
       cache.loaded = true;
@@ -248,6 +254,7 @@ export function mountChat(container, channelId) {
     loadingOlder = true;
     try {
       const res = await call('messages:fetch', { channelId, before: cache.list[0].id });
+      await openMessages(res.messages);
       cache.list = [...res.messages, ...cache.list];
       cache.hasMore = res.hasMore;
       renderAll({ keep: 'prepend' });
@@ -324,7 +331,7 @@ export function mountChat(container, channelId) {
         const v = box.value.trim();
         if (!v) { finish(); return deleteMsg(m, false); }
         if (v !== m.content) {
-          try { await call('message:edit', { id: m.id, content: v }); } catch (err) { toast(err.message, 'error'); }
+          try { await editMessage(m, v); } catch (err) { toast(err.message, 'error'); }
         }
         finish();
         ta.focus();
@@ -493,7 +500,7 @@ export function mountChat(container, channelId) {
       replyTo = null;
       renderPending();
       renderReplyBar();
-      await call('message:send', { channelId, content, attachmentIds: atts, replyTo: reply?.id });
+      await sendMessage({ channelId, content, attachmentIds: atts, replyTo: reply?.id });
     } catch (e) {
       toast(e.message, 'error');
       if (!ta.value) ta.value = content;

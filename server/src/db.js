@@ -98,6 +98,9 @@ db.exec(`CREATE TABLE IF NOT EXISTS invites (
 // Each person's character: the Campsite and the member list show it.
 if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'hero')) db.exec('ALTER TABLE users ADD COLUMN hero TEXT');
 
+// End-to-end encrypted DMs: the sealed envelope (JSON) the server can't open; content stays ''.
+if (!db.prepare('PRAGMA table_info(messages)').all().some((c) => c.name === 'e2e')) db.exec('ALTER TABLE messages ADD COLUMN e2e TEXT');
+
 // Seed default channels on first run.
 if (db.prepare('SELECT COUNT(*) AS n FROM channels').get().n === 0) {
   const ins = db.prepare('INSERT INTO channels (name, type, position, created_at) VALUES (?, ?, ?, ?)');
@@ -151,8 +154,8 @@ export function hydrateMessages(rows) {
   const replies = new Map();
   if (replyIds.length) {
     const rph = replyIds.map(() => '?').join(',');
-    for (const r of db.prepare(`SELECT id, user_id, content FROM messages WHERE id IN (${rph})`).all(...replyIds)) {
-      replies.set(r.id, { id: r.id, userId: r.user_id, content: r.content.slice(0, 200) });
+    for (const r of db.prepare(`SELECT id, user_id, content, e2e FROM messages WHERE id IN (${rph})`).all(...replyIds)) {
+      replies.set(r.id, { id: r.id, userId: r.user_id, content: r.content.slice(0, 200), e2e: r.e2e ? JSON.parse(r.e2e) : null });
     }
   }
   // Reactions: [{ emoji, users: [ids] }] in the order each emoji was first used.
@@ -168,6 +171,7 @@ export function hydrateMessages(rows) {
     channelId: r.channel_id,
     userId: r.user_id,
     content: r.content,
+    e2e: r.e2e ? JSON.parse(r.e2e) : null,
     createdAt: r.created_at,
     editedAt: r.edited_at,
     replyTo: r.reply_to,

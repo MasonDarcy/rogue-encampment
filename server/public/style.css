@@ -1735,7 +1735,11 @@ input[type=range] { accent-color: var(--brand); width: 100%; }
 .dev-list { display: flex; flex-direction: column; gap: 6px; }
 .dev-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: var(--bg-secondary, rgba(0,0,0,.15)); border-radius: 6px; }
 .dev-main { flex: 1; min-width: 0; }
-.dev-key { margin-top: 4px; font-size: 12px; color: var(--text-muted, #949ba4); display: flex; align-items: center; gap: 6px; }
+.msg-locked { font-style: italic; color: var(--text-muted, #949ba4); }
+.chat-welcome .e2e-note { font-size: 13px; color: var(--text-muted, #949ba4); max-width: 560px; }
+.lp-reveal { margin-top: 4px; background: none; border: 1px solid var(--bg-modifier-accent, rgba(255,255,255,.12)); color: var(--text-muted, #949ba4); font-size: 12px; padding: 3px 8px; border-radius: 4px; cursor: pointer; }
+.lp-reveal:hover { color: var(--text-normal, #dbdee1); border-color: currentColor; }
+.dev-key {margin-top: 4px; font-size: 12px; color: var(--text-muted, #949ba4); display: flex; align-items: center; gap: 6px; }
 .dev-key code { font-family: ui-monospace, Consolas, monospace; letter-spacing: .06em; color: var(--text-normal, #dbdee1); }
 .dev-key-tag { font-size: 9px; letter-spacing: .1em; padding: 1px 5px; border-radius: 3px; border: 1px solid currentColor; }
 .dev-key:not(.none) .dev-key-tag { color: var(--green, #3ba55c); }

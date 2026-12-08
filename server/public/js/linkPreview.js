@@ -18,14 +18,29 @@ function get(url) {
   return p;
 }
 
-export function linkPreviews(content, onLoad = () => {}) {
-  if (!settings.linkPreviews || !content) return null;
+function previewUrls(content) {
+  if (!settings.linkPreviews || !content) return [];
   // `<https://...>` (angle brackets) means "no preview", like Discord.
   const suppressed = new Set([...content.matchAll(/<(https?:\/\/[^\s>]+)>/g)].map((m) => m[1]));
-  const urls = [...new Set(content.replace(/`[^`]*`/g, '').match(URL_RE) ?? [])]
+  return [...new Set(content.replace(/`[^`]*`/g, '').match(URL_RE) ?? [])]
     .filter((u) => !suppressed.has(u))
     .filter((u) => { try { return new URL(u).origin !== location.origin; } catch { return false; } })
     .slice(0, 3);
+}
+
+/**
+ * For end-to-end encrypted messages: fetching a preview would show the link to the Pi, so it
+ * waits for a click.
+ */
+export function linkPreviewsOnClick(content, onLoad = () => {}) {
+  if (!previewUrls(content).length) return null;
+  const btn = h('button', { class: 'lp-reveal', title: 'The Pi fetches the preview, so it will see this link' }, 'Show link preview');
+  btn.addEventListener('click', () => { btn.replaceWith(linkPreviews(content, onLoad) ?? ''); onLoad(); });
+  return btn;
+}
+
+export function linkPreviews(content, onLoad = () => {}) {
+  const urls = previewUrls(content);
   if (!urls.length) return null;
   const wrap = h('div', { class: 'link-previews' });
   for (const url of urls) {

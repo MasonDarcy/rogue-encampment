@@ -8,6 +8,7 @@ import { attachModules } from './modules.js';
 import { CHARACTERS } from './modules/camp.js';
 import { attachFeeds } from './feeds.js';
 import { netlog, sources, nameOf, cleanIp } from './netwatch.js';
+import { checkEnvelope, dmKeys } from './e2e.js';
 
 /** One emoji (with its variation selectors, skin tone, flags and ZWJ sequences), nothing else. */
 const EMOJI_RE = /^(?:\p{Regional_Indicator}{2}|[#*0-9]️?⃣|\p{Extended_Pictographic}(?:️|\p{Emoji_Modifier})?(?:‍\p{Extended_Pictographic}(?:️|\p{Emoji_Modifier})?)*)$/u;
@@ -134,20 +135,29 @@ export function attachRealtime(httpServer) {
       return { messages: hydrateMessages(rows.reverse()), hasMore: rows.length === 50 };
     });
 
-    on('message:send', ({ channelId, content, attachmentIds, replyTo }) => {
+    // Which device keys the members of a DM have, so the sender's app can seal a message for them.
+    on('dm:keys', ({ channelId }) => {
+      if (!isId(channelId) || !isDmChannel(channelId) || !canSeeChannel(channelId, userId)) fail('Unknown DM');
+      return dmKeys(channelId);
+    });
+
+    on('message:send', ({ channelId, content, attachmentIds, replyTo, e2e }) => {
       const ch = isId(channelId) && sql('SELECT * FROM channels WHERE id = ?').get(channelId);
       if (!ch || ch.type !== 'text' || !canSeeChannel(channelId, userId)) fail('Unknown channel');
-      content = typeof content === 'string' ? content.trim() : '';
+      // DMs are end-to-end encrypted: only a sealed envelope is accepted, never plain text.
+      const sealed = isDmChannel(channelId) ? checkEnvelope(e2e) : null;
+      if (isDmChannel(channelId) && !sealed) fail('Direct messages are end-to-end encrypted now: reload Campfire to send this');
+      content = sealed ? '' : typeof content === 'string' ? content.trim() : '';
       if (content.length > 4000) fail('Message too long (4000 max)');
       const ids = Array.isArray(attachmentIds) ? attachmentIds.filter((x) => typeof x === 'string').slice(0, 10) : [];
-      if (!content && !ids.length) fail('Empty message');
+      if (!content && !ids.length && !sealed) fail('Empty message');
       for (const id of ids) {
         const a = sql('SELECT * FROM attachments WHERE id = ?').get(id);
         if (!a || a.uploader_id !== userId || a.message_id !== null) fail('Invalid attachment');
       }
       const reply = isId(replyTo) ? sql('SELECT id FROM messages WHERE id = ? AND channel_id = ?').get(replyTo, channelId) : null;
-      const r = sql('INSERT INTO messages (channel_id, user_id, content, reply_to, created_at) VALUES (?, ?, ?, ?, ?)')
-        .run(channelId, userId, content, reply ? reply.id : null, Date.now());
+      const r = sql('INSERT INTO messages (channel_id, user_id, content, e2e, reply_to, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(channelId, userId, content, sealed, reply ? reply.id : null, Date.now());
       const msgId = Number(r.lastInsertRowid);
       for (const id of ids) sql('UPDATE attachments SET message_id = ? WHERE id = ?').run(msgId, id);
       const [msg] = hydrateMessages([sql('SELECT * FROM messages WHERE id = ?').get(msgId)]);
@@ -156,9 +166,17 @@ export function attachRealtime(httpServer) {
       return { message: msg };
     });
 
-    on('message:edit', ({ id, content }) => {
+    on('message:edit', ({ id, content, e2e }) => {
       const m = isId(id) && sql('SELECT * FROM messages WHERE id = ?').get(id);
       if (!m || m.user_id !== userId) fail('Cannot edit that message');
+      if (isDmChannel(m.channel_id)) {
+        const sealed = checkEnvelope(e2e);
+        if (!sealed) fail('Direct messages are end-to-end encrypted now: reload Campfire to edit this');
+        sql('UPDATE messages SET content = \'\', e2e = ?, edited_at = ? WHERE id = ?').run(sealed, Date.now(), id);
+        const [msg] = hydrateMessages([sql('SELECT * FROM messages WHERE id = ?').get(id)]);
+        emitTo(m.channel_id, 'message:update', msg);
+        return;
+      }
       content = typeof content === 'string' ? content.trim() : '';
       if (!content || content.length > 4000) fail('Invalid content');
       sql('UPDATE messages SET content = ?, edited_at = ? WHERE id = ?').run(content, Date.now(), id);

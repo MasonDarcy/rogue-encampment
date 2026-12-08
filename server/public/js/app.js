@@ -16,6 +16,7 @@ import { mountStreams } from './streamsView.js';
 import { initAudioHub } from './audioHub.js';
 import { initMobile, showMain } from './mobile.js';
 import { initNetReport } from './netReport.js';
+import { initDeviceKey, forgetDeviceKeys } from './e2ee.js';
 
 let mainView = null; // currently mounted { destroy }
 let started = false;
@@ -36,7 +37,8 @@ export function startApp() {
   state.socket = socket;
   initNetReport(socket);
   // Signed out from another device (Settings, or a password change): back to the sign-in screen.
-  socket.on('session:revoked', () => location.reload());
+  // A signed-out device also forgets its DM key.
+  socket.on('session:revoked', () => forgetDeviceKeys().finally(() => location.reload()));
 
   const engine = new VoiceEngine({
     socket,
@@ -61,6 +63,7 @@ export function startApp() {
 
   socket.on('init', (data) => {
     state.me = data.me;
+    if (firstInit) initDeviceKey(data.me.id);
     state.server = data.server;
     state.users = new Map(data.users.map((u) => [u.id, u]));
     state.channels = new Map([...data.channels, ...(data.dms ?? [])].map((c) => [c.id, c]));

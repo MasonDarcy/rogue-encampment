@@ -2,12 +2,15 @@ import { api } from './api.js';
 import { h } from './util.js';
 import { icon } from './icons.js';
 import { startApp } from './app.js';
+import { forgetDeviceKeys } from './e2ee.js';
 
 async function boot() {
   try {
     await api.get('/api/me');
     startApp();
-  } catch {
+  } catch (e) {
+    // Signed out (not just unreachable): a signed-out device keeps no DM key.
+    if (e.message === 'Not logged in') await forgetDeviceKeys();
     renderAuth();
   }
 }

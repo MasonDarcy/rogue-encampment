@@ -46,7 +46,41 @@ export function listSessions(userId, currentToken) {
   const cur = currentToken ? hashToken(currentToken) : null;
   return sql('SELECT * FROM sessions WHERE user_id = ? ORDER BY last_seen DESC').all(userId).map((s) => ({
     id: sessionId(s.token_hash), ua: s.ua ?? '', ip: s.ip ?? '', createdAt: s.created_at, lastSeen: s.last_seen, current: s.token_hash === cur,
+    key: s.pubkey ? keyFingerprint(s.pubkey) : null,
   }));
+}
+
+// ---- device keys (end-to-end encrypted DMs) ----
+// Each signed-in device makes its own key pair (ECDH P-256) in the app. The private half never
+// leaves the device; the public half is kept here, with the session, so others can lock DM
+// message keys to it. Signing a device out deletes its public key with the session.
+
+/** A public key (SPKI, base64) as the short code people can compare: 16 hex digits in fours. */
+export function keyFingerprint(spkiB64) {
+  return crypto.createHash('sha256').update(Buffer.from(spkiB64, 'base64')).digest('hex').slice(0, 16).toUpperCase().match(/.{4}/g).join(' ');
+}
+
+/** Is this a P-256 public key in SPKI form (base64)? Returns it normalised, or null. */
+export function checkPublicKey(spkiB64) {
+  if (typeof spkiB64 !== 'string' || spkiB64.length > 200) return null;
+  try {
+    const der = Buffer.from(spkiB64, 'base64');
+    const k = crypto.createPublicKey({ key: der, format: 'der', type: 'spki' });
+    if (k.asymmetricKeyType !== 'ec' || k.asymmetricKeyDetails?.namedCurve !== 'prime256v1') return null;
+    return der.toString('base64');
+  } catch { return null; }
+}
+
+/** Attach a device's public key to its session. Returns 'same' | 'new' | 'changed' | null (bad key). */
+export function setSessionKey(token, spkiB64) {
+  const key = checkPublicKey(spkiB64);
+  if (!key || !token) return null;
+  const h = hashToken(token);
+  const row = sql('SELECT pubkey FROM sessions WHERE token_hash = ?').get(h);
+  if (!row) return null;
+  if (row.pubkey === key) return 'same';
+  sql('UPDATE sessions SET pubkey = ? WHERE token_hash = ?').run(key, h);
+  return row.pubkey ? 'changed' : 'new';
 }
 
 /** Sign out one of someone's devices ({ id }) or all but the current one ({ keepToken }). */

@@ -83,7 +83,7 @@ CREATE TABLE IF NOT EXISTS shared_meta (
 `);
 
 // Signed-in devices: what browser, from where (shown in Settings so people can sign them out).
-for (const col of ['ua', 'ip']) if (!db.prepare('PRAGMA table_info(sessions)').all().some((c) => c.name === col)) db.exec(`ALTER TABLE sessions ADD COLUMN ${col} TEXT`);
+for (const col of ['ua', 'ip', 'pubkey']) if (!db.prepare('PRAGMA table_info(sessions)').all().some((c) => c.name === col)) db.exec(`ALTER TABLE sessions ADD COLUMN ${col} TEXT`);
 // Single-use invites (src/account.js). Stored hashed; hint is the first 3 characters.
 db.exec(`CREATE TABLE IF NOT EXISTS invites (
   code_hash TEXT PRIMARY KEY,

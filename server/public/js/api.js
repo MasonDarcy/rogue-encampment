@@ -39,6 +39,8 @@ export function uploadFile(file, onProgress) {
   return { promise, abort: () => xhr.abort() };
 }
 
-export function logout() {
+export async function logout() {
+  // Signing out forgets this device's DM key (see e2ee.js).
+  try { await (await import('./e2ee.js')).forgetDeviceKeys(); } catch { /* still sign out */ }
   request('POST', '/api/logout', {}).finally(() => location.reload());
 }

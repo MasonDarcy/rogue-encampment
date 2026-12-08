@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { config, setStored } from './config.js';
 import { sql } from './db.js';
-import { requireAuth, parseCookies, listSessions, revokeSessions } from './auth.js';
+import { requireAuth, parseCookies, listSessions, revokeSessions, setSessionKey, keyFingerprint } from './auth.js';
 import { netlog, nameOf } from './netwatch.js';
 
 /**
@@ -40,6 +40,15 @@ export function accountRoutes(app) {
     const n = revokeSessions(req.user.id, others ? { keepToken } : { id, keepToken });
     if (n) netlog('session-revoke', `${req.user.display_name} signed ${others ? `out ${n} other device${n === 1 ? '' : 's'}` : 'out a device'}`, { lvl: 'security', uid: req.user.id, ips: [req.socket.remoteAddress] });
     res.json({ ok: true, revoked: n });
+  });
+
+  // A device registers the public half of its DM key (sent on every start; logged when new).
+  app.post('/api/devices/key', requireAuth, (req, res) => {
+    const r = setSessionKey(parseCookies(req.headers.cookie).sid, req.body?.publicKey);
+    if (!r) return fail(res, 400, 'Bad key');
+    const fp = keyFingerprint(req.body.publicKey);
+    if (r !== 'same') netlog(r === 'new' ? 'device-key' : 'device-key-changed', `${req.user.display_name}'s device ${r === 'new' ? 'made its' : 'replaced its'} DM encryption key (${fp})`, { lvl: 'security', uid: req.user.id, ips: [req.socket.remoteAddress] });
+    res.json({ ok: true, fingerprint: fp });
   });
 
   // ---- who may join (admins) ----

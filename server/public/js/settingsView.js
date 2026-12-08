@@ -152,6 +152,7 @@ function accountPage(el) {
     h('hr', { class: 'sep' }),
     h('h3', null, 'Signed-in Devices'),
     h('div', { class: 'hint', style: { marginTop: 0, marginBottom: '8px' } }, 'Everywhere you\'re signed in to Campfire. A device you don\'t use for 60 days is signed out by itself. Don\'t recognise one? Sign it out and change your password.'),
+    h('div', { class: 'hint', style: { marginTop: 0, marginBottom: '8px' } }, 'Each device has its own DM key, for end-to-end encrypted direct messages: the private half stays on the device, and the Pi only keeps the public half (the code shown). Signing a device out deletes its key.'),
     devices);
   async function loadDevices() {
     try {
@@ -161,7 +162,10 @@ function accountPage(el) {
         devices.appendChild(h('div', { class: 'dev-row' },
           h('div', { class: 'dev-main' },
             h('b', null, deviceName(s.ua), s.current ? h('span', { class: 'dev-this' }, 'THIS DEVICE') : null),
-            h('div', { class: 'hint', style: { marginTop: '2px' } }, `${s.ip || 'unknown address'} · signed in ${new Date(s.createdAt).toLocaleDateString()} · last used ${s.current ? 'now' : new Date(s.lastSeen).toLocaleDateString()}`)),
+            h('div', { class: 'hint', style: { marginTop: '2px' } }, `${s.ip || 'unknown address'} · signed in ${new Date(s.createdAt).toLocaleDateString()} · last used ${s.current ? 'now' : new Date(s.lastSeen).toLocaleDateString()}`),
+            s.key
+              ? h('div', { class: 'dev-key', title: `This device's DM encryption key. The private half never leaves the device.` }, h('span', { class: 'dev-key-tag' }, 'DM KEY'), h('code', null, s.key))
+              : h('div', { class: 'dev-key none' }, h('span', { class: 'dev-key-tag' }, 'NO DM KEY'), 'made the next time Campfire opens there')),
           s.current ? null : h('button', { class: 'btn btn-danger', onclick: async () => {
             try { await api.post('/api/sessions/revoke', { id: s.id }); toast('Signed out', 'success'); loadDevices(); } catch (e) { toast(e.message, 'error'); }
           } }, 'Sign out')));

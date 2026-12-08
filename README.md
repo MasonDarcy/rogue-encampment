@@ -129,6 +129,12 @@ Everything comes from Steam's open, keyless endpoints through the server (`/api/
 
 **Skins:** WIKI//TERM and STEAM//NET each have a **◐ SKIN** button: P1 Green (the wiki's default), Neon Cyan (Steam's default), P3 Amber, Synthwave, Red Alert, P4 White and Broadsheet (ink on paper, no glow or scanlines; the wiki switches to a serif font). Skins are personal: everyone picks their own, remembered in that browser. A skin is just a set of CSS variables (`[data-skin=…]` in style.css, listed in `js/activities/termSkins.js`), so adding one means adding a row in each.
 
+## PATCH//NOTES
+
+Activities → + → **PATCH//NOTES**: every change to Campfire, read straight from the git history, on a phosphor terminal (with the terminal skins; amber by default). The timeline on the left lists every build grouped by day: **LIVE** marks what the server is running, **NEW** marks builds since you last looked. Pick one to see its notes (the commit message's bullet points) and which parts of the code changed (server, app, activities, desktop app, games, ops, docs) with lines added and removed. `grep>` searches titles and notes; ↑/↓ or J/K browse.
+
+The Pi has no git checkout, so `deploy/deploy.sh` first runs `node server/src/patchnotes.js`, which writes `server/patchnotes.json` (gitignored) from the history and ships it; on a PC with git the server reads the history live. Author e-mail addresses are left out. Because the notes are the commit messages, write those for friends to read.
+
 ## Loot Forge
 
 Activities → + → **Loot Forge**: a classic-ARPG item roller running on Diablo II's real item tables (bases, magic/rare affixes, uniques, sets, quality ratios). Press **ROLL** (or space) and an item drops with a tooltip like the game's; **K** keeps it in your stash. The knobs: monster level (= item level), treasure class (the highest base item level that can drop), magic find, category, tier (normal/exceptional/elite), a specific base item and a forced quality.

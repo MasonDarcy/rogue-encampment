@@ -14,6 +14,7 @@ import { scrabbleRoutes } from './scrabble.js';
 import { unfurlRoutes } from './unfurl.js';
 import { wikiRoutes } from './modules/wiki.js';
 import { steamRoutes } from './modules/steam.js';
+import { patchNotesRoutes } from './patchnotes.js';
 import { showdownRoutes, attachShowdownUpgrade } from './showdown.js';
 import { attachRealtime, randomColor } from './realtime.js';
 
@@ -134,6 +135,7 @@ scrabbleRoutes(app);
 unfurlRoutes(app);
 wikiRoutes(app);
 steamRoutes(app);
+patchNotesRoutes(app, requireAuth);
 showdownRoutes(app);
 
 // ---------- static client ----------

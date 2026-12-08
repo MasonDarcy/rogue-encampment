@@ -58,6 +58,12 @@ export const ACTIVITY_TYPES = {
     blurb: 'Live Steam telemetry on a cyberpunk console: most-played charts, player signals, store feeds and game dossiers. Anyone can jack into a game and everyone follows.',
     load: () => import('./activities/steam.js'),
   },
+  patchnotes: {
+    label: 'PATCH//NOTES',
+    icon: 'terminal',
+    blurb: 'Every change to Campfire, straight from the code history, on a phosphor terminal: what changed, when, and where in the code.',
+    load: () => import('./activities/patchnotes.js'),
+  },
   loot: {
     label: 'Loot Forge',
     icon: 'sword',

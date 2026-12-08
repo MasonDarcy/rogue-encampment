@@ -1752,6 +1752,21 @@ input[type=range] { accent-color: var(--brand); width: 100%; }
 .dev-list { display: flex; flex-direction: column; gap: 6px; }
 .dev-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: var(--bg-secondary, rgba(0,0,0,.15)); border-radius: 6px; }
 .dev-main { flex: 1; min-width: 0; }
+.checkup-card { position: fixed; right: 20px; bottom: 20px; width: 330px; z-index: 500; padding: 14px 16px; border-radius: 8px; background: var(--bg-floating, #111214); border: 1px solid var(--bg-modifier-accent, rgba(255,255,255,.08)); box-shadow: 0 8px 24px rgba(0,0,0,.4); color: var(--text-normal, #dbdee1); }
+.checkup-title { font-weight: 700; font-size: 15px; margin-bottom: 4px; }
+.checkup-text { font-size: 13px; color: var(--text-muted, #949ba4); line-height: 1.4; }
+.checkup-actions { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+.checkup-actions .btn { padding: 5px 12px; font-size: 13px; }
+.checkup-body h3 { margin: 4px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted, #949ba4); }
+.checkup-body h3 + .hint { margin-top: -2px; }
+.checkup-list { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 12px; }
+.checkup-item { padding: 6px 10px; border-left: 3px solid var(--bg-modifier-accent, #3f4147); border-radius: 3px; background: var(--bg-secondary, rgba(0,0,0,.15)); font-size: 13px; line-height: 1.4; }
+.checkup-item b { font-weight: 600; }
+.checkup-item.lvl-good { border-left-color: var(--green, #3ba55c); }
+.checkup-item.lvl-warn { border-left-color: #f0b232; }
+.checkup-item.lvl-bad { border-left-color: #f23f43; }
+.checkup-fix { margin-top: 3px; font-size: 12px; color: var(--text-muted, #949ba4); }
+.checkup-foot { margin-top: 12px; }
 .e2e-shield.verified { color: var(--green, #3ba55c); }
 .e2e-shield.changed { color: #f0b232; }
 .e2e-notice { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; padding: 8px 12px; border-radius: 6px; background: var(--bg-secondary, rgba(0,0,0,.2)); border-left: 3px solid var(--brand, #5865f2); font-size: 13px; color: var(--text-normal, #dbdee1); }

@@ -17,6 +17,7 @@ import { initAudioHub } from './audioHub.js';
 import { initMobile, showMain } from './mobile.js';
 import { initNetReport } from './netReport.js';
 import { initDeviceKey, forgetDeviceKeys, openMessage, initLinking } from './e2ee.js';
+import { initCheckupPrompt } from './checkup.js';
 
 let mainView = null; // currently mounted { destroy }
 let started = false;
@@ -64,7 +65,7 @@ export function startApp() {
 
   socket.on('init', (data) => {
     state.me = data.me;
-    if (firstInit) initDeviceKey(data.me.id);
+    if (firstInit) { initDeviceKey(data.me.id); initCheckupPrompt(); }
     state.server = data.server;
     state.users = new Map(data.users.map((u) => [u.id, u]));
     state.channels = new Map([...data.channels, ...(data.dms ?? [])].map((c) => [c.id, c]));

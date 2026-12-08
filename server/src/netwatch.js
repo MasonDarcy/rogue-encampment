@@ -665,6 +665,11 @@ export function attachNetwatch(server, io) {
       const flows = cleanReport(r);
       if (flows) reports.set(socket.id, { at: Date.now(), uid, ip, flows });
     });
+    // "Check my computer" from anywhere in the app (the security check-up), not just NET//WATCH.
+    socket.on('net:expose', (_payload, ack) => {
+      if (typeof ack !== 'function') ack = () => {};
+      try { requestExposure({ id: uid, ip }); ack({ ok: true }); } catch (e) { ack({ error: e.expose ? e.message : 'Couldn\'t start the check' }); }
+    });
     socket.on('disconnect', (why) => {
       reports.delete(socket.id);
       netlog('app-disconnect', `${nameOf(uid)} disconnected from ${ip} after ${fmtDur(Date.now() - since)}${why === 'ping timeout' ? ' (stopped answering: asleep or lost connection?)' : ''}`, { ips: [ip], uid });

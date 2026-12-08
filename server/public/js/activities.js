@@ -58,6 +58,12 @@ export const ACTIVITY_TYPES = {
     blurb: 'Live Steam telemetry on a cyberpunk console: most-played charts, player signals, store feeds and game dossiers. Anyone can jack into a game and everyone follows.',
     load: () => import('./activities/steam.js'),
   },
+  loot: {
+    label: 'Loot Forge',
+    icon: 'sword',
+    blurb: 'Roll classic-ARPG loot on the real item tables: rares, uniques, sets and every affix they can carry. Turn the knobs, learn the odds, keep the best in your stash.',
+    load: () => import('./activities/loot.js'),
+  },
   showdown: {
     label: 'Pokémon Showdown',
     icon: 'pokeball',

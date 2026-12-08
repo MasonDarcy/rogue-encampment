@@ -129,6 +129,14 @@ Everything comes from Steam's open, keyless endpoints through the server (`/api/
 
 **Skins:** WIKI//TERM and STEAM//NET each have a **◐ SKIN** button: P1 Green (the wiki's default), Neon Cyan (Steam's default), P3 Amber, Synthwave, Red Alert, P4 White and Broadsheet (ink on paper, no glow or scanlines; the wiki switches to a serif font). Skins are personal: everyone picks their own, remembered in that browser. A skin is just a set of CSS variables (`[data-skin=…]` in style.css, listed in `js/activities/termSkins.js`), so adding one means adding a row in each.
 
+## Loot Forge
+
+Activities → + → **Loot Forge**: a classic-ARPG item roller running on Diablo II's real item tables (bases, magic/rare affixes, uniques, sets, quality ratios). Press **ROLL** (or space) and an item drops with a tooltip like the game's; **K** keeps it in your stash. The knobs: monster level (= item level), treasure class (the highest base item level that can drop), magic find, category, tier (normal/exceptional/elite), a specific base item and a forced quality.
+
+It's built for learning what can be on an item: the left panel shows the real quality odds for the current base ("1 in 373" for a unique Shako at monster level 85), hovering a blue line on the tooltip shows which affix made it and where it landed in its range, and the **CAN ROLL** tab lists every prefix and suffix (magic or rare pool) that fits that base at that level, with its chance per slot, plus the uniques and set items built on it. Each person has a 10×8 stash (drag to move, drag onto the brazier to destroy) that friends can look at, and natural rolls of rare or better show up in everyone's **FINDS** feed.
+
+The rules follow the game: quality checks run unique → set → rare → magic → superior → normal with diminishing returns on magic find, affix level comes from item level and base level, affixes are weighted by frequency with one per group, a unique with no candidate becomes a rare. Simplifications: rares get 3 to 6 affixes picked evenly, staff/wand/orb +skill mods aren't rolled, and Warlock items are left out (the string tables have no English names for them yet). The tables are built by `python tools/build-loot-data.py`, which downloads them from github.com/blizzhackers/d2data into `public/js/activities/lootData.json`. Game data © Blizzard; the art and layout are Campfire's own.
+
 ## Arcade (SNES)
 
 Activities → + → **Arcade**. One person hosts: they load a game (`.sfc`/`.smc`, or zipped) from their PC or from Shared Files, optionally with a mod (`.ips`/`.bps` ROM-hack patch, applied before boot). The emulator ([EmulatorJS](https://emulatorjs.org) + the snes9x core, vendored in `server/public/emu/`) runs in the host's app and streams picture and sound to everyone in the activity over WebRTC. Friends take seats P2-P4, and their keyboard or gamepad presses go straight to the host over a data channel. Only the host needs the game file. Bring your own game dumps.

@@ -11,8 +11,8 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=mason
-WorkingDirectory=/home/mason/campfire/server
+User=burter
+WorkingDirectory=/home/burter/campfire/server
 Environment=HOST=10.62.26.175
 Environment=PORT=9443
 ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning src/index.js

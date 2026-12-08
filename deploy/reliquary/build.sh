@@ -28,7 +28,7 @@ require('fs').writeFileSync('dist/style.css', page + s.slice(a, b));
 "
 echo "built deploy/reliquary/dist"
 if [ "$1" = "--deploy" ]; then
-  ssh pi 'sudo mkdir -p /var/www/reliquary && sudo chown mason:mason /var/www/reliquary'
+  ssh pi 'sudo mkdir -p /var/www/reliquary && sudo chown $(id -un):$(id -gn) /var/www/reliquary'
   scp -q -r dist/* pi:/var/www/reliquary/
   echo "copied to the Pi: https://m450n.lol/reliquary/"
 fi

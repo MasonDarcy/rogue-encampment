@@ -16,7 +16,7 @@ import { mountStreams } from './streamsView.js';
 import { initAudioHub } from './audioHub.js';
 import { initMobile, showMain } from './mobile.js';
 import { initNetReport } from './netReport.js';
-import { initDeviceKey, forgetDeviceKeys, openMessage } from './e2ee.js';
+import { initDeviceKey, forgetDeviceKeys, openMessage, initLinking } from './e2ee.js';
 
 let mainView = null; // currently mounted { destroy }
 let started = false;
@@ -36,6 +36,7 @@ export function startApp() {
   const socket = io({ transports: ['websocket'], reconnectionDelayMax: 5000 });
   state.socket = socket;
   initNetReport(socket);
+  initLinking(socket);
   // Signed out from another device (Settings, or a password change): back to the sign-in screen.
   // A signed-out device also forgets its DM key.
   socket.on('session:revoked', () => forgetDeviceKeys().finally(() => location.reload()));

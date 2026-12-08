@@ -8,7 +8,7 @@ import { attachModules } from './modules.js';
 import { CHARACTERS } from './modules/camp.js';
 import { attachFeeds } from './feeds.js';
 import { netlog, sources, nameOf, cleanIp } from './netwatch.js';
-import { checkEnvelope, dmKeys } from './e2e.js';
+import { checkEnvelope, dmKeys, attachLinking } from './e2e.js';
 
 /** One emoji (with its variation selectors, skin tone, flags and ZWJ sequences), nothing else. */
 const EMOJI_RE = /^(?:\p{Regional_Indicator}{2}|[#*0-9]️?⃣|\p{Extended_Pictographic}(?:️|\p{Emoji_Modifier})?(?:‍\p{Extended_Pictographic}(?:️|\p{Emoji_Modifier})?)*)$/u;
@@ -125,6 +125,7 @@ export function attachRealtime(httpServer) {
 
     modules.register(socket, on, me);
     feeds.register(socket, on);
+    attachLinking(io, socket, on);
 
     // ---- messages ----
     on('messages:fetch', ({ channelId, before }) => {

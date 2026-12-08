@@ -5,6 +5,7 @@ import { h, avatar, toast, isDesktop, add } from './util.js';
 import { icon } from './icons.js';
 import { HEROES, heroOf, heroSprite } from './heroes.js';
 import { api, uploadFile, logout } from './api.js';
+import { deviceName } from './e2ee.js';
 import { VoiceEngine } from './voice.js';
 import { listFor, addBinding, removeBinding, recordBinding, cancelRecording, MAX_BINDINGS, multiSupported } from './hotkeys.js';
 import { renderSidebar } from './sidebar.js';
@@ -178,13 +179,6 @@ function accountPage(el) {
     } catch (e) { devices.textContent = e.message; }
   }
   loadDevices();
-}
-
-/** "Campfire desktop app on Windows", "Chrome on Mac", "Safari on iPhone"... from a browser's user agent. */
-function deviceName(ua = '') {
-  const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'unknown system';
-  const app = /Electron/.test(ua) ? 'Campfire desktop app' : /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'A browser';
-  return ua ? `${app} on ${os}` : 'A device (signed in before this list existed)';
 }
 
 // ---------------- invites (admins) ----------------

@@ -1,5 +1,5 @@
 import { linkPreviews, linkPreviewsOnClick } from './linkPreview.js';
-import { openMessages, sendMessage, editMessage } from './e2ee.js';
+import { openMessages, sendMessage, editMessage, requestLink } from './e2ee.js';
 import { isDm, dmName, dmOthers, dmAvatar } from './dms.js';
 import { state, on, call, user, displayName } from './state.js';
 import { settings, setSetting } from './settings.js';
@@ -33,6 +33,16 @@ export function mountChat(container, channelId) {
   const messagesEl = h('div', { class: 'messages' });
   const scroller = h('div', { class: 'chat-scroller' }, messagesEl);
   const replySlot = h('div');
+  const lockSlot = h('div');
+  // In a DM with messages this device can't open (it was signed in after they were sent).
+  function renderLockBar() {
+    const n = isDm(ch) ? cache.list.filter((m) => m.sealed === 'not-for-device').length : 0;
+    lockSlot.innerHTML = '';
+    if (!n) return;
+    lockSlot.appendChild(h('div', { class: 'e2e-lockbar' },
+      h('span', null, `🔒 ${n === 1 ? 'A message here was' : `${n} messages here were`} sent before this device was signed in.`),
+      h('button', { class: 'btn btn-primary', onclick: () => requestLink().catch((e) => toast(e.message, 'error')) }, 'Unlock with another device')));
+  }
   const pendingSlot = h('div');
   const typingEl = h('div', { class: 'typing' });
   const fileInput = h('input', { type: 'file', multiple: true, hidden: true });
@@ -59,7 +69,7 @@ export function mountChat(container, channelId) {
     ta.dispatchEvent(new Event('input'));
     if (!document.body.classList.contains('mobile')) ta.focus();
   }
-  const composerWrap = h('div', { class: 'composer-wrap' }, replySlot, pendingSlot, composer, typingEl);
+  const composerWrap = h('div', { class: 'composer-wrap' }, lockSlot, replySlot, pendingSlot, composer, typingEl);
   const chat = h('div', { class: 'chat' }, scroller, composerWrap);
   add(container, header, chat);
 
@@ -207,6 +217,7 @@ export function mountChat(container, channelId) {
       messagesEl.appendChild(msgEl(m, isGrouped(prev, m)));
       prev = m;
     }
+    renderLockBar();
     if (keep === 'bottom') scrollToBottom();
     else if (keep === 'prepend') scroller.scrollTop = scroller.scrollHeight - prevHeight + prevTop;
     else scroller.scrollTop = prevTop;
@@ -553,6 +564,8 @@ export function mountChat(container, channelId) {
       el.replaceWith(msgEl(m, isGrouped(cache.list[idx - 1], m)));
     }),
     on('message:delete', ({ channelId: c }) => { if (c === channelId) renderAll({ keep: stick ? 'bottom' : 'same' }); }),
+    // This device was just linked: open everything again.
+    on('e2e:unlocked', () => { if (isDm(ch)) loadInitial(); }),
     on('typing', ({ channelId: c, userId }) => {
       if (c !== channelId || userId === state.me.id) return;
       clearTimeout(typingUsers.get(userId));

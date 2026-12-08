@@ -1,6 +1,7 @@
 import { api } from './api.js';
-import { state, call, displayName } from './state.js';
-import { toast } from './util.js';
+import { state, call, displayName, emit } from './state.js';
+import { h, toast } from './util.js';
+import { openModal } from './ui.js';
 
 /**
  * End-to-end encrypted DMs: this device's key.
@@ -56,12 +57,20 @@ export async function fingerprint(spkiB64) {
   return hex.slice(0, 16).toUpperCase().match(/.{4}/g).join(' ');
 }
 
-let current = null; // { userId, privateKey, publicKey, spki, fingerprint }
+let current = null; // { userId, privateKey, publicKey, spki, fingerprint, kid }
+let loading = null; // { userId, p }: one load at a time, so two callers can't each make a key
 
 /** This device's key for this account, made on first use. */
-export async function deviceKey(userId) {
-  if (current?.userId === userId) return current;
-  if (!subtle || !globalThis.indexedDB) throw new Error('This browser can\'t keep encryption keys');
+export function deviceKey(userId) {
+  if (current?.userId === userId) return Promise.resolve(current);
+  if (loading?.userId === userId) return loading.p;
+  const p = loadKey(userId).finally(() => { if (loading?.p === p) loading = null; });
+  loading = { userId, p };
+  return p;
+}
+
+async function loadKey(userId) {
+  if (!subtle || !globalThis.indexedDB) throw new Error(`This browser can't keep encryption keys`);
   const id = `user:${userId}`;
   let rec = await tx('readonly', (s) => s.get(id));
   if (!rec?.privateKey) {
@@ -90,6 +99,7 @@ export async function initDeviceKey(userId) {
 /** Forget every key this browser holds (on sign-out). */
 export async function forgetDeviceKeys() {
   current = null;
+  loading = null;
   try { await tx('readwrite', (s) => s.clear()); } catch { /* nothing to forget */ }
 }
 
@@ -147,13 +157,20 @@ class Locked extends Error {
 
 const opened = new Map(); // `${channelId}/${sender}/${iv}` -> Promise<{ t }>: each seal has its own random iv
 
-async function open(env, channelId, senderId) {
-  const me = await deviceKey(state.me.id);
+/** This device's copy of a message's key, unlocked (raw bytes). */
+async function unlockKey(env, me) {
   const slot = env?.keys?.[me.kid];
   if (!slot) throw new Locked('not-for-device');
+  // A copy added later (for a linked device) carries its own one-off key.
+  const eph = await subtle.importKey('spki', unb64(slot.e ?? env.eph), ECDH, false, []);
+  return subtle.decrypt({ name: 'AES-GCM', iv: unb64(slot.iv) }, await lockKey(me.privateKey, eph, me.kid, 'decrypt'), unb64(slot.w));
+}
+
+async function open(env, channelId, senderId) {
+  const me = await deviceKey(state.me.id);
+  if (!env?.keys?.[me.kid]) throw new Locked('not-for-device');
   try {
-    const eph = await subtle.importKey('spki', unb64(env.eph), ECDH, false, []);
-    const raw = await subtle.decrypt({ name: 'AES-GCM', iv: unb64(slot.iv) }, await lockKey(me.privateKey, eph, me.kid, 'decrypt'), unb64(slot.w));
+    const raw = await unlockKey(env, me);
     const msgKey = await subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
     const pt = await subtle.decrypt({ name: 'AES-GCM', iv: unb64(env.iv), additionalData: bound(channelId, senderId) }, msgKey, unb64(env.ct));
     return JSON.parse(dec.decode(pt));
@@ -164,7 +181,7 @@ function openCached(env, channelId, senderId) {
   if (!opened.has(k)) {
     const p = open(env, channelId, senderId);
     opened.set(k, p);
-    p.catch(() => {}); // remembered as failed too (it can't succeed later on this device)
+    p.catch(() => {}); // remembered as failed too, until this device is linked (see below)
   }
   return opened.get(k);
 }
@@ -202,4 +219,115 @@ export async function editMessage(m, content) {
   const { envelope, missing } = await seal(m.channelId, content);
   warnMissing(missing);
   return call('message:edit', { id: m.id, content: '', e2e: envelope });
+}
+
+// ---------------- linking a new device ----------------
+//
+// A device signed in after some DMs were sent can't open them. It asks your other devices; one
+// of them shows its key code, you check it matches the code on the new device, and approve. The
+// approving device then goes through your DM history and, for every message it can open, locks
+// a copy of that message's key to the new device. Private keys never leave either device.
+
+/** "Campfire desktop app on Windows", "Chrome on Mac", "Safari on iPhone"... from a browser's user agent. */
+export function deviceName(ua = '') {
+  const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'unknown system';
+  const app = /Electron/.test(ua) ? 'Campfire desktop app' : /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'A browser';
+  return ua ? `${app} on ${os}` : 'A device (signed in before this list existed)';
+}
+
+/** Lock a copy of every message key this device holds to the requesting device. Returns how many. */
+async function relockFor(req, onProgress = () => {}) {
+  const me = await deviceKey(state.me.id);
+  const kid = (await fingerprint(req.spki)).replace(/ /g, '');
+  const pub = await subtle.importKey('spki', unb64(req.spki), ECDH, false, []);
+  const eph = await subtle.generateKey(ECDH, false, ['deriveBits']);
+  const e = b64(await subtle.exportKey('spki', eph.publicKey));
+  const wrapKey = await lockKey(eph.privateKey, pub, kid, 'encrypt');
+  let before = null;
+  let total = 0;
+  for (;;) {
+    const { messages } = await call('e2e:history', { before });
+    if (!messages.length) break;
+    const items = [];
+    for (const m of messages) {
+      if (!m.e2e?.keys?.[me.kid] || m.e2e.keys[kid]) continue;
+      try {
+        const raw = await unlockKey(m.e2e, me);
+        const iv = rand(12);
+        items.push({ messageId: m.id, slot: { e, iv: b64(iv), w: b64(await subtle.encrypt({ name: 'AES-GCM', iv }, wrapKey, raw)) } });
+      } catch { /* one this device can't open either */ }
+    }
+    if (items.length) total += (await call('e2e:add-keys', { id: req.id, items })).added;
+    onProgress(total);
+    before = messages[messages.length - 1].id;
+    if (messages.length < 200) break;
+  }
+  await call('e2e:add-keys', { id: req.id, items: [], done: true, total });
+  return total;
+}
+
+const codeEl = (fp) => h('div', { class: 'e2e-code' }, fp);
+const requestModals = new Map(); // request id -> modal (on the approving device)
+let waitingModal = null; // on the new device
+
+function showRequest(req) {
+  // A device asking again replaces its earlier request.
+  for (const [id, m] of requestModals) if (id === req.id || m.spki === req.spki) m.close();
+  const status = h('div', { class: 'hint' });
+  const m = openModal({
+    title: 'Let a new device read your DMs?',
+    body: h('div', null,
+      h('p', null, h('b', null, deviceName(req.ua)), req.ip ? ` (${req.ip})` : '', ' wants to read your older direct messages. Only approve it if it\'s yours and it shows this code:'),
+      codeEl(req.fingerprint),
+      h('p', { class: 'hint' }, 'If the codes don\'t match, or you didn\'t just sign in somewhere, choose "Not mine".'),
+      status),
+    actions: [
+      { label: 'Not mine', kind: 'link', onClick: async () => {
+        await call('e2e:link-decline', { id: req.id }).catch(() => {});
+        toast('Turned down. If you didn\'t sign in there, sign that device out in Settings → My Account and change your password.', 'error');
+      } },
+      { label: 'Approve', kind: 'primary', onClick: async () => {
+        try {
+          status.textContent = 'Unlocking your messages for it…';
+          const n = await relockFor(req, (k) => { status.textContent = `Unlocking your messages for it… ${k}`; });
+          toast(`Done: ${n} message${n === 1 ? '' : 's'} unlocked for ${deviceName(req.ua)}`, 'success');
+        } catch (err) { status.textContent = err.message; return false; }
+      } },
+    ],
+    onClose: () => requestModals.delete(req.id),
+  });
+  m.spki = req.spki;
+  requestModals.set(req.id, m);
+}
+
+/** On the new device: ask the others. */
+export async function requestLink() {
+  const r = await call('e2e:link-request');
+  waitingModal?.close();
+  waitingModal = openModal({
+    title: 'Unlock older messages',
+    body: h('div', null,
+      h('p', null, `Open Campfire on another device where you're signed in (you have ${r.others} with a DM key). It will ask you to approve this one. Check that it shows this code:`),
+      codeEl(r.fingerprint),
+      h('p', { class: 'hint' }, 'Your other device locks a copy of each message\'s key for this one. Your private keys never leave either device.')),
+    actions: [{ label: 'Close' }],
+    onClose: () => { waitingModal = null; },
+  });
+}
+
+/** Listen for link requests (on old devices) and their outcome (on the new one). */
+export function initLinking(socket) {
+  socket.on('e2e:link-request', (req) => showRequest(req));
+  socket.on('e2e:link-closed', ({ id }) => requestModals.get(id)?.close());
+  socket.on('e2e:link-declined', () => { waitingModal?.close(); toast('Your other device turned down the request.', 'error'); });
+  socket.on('e2e:linked', ({ count }) => {
+    waitingModal?.close();
+    // Forget what failed to open, and load the messages again.
+    for (const [k, p] of opened) p.catch(() => opened.delete(k));
+    setTimeout(() => {
+      for (const c of state.messages.values()) c.loaded = false;
+      emit('e2e:unlocked');
+    }, 0);
+    toast(`Unlocked ${count} older message${count === 1 ? '' : 's'} on this device`, 'success');
+  });
 }

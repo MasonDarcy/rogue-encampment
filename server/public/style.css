@@ -1735,7 +1735,11 @@ input[type=range] { accent-color: var(--brand); width: 100%; }
 .dev-list { display: flex; flex-direction: column; gap: 6px; }
 .dev-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: var(--bg-secondary, rgba(0,0,0,.15)); border-radius: 6px; }
 .dev-main { flex: 1; min-width: 0; }
-.msg-locked { font-style: italic; color: var(--text-muted, #949ba4); }
+.e2e-lockbar { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; padding: 8px 12px; border-radius: 6px; background: var(--bg-secondary, rgba(0,0,0,.2)); font-size: 13px; color: var(--text-muted, #949ba4); }
+.e2e-lockbar span { flex: 1; }
+.e2e-lockbar .btn { padding: 4px 12px; font-size: 13px; }
+.e2e-code { margin: 12px 0; padding: 10px; text-align: center; font-family: ui-monospace, Consolas, monospace; font-size: 22px; letter-spacing: .12em; border-radius: 6px; background: var(--bg-tertiary, rgba(0,0,0,.3)); color: var(--text-normal, #dbdee1); }
+.msg-locked {font-style: italic; color: var(--text-muted, #949ba4); }
 .chat-welcome .e2e-note { font-size: 13px; color: var(--text-muted, #949ba4); max-width: 560px; }
 .lp-reveal { margin-top: 4px; background: none; border: 1px solid var(--bg-modifier-accent, rgba(255,255,255,.12)); color: var(--text-muted, #949ba4); font-size: 12px; padding: 3px 8px; border-radius: 4px; cursor: pointer; }
 .lp-reveal:hover { color: var(--text-normal, #dbdee1); border-color: currentColor; }

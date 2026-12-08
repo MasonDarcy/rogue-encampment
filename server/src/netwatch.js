@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { config, DATA_DIR } from './config.js';
 import { sql } from './db.js';
@@ -62,6 +62,7 @@ export function netlog(k, text, { lvl = 'app', ips = [], uid = null } = {}) {
   if (log.length > LOG_MAX) log.shift();
   logDirty = true;
   bus.emit('log', e);
+  if ((k === 'login-fail' || k === 'register-fail') && e.ips[0]) noteFailure(e.ips[0], k === 'login-fail' ? 'Campfire sign-in' : 'invite code');
 }
 setInterval(() => {
   if (!logDirty) return;
@@ -192,6 +193,14 @@ export const netwatchType = {
   onActive(inst) { active.add(inst); updateWatch(); },
   onIdle(inst) { active.delete(inst); updateWatch(); },
   applyOp(_inst, op, user) {
+    if (op.t === 'ack') {
+      const ip = typeof op.ip === 'string' && IPV4.test(op.ip) ? op.ip : null;
+      if (!ip || !alerts.has(ip)) return null;
+      alerts.delete(ip);
+      netlog('alert-ack', `${nameOf(user.id)} checked ${deviceName(ip)} and cleared its alerts`, { lvl: 'security', ips: [ip], uid: user.id });
+      if (lastTick) tick();
+      return null;
+    }
     if (op.t !== 'label') return null;
     const ip = typeof op.ip === 'string' && IPV4.test(op.ip) ? op.ip : null;
     if (!ip) { const e = new Error('Bad address'); e.expose = true; throw e; }
@@ -243,8 +252,8 @@ function sample() {
   // Sessions to the Pi's other services: note the ones that start and end.
   const tcp = readTcp(iface);
   const tcpNow = new Map(tcp.map((t) => [`${t.ip}|${t.inbound}|${t.port}`, t]));
-  for (const [k, t] of tcpNow) if (!tcpPrev.has(k)) netlog(t.port === 22 ? 'ssh-open' : 'tcp-open', t.inbound ? `${deviceName(t.ip)} opened ${t.service} on the Pi` : `The Pi connected to ${t.service} on ${deviceName(t.ip)}`, { lvl: t.port === 22 ? 'security' : 'traffic', ips: [t.ip] });
-  for (const [k, t] of tcpPrev) if (!tcpNow.has(k)) netlog(t.port === 22 ? 'ssh-close' : 'tcp-close', `${deviceName(t.ip)} closed ${t.service}${t.inbound ? ' on the Pi' : ''}`, { lvl: t.port === 22 ? 'security' : 'traffic', ips: [t.ip] });
+  for (const [k, t] of tcpNow) if (!tcpPrev.has(k) && t.port !== 22) netlog('tcp-open', t.inbound ? `${deviceName(t.ip)} opened ${t.service} on the Pi` : `The Pi connected to ${t.service} on ${deviceName(t.ip)}`, { lvl: t.port === 22 ? 'security' : 'traffic', ips: [t.ip] });
+  for (const [k, t] of tcpPrev) if (!tcpNow.has(k) && t.port !== 22) netlog('tcp-close', `${deviceName(t.ip)} closed ${t.service}${t.inbound ? ' on the Pi' : ''}`, { lvl: t.port === 22 ? 'security' : 'traffic', ips: [t.ip] });
   tcpPrev = tcpNow;
   // Direct links: merge both ends' reports, note starts and ends.
   for (const [sid, r] of reports) if (now - r.at > REPORT_TTL) reports.delete(sid);
@@ -283,6 +292,127 @@ function sample() {
   return ifaceRate;
 }
 const P2P_WHAT = { voice: 'voice call link', arcade: 'Arcade game stream', feed: 'live audio feed' };
+
+// ---------------- threat watch ----------------
+// Signs that a device may be compromised, from what the Pi can see for itself: port scans
+// (the firewall's log of refused connections), password guessing (Campfire sign-ins, invite
+// codes and SSH) and connection floods. A device that trips one is put in ALERT until someone
+// marks it as checked (or 24 hours pass). Nothing here can see inside anyone's computer.
+
+const ALERT_TTL = 24 * 3600_000;
+const SCAN_WINDOW = 60_000, SCAN_PORTS = 10;
+const GUESS_WINDOW = 10 * 60_000, GUESS_FAILS = 5;
+const FLOOD_WINDOW = 60_000, FLOOD_CONNS = 150;
+const DAY = 24 * 3600_000;
+
+/** ip -> [{ id, kind, at, lastAt, count, text }] */
+const alerts = new Map();
+let nextAlertId = 1;
+/** ip -> [{ at, port, proto }]: connections the firewall refused (last 24 h, capped). */
+const refused = new Map();
+/** ip -> [at]: failed sign-ins of any kind. */
+const fails = new Map();
+/** ip -> [at]: new connections to Campfire. */
+const opened = new Map();
+const lastNote = new Map(); // "kind|ip" -> when it was last written to the log
+
+const recentOnly = (arr, ms) => { const cut = Date.now() - ms; while (arr.length && arr[0].at < cut) arr.shift(); return arr; };
+const push = (map, ip, v, cap = 500) => { const a = map.get(ip) ?? []; a.push(v); if (a.length > cap) a.shift(); map.set(ip, a); return a; };
+/** Log something about an address at most once per `ms` (bursts would flood the log). */
+function noteOnce(kind, ip, ms, fn) {
+  const k = `${kind}|${ip}`;
+  if (Date.now() - (lastNote.get(k) ?? 0) < ms) return;
+  lastNote.set(k, Date.now());
+  fn();
+}
+
+function raise(ip, kind, text) {
+  ip = cleanIp(ip);
+  const list = alerts.get(ip) ?? [];
+  const same = list.find((a) => a.kind === kind && Date.now() - a.lastAt < 10 * 60_000);
+  if (same) { same.count++; same.lastAt = Date.now(); same.text = text; return; }
+  list.push({ id: nextAlertId++, kind, at: Date.now(), lastAt: Date.now(), count: 1, text });
+  alerts.set(ip, list);
+  netlog(`alert-${kind}`, text, { lvl: 'warn', ips: [ip] });
+}
+function activeAlerts(ip) {
+  const list = (alerts.get(ip) ?? []).filter((a) => Date.now() - a.lastAt < ALERT_TTL);
+  if (list.length) alerts.set(ip, list); else alerts.delete(ip);
+  return list;
+}
+
+/** "[UFW BLOCK] IN=zt.. SRC=.. DST=.. PROTO=TCP SPT=.. DPT=.." -> its fields, or null. */
+export function parseFirewall(line) {
+  if (!line.includes('UFW BLOCK')) return null;
+  const f = (k) => new RegExp(`\\b${k}=(\\S*)`).exec(line)?.[1] ?? null;
+  return { iface: f('IN'), src: f('SRC'), dst: f('DST'), proto: f('PROTO'), port: Number(f('DPT')) || null };
+}
+function noteRefused(ip, port, proto) {
+  const list = recentOnly(push(refused, ip, { at: Date.now(), port, proto }), DAY);
+  const minute = list.filter((r) => Date.now() - r.at < SCAN_WINDOW);
+  const ports = [...new Set(minute.map((r) => r.port).filter(Boolean))];
+  if (ports.length >= SCAN_PORTS) {
+    raise(ip, 'scan', `${deviceName(ip)} tried ${ports.length} different closed ports on the Pi within a minute (${ports.sort((a, b) => a - b).slice(0, 8).join(', ')}${ports.length > 8 ? '…' : ''}). That's what a port scan looks like.`);
+  } else {
+    noteOnce('refused', ip, 10 * 60_000, () => netlog('refused', `The Pi's firewall refused ${deviceName(ip)} on ${proto ?? ''} port ${port ?? '?'}`, { lvl: 'traffic', ips: [ip] }));
+  }
+}
+
+/** A failed sign-in (what: 'Campfire sign-in' | 'invite code' | 'SSH login'). */
+export function noteFailure(ip, what) {
+  ip = cleanIp(ip);
+  if (!ip) return;
+  const list = push(fails, ip, { at: Date.now(), what });
+  recentOnly(list, GUESS_WINDOW);
+  if (list.length >= GUESS_FAILS) {
+    const kinds = [...new Set(list.map((x) => x.what))].join(', ');
+    raise(ip, 'guess', `${deviceName(ip)} failed to sign in ${list.length} times in 10 minutes (${kinds}). Someone may be guessing passwords.`);
+  }
+}
+
+/** One line of the SSH server's log. */
+export function parseSsh(line) {
+  let m = /Accepted (\w+) for (\S+) from ([\d.]+)/.exec(line);
+  if (m) return { ok: true, method: m[1], user: m[2], ip: m[3] };
+  m = /Invalid user (\S*) from ([\d.]+)/.exec(line) ?? /authenticating user (\S+) ([\d.]+) port \d+ \[preauth\]/.exec(line) ?? /Failed \w+ for (?:invalid user )?(\S+) from ([\d.]+)/.exec(line) ?? /maximum authentication attempts exceeded for (?:invalid user )?(\S+) from ([\d.]+)/.exec(line);
+  if (m) return { ok: false, user: m[1], ip: m[2] };
+  return null;
+}
+function onSshLine(line) {
+  const s = parseSsh(line);
+  if (!s) return;
+  if (s.ok) netlog('ssh-login', `SSH login to the Pi as "${s.user}" from ${deviceName(s.ip)} (${s.method === 'publickey' ? 'with a key' : s.method})`, { lvl: 'security', ips: [s.ip] });
+  else {
+    noteOnce('ssh-fail', s.ip, 10 * 60_000, () => netlog('ssh-fail', `Refused an SSH login as "${s.user}" from ${deviceName(s.ip)}`, { lvl: 'warn', ips: [s.ip] }));
+    noteFailure(s.ip, 'SSH login');
+  }
+}
+function onFirewallLine(line) {
+  const r = parseFirewall(line);
+  if (!r || !r.src || r.dst !== config.host || (iface && r.iface !== iface.name)) return;
+  noteRefused(r.src, r.port, r.proto);
+}
+
+/** Follow a system log (journalctl -f) line by line; restarts it if it stops. Linux only. */
+function follow(args, onLine) {
+  if (process.platform !== 'linux') return;
+  const start = () => {
+    const child = spawn('journalctl', ['-f', '-n', '0', '-o', 'cat', ...args], { stdio: ['ignore', 'pipe', 'ignore'] });
+    let buf = '';
+    child.stdout.on('data', (d) => {
+      buf += d;
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); try { onLine(l); } catch { /* one bad line */ } }
+    });
+    child.on('error', () => {});
+    child.on('exit', () => setTimeout(start, 30_000).unref());
+  };
+  start();
+}
+
+/** For tests: feed log lines without a journal. */
+export const _threat = { onFirewallLine, onSshLine, noteRefused, alerts, setIface: (x) => { iface = x; } };
+
 
 function userIps() {
   const m = new Map();
@@ -345,6 +475,7 @@ function tick() {
     D(cleanIp(s.handshake.address)).clients.push({ uid, client: clientOf(s.handshake.headers['user-agent']), since: s.handshake.issued });
   }
   for (const ip of neigh.keys()) if (ip !== config.host) D(ip);
+  for (const ip of alerts.keys()) if (activeAlerts(ip).length && (!iface || inSubnet(ip, iface))) D(ip);
 
   // Links to the Pi, by device and part of the app.
   const toPi = new Map();
@@ -380,6 +511,9 @@ function tick() {
     d.users = [...new Set(d.clients.map((c) => c.uid))];
     d.seenIds = known.devices[d.ip]?.users ?? [];
     d.seen = d.seenIds.map(nameOf);
+    d.alerts = activeAlerts(d.ip);
+    const ref = recentOnly(refused.get(d.ip) ?? [], DAY);
+    d.refused = ref.length ? { n: ref.length, ports: [...new Set(ref.map((r) => r.port).filter(Boolean))].slice(0, 12) } : null;
   }
 
   lastTick = {
@@ -399,6 +533,8 @@ export function attachNetwatch(server, io) {
   server.on('secureConnection', (s) => {
     const c = { ip: cleanIp(s.remoteAddress), kind: 'web', uid: null, since: Date.now(), r: 0, w: 0, up: 0, down: 0 };
     conns.set(s, c);
+    const burst = recentOnly(push(opened, c.ip, { at: Date.now() }, 1000), FLOOD_WINDOW);
+    if (burst.length >= FLOOD_CONNS) raise(c.ip, 'flood', `${deviceName(c.ip)} opened ${burst.length} connections to Campfire within a minute (an app normally needs a handful). Something on it may be hammering the Pi.`);
     s.once('close', () => conns.delete(s));
   });
   server.on('request', (req, res) => {
@@ -445,6 +581,10 @@ export function attachNetwatch(server, io) {
       netlog('app-disconnect', `${nameOf(uid)} disconnected from ${ip} after ${fmtDur(Date.now() - since)}${why === 'ping timeout' ? ' (stopped answering: asleep or lost connection?)' : ''}`, { ips: [ip], uid });
     });
   });
+
+  // Threat watch: the firewall's refusals and the SSH server's logins.
+  follow(['-k'], onFirewallLine);
+  follow(['-u', 'ssh'], onSshLine);
 
   const scan = () => readNeighbours(iface, (m) => { neigh = m; noteDevices(m); });
   scan();

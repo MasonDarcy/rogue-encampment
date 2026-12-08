@@ -1739,3 +1739,14 @@ input[type=range] { accent-color: var(--brand); width: 100%; }
 .invite-new { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
 .invite-new code, .invite-code { font-size: 18px; padding: 6px 12px; border-radius: 4px; background: rgba(0,0,0,.3); letter-spacing: .06em; user-select: all; }
 .invite-new .hint { flex-basis: 100%; margin-top: 0; }
+
+.nw-stat.alert { border-color: var(--hot); }
+.nw-stat.alert b { color: var(--hot); animation: sn-blinker 1s steps(1) infinite; }
+.nw-h2.alert { color: var(--hot); }
+.nw-alertbox { margin: 8px 0 10px; padding: 8px 10px; border: 1px solid var(--hot); background: rgba(var(--hrgb),.08); }
+.nw-alertbox > b { display: block; color: var(--hot); letter-spacing: .14em; margin-bottom: 6px; }
+.nw-alert { margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px dashed rgba(var(--hrgb),.4); }
+.nw-alert > div { color: var(--pb); line-height: 1.45; }
+.nw-alert > i { display: block; font-style: normal; font-size: 11px; color: var(--pd); margin: 2px 0 4px; }
+.nw-alert > p { margin: 0; font-size: 11px; line-height: 1.45; color: var(--p); }
+.nw-alertbox .nw-btn { margin-top: 8px; border-color: var(--hot); color: var(--hot); }

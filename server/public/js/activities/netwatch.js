@@ -74,6 +74,13 @@ const EXPLAIN = {
   'p2p-start': 'Two computers started sending data straight to each other, skipping the Pi. ZeroTier gives every pair of devices a direct, encrypted route, so no relay server is needed. (Direct links only show while someone has NET//WATCH open, because each app reports its own.)',
   'p2p-end': 'That direct link closed. The total only counts the time someone was watching.',
   label: 'A device on the network was given a name, so everyone knows what it is.',
+  'alert-scan': `A port scan: one device knocking on lots of different closed doors (ports) on the Pi in a short time, to see what answers. People rarely do this by hand. Malware that has got into a computer often does it, looking for the next machine to spread to. Find out who owns the device and whether they were testing something; if not, that computer should be checked with antivirus, and taken off ZeroTier until it is.`,
+  'alert-guess': `Several failed sign-ins from one device in a short time (Campfire passwords, invite codes or SSH). A typo or two is normal. A run of them is what password-guessing looks like. The Pi locks the address out after 8 wrong Campfire attempts, and SSH only accepts keys, so guessing can't succeed. The question is why the device is trying.`,
+  'alert-flood': `One device opened far more connections to Campfire than an app ever needs. It could be a bug, or a program on that computer hammering the Pi.`,
+  'alert-ack': `Someone looked into the alerts on a device and cleared them. If it happens again, it'll alert again.`,
+  'ssh-login': `Someone logged in to the Pi's command line over SSH. That gives full control of the Pi, so every login is recorded with where it came from. Deploying a Campfire update does this; a login nobody expected is worth asking about.`,
+  'ssh-fail': `The Pi refused an SSH login. Only one key is accepted (no passwords), so this is either a misconfigured computer or someone trying their luck. Five within 10 minutes raises an alert.`,
+  refused: `The Pi's firewall turned away a connection to a port that isn't open to the network. The odd one is harmless (a program looking for something). Many different ports in a row is a port scan, and raises an alert.`,
 };
 const LVL = { app: 'APP ', traffic: 'NET ', security: 'SEC ', warn: 'WARN' };
 const NEIGH = {
@@ -140,6 +147,7 @@ export function mount(container, ctx) {
   }
   const flowId = (f) => `${f.a}|${f.b}|${flowKey(f)}|${f.service ?? ''}`;
   const isUnknown = (d) => !d.label && !d.users?.length && !d.seen?.length;
+  const isAlert = (d) => d.alerts?.length > 0;
 
   // ---------------- header stats ----------------
   function renderStats() {
@@ -151,13 +159,15 @@ export function mount(container, ctx) {
     const measured = direct.filter((f) => f.up != null);
     const p2pRate = measured.reduce((s, f) => s + f.up + f.down, 0);
     const unknown = devs.filter(isUnknown).length;
+    const alerting = devs.filter(isAlert).length;
     const stat = (k, v, sub, cls = '') => h('div', { class: `nw-stat ${cls}` }, h('small', null, k), h('b', null, String(v)), sub ? h('i', null, sub) : null);
     add(stats,
       stat('DEVICES', devs.length, `${online.length} running Campfire`),
       stat('PEOPLE ON', new Set(devs.flatMap((d) => d.users)).size, `${Object.values(people()).filter((p) => p.voice).length} in voice`),
       stat('TO/FROM THE PI', bps(toPi), tick.server.rate ? `ZeroTier adapter ${bps(tick.server.rate.rx + tick.server.rate.tx)}` : 'Campfire only'),
       stat('DIRECT LINKS', direct.length, measured.length ? bps(p2pRate) : direct.length ? 'PC game: not measurable' : 'none right now', direct.length ? 'ok' : ''),
-      unknown ? stat('UNKNOWN', unknown, 'devices nobody has named', 'warn') : stat('SECURITY', 'OK', ((n) => `${n} warning${n === 1 ? '' : 's'} today`)(log.filter((e) => e.lvl === 'warn' && Date.now() - e.at < 86400000).length)));
+      alerting ? stat('ALERTS', alerting, `device${alerting === 1 ? '' : 's'} acting suspiciously`, 'alert')
+        : unknown ? stat('UNKNOWN', unknown, 'devices nobody has named', 'warn') : stat('SECURITY', 'OK', ((n) => `${n} warning${n === 1 ? '' : 's'} today`)(log.filter((e) => e.lvl === 'warn' && Date.now() - e.at < 86400000).length)));
   }
 
   // ---------------- map geometry ----------------
@@ -319,12 +329,12 @@ export function mount(container, ctx) {
     for (const d of tick?.devices ?? []) {
       const n = nodes.get(d.ip);
       if (!n) continue;
-      const unknown = isUnknown(d), on = d.users.length > 0;
-      const color = unknown ? C.warn : on ? C.p : C.pd;
+      const unknown = isUnknown(d), on = d.users.length > 0, alert = isAlert(d);
+      const color = alert ? C.hot : unknown ? C.warn : on ? C.p : C.pd;
       const sub = on ? [...new Set(d.clients.map((c) => c.client))].join(' + ') : d.neigh === 'FAILED' ? 'not answering' : 'on network, no app';
       // Their characters stand on the top edge of the box, at the left.
       (on ? d.users : d.seenIds ?? []).slice(0, 3).forEach((uid, k) => drawHero(uid, n.x - n.w / 2 + 16 + k * 24, n.y - n.h / 2 + 1, 34, !on, on ? C.p : C.pd));
-      box(n, [[devName(d), unknown ? C.warn : on ? C.pb : C.p, true], [`${d.ip} · ${sub}`, C.pd]], color, { strong: sel?.t === 'dev' && sel.ip === d.ip, dim: !on && !unknown, blink: unknown });
+      box(n, [[devName(d), alert ? C.hot : unknown ? C.warn : on ? C.pb : C.p, true], [alert ? `⚠ ALERT · ${d.ip}` : `${d.ip} · ${sub}`, alert ? C.hot : C.pd]], color, { strong: alert || (sel?.t === 'dev' && sel.ip === d.ip), dim: !on && !unknown && !alert, blink: unknown || alert });
     }
     if (!tick) { g.fillStyle = C.pd; g.textAlign = 'center'; g.fillText('> scanning the network…', cx, cy); }
   }
@@ -416,7 +426,7 @@ export function mount(container, ctx) {
         h('li', null, h('b', null, 'Only that data moves, and how much'), ' is shown here, never what\'s in it. Every person sees the same map and log.')),
       sec('LEGEND'),
       ...Object.values(FLOW).map((f) => h('div', { class: `nw-legend c-${f.c}` }, h('span', null, f.label.includes('DIRECT') ? '◜◝' : '──'), f.label)),
-      h('div', { class: 'nw-dim nw-pad' }, 'Dots are data: each one moving towards a box is data arriving there. Busier links carry more dots. A blinking yellow box is a device nobody has named yet.'));
+      h('div', { class: 'nw-dim nw-pad' }, 'Dots are data: each one moving towards a box is data arriving there. Busier links carry more dots. A blinking yellow box is a device nobody has named yet. A blinking red ALERT box is a device doing something suspicious: a port scan, a run of failed passwords, or a flood of connections. Click it to see what and why.'));
   }
   function renderPi() {
     const s = tick.server;
@@ -438,12 +448,18 @@ export function mount(container, ctx) {
     const save = () => ctx.send({ t: 'label', ip: d.ip, text: name.value });
     name.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
     add(side,
-      h('h2', { class: `nw-h2 ${unknown ? 'warn' : ''}` }, devName(d)),
+      h('h2', { class: `nw-h2 ${isAlert(d) ? 'alert' : unknown ? 'warn' : ''}` }, devName(d)),
+      isAlert(d) ? h('div', { class: 'nw-alertbox' },
+        h('b', null, '⚠ SUSPICIOUS BEHAVIOUR'),
+        ...d.alerts.map((a) => h('div', { class: 'nw-alert' }, h('div', null, a.text), h('i', null, `${new Date(a.at).toLocaleString()}${a.count > 1 ? ` · seen ${a.count} times` : ''}`), h('p', null, EXPLAIN[`alert-${a.kind}`] ?? ''))),
+        h('div', { class: 'nw-dim' }, 'This is a sign, not proof. Ask whoever owns the device. Once you know what happened, clear it.'),
+        h('button', { class: 'nw-btn', onclick: () => ctx.send({ t: 'ack', ip: d.ip }) }, 'MARK AS CHECKED')) : null,
       kv('ADDRESS', d.ip),
       kv('STATUS', d.users.length ? 'running Campfire' : d.neigh ? `on the network · ${d.neigh.toLowerCase()}` : 'seen earlier'),
       !d.users.length && d.seen?.length ? kv('USED BY', d.seen.join(', ')) : null,
       d.neigh && !d.users.length ? h('div', { class: 'nw-dim' }, NEIGH[d.neigh] ?? '') : null,
       d.first ? kv('FIRST SEEN', new Date(d.first).toLocaleString()) : null,
+      d.refused ? kv('FIREWALL REFUSED (24 H)', `${d.refused.n}× · port${d.refused.ports.length === 1 ? '' : 's'} ${d.refused.ports.join(', ')}`) : null,
       unknown ? h('div', { class: 'nw-warnbox' }, 'Nobody has said what this is, and it isn\'t running Campfire. It\'s on your ZeroTier network, so someone approved it in ZeroTier Central: probably a friend\'s phone, another computer, or a server. If nobody recognises it, remove it in ZeroTier Central.') : null,
       ...d.clients.map((c) => {
         const p = people()[c.uid] ?? {};

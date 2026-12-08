@@ -339,6 +339,23 @@ input[type=range] { accent-color: var(--brand); width: 100%; }
 /* The mixer: right under the names, and always in view (the names scroll if they're long). */
 .mixer { flex: none; max-height: 55%; overflow-y: auto; }
 .mixer:empty { display: none; }
+/* The activity's side chat: under the mixer, taking the rest of the column (the names shrink and scroll). */
+.achat { flex: 1 0 200px; min-height: 200px; display: flex; flex-direction: column; }
+.achat[hidden] { display: none; }
+.achat-cat { display: flex; align-items: center; }
+.achat-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.achat-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 4px 4px; }
+.achat-msg { padding: 1px 4px; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; border-radius: 4px; }
+.achat-msg:hover { background: var(--bg-hover); }
+.achat-msg:not(.grouped) { margin-top: 8px; }
+.achat-head { display: flex; align-items: center; gap: 6px; margin-bottom: 1px; }
+.achat-head .avatar { flex: none; }
+.achat-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.achat-time { font-size: 11px; color: var(--text-faint); flex: none; }
+.achat-text { color: var(--text); padding-left: 26px; }
+.achat-text pre { white-space: pre-wrap; margin: 2px 0; }
+.achat-empty { color: var(--text-muted); font-size: 12px; padding: 8px 4px; }
+.achat-input { flex: none; margin-top: 6px; height: 34px; font-size: 13px; }
 .mx-strip { padding: 6px 6px 4px; margin-bottom: 4px; border-radius: 6px; background: rgba(255,255,255,.025); }
 .mx-strip:hover { background: var(--bg-hover); }
 .mx-head { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); min-width: 0; padding: 0 2px 2px; }

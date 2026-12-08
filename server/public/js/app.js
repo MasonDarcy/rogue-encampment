@@ -15,6 +15,7 @@ import { mountActivity } from './activities.js';
 import { mountStreams } from './streamsView.js';
 import { initAudioHub } from './audioHub.js';
 import { initMixer, renderMixer } from './mixer.js';
+import { initActivityChat, renderActivityChat } from './activityChat.js';
 import { initMobile, showMain, isMobile, onMobileChange } from './mobile.js';
 import { initNetReport } from './netReport.js';
 import { initDeviceKey, forgetDeviceKeys, openMessage, initLinking } from './e2ee.js';
@@ -162,6 +163,7 @@ export function startApp() {
   socket.on('feeds', (list) => { state.feeds = list; emit('feeds'); renderSidebar(); });
   initAudioHub(socket);
   initMixer();
+  initActivityChat();
   onMobileChange(() => { renderSidebar(); renderMembers(); renderMixer(); });
   socket.on('mod:presence', ({ id, userIds }) => {
     if (userIds.length) state.modulePresence.set(id, userIds); else state.modulePresence.delete(id);
@@ -277,6 +279,7 @@ export function setView(view) {
 function renderMain({ onlyHeader = false } = {}) {
   const main = document.getElementById('main');
   if (onlyHeader && mainView?.refreshHeader) { mainView.refreshHeader(); return; }
+  renderActivityChat();
   mainView?.destroy();
   mainView = null;
   main.innerHTML = '';

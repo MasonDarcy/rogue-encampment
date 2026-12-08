@@ -316,7 +316,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
     return url;
   });
   /*
-   * PC games the Arcade can launch (e.g. DKR-R). The page only names a game id; the program is
+   * PC games the Arcade can launch (e.g. Ship of Harkinian). The page only names a game id; the program is
    * one this person picked in a file dialog here, so a page can never run anything else.
    */
   config.games ??= {};

@@ -38,7 +38,7 @@ const FLOW = {
   tcp: { label: 'OTHER SERVICE', c: 'pd', what: `Something on the Pi that isn't Campfire, like SSH. Shown as open only, no traffic counts.`, sees: `Another program on the Pi.` },
   'p2p-voice': { label: 'VOICE / VIDEO · DIRECT', c: 'ok', what: `Voice, cameras, screen shares: straight between computers, encrypted twice (WebRTC inside ZeroTier).`, sees: `Never touches the Pi.` },
   'p2p-arcade': { label: 'GAME STREAM · DIRECT', c: 'hot', what: `The host streams the game; players send button presses back.`, sees: `Never touches the Pi.` },
-  'p2p-pcgame': { label: 'PC GAME · ITS OWN LINK', c: 'warn', what: `A PC game (like DKR-R) with its own lobby and connection, over ZeroTier or the internet.`, sees: `Invisible to Campfire: no speed shown, only who's playing.` },
+  'p2p-pcgame': { label: 'PC GAME · ITS OWN LINK', c: 'warn', what: `A PC game (like Ship of Harkinian) with its own connection, over ZeroTier.`, sees: `Invisible to Campfire: no speed shown, only who's playing.` },
   'p2p-feed': { label: 'LIVE FEED · DIRECT', c: 'ok', what: `Live audio, from the broadcaster straight to each listener.`, sees: `Never touches the Pi.` },
 };
 const flowKey = (f) => (f.b === 'pi' ? f.kind : `p2p-${f.kind}`);

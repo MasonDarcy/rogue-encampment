@@ -472,8 +472,17 @@ async function launch(src, mode) {
 
 function tipFor(name) {
   const n = name.toLowerCase();
+  // The bundles in Shared Files › DOS Games › Multiplayer (LAN) first, then the general cases.
+  if (/^heretic/.test(n)) return 'Heretic (Doom Legacy): Multiplayer in its own menu, IPX. One person starts the game, the others join.';
+  if (/quake/.test(n)) return 'Quake: Multiplayer → New Game (host) or Join a Game, then IPX. Mission packs: QUAKE -hipnotic or QUAKE -rogue.';
+  if (/magic carpet/.test(n)) return 'Magic Carpet: Network game in its menu (IPX). Everyone picks the same game type.';
+  if (/grand theft|gta/.test(n)) return 'GTA: Multiplayer in its menu, IPX. One person hosts, the others join.';
+  if (/mechwarrior|mech2/.test(n)) return 'MechWarrior 2: NetMech is a separate program: quit to the C:\\ prompt and type NETB2.';
+  if (/abuse/.test(n)) return 'Abuse: Networking in its menu (IPX). One person starts a server, the others join it.';
+  if (/indycar/.test(n)) return 'IndyCar Racing II: multiplayer is in its options (Network / IPX). Everyone picks the same track.';
+  if (/skynet|powerslave|exhumed|slipstream|wipeout/.test(n)) return 'Multiplayer is in the game\'s own menu: look for Network or IPX. One person hosts, the others join.';
   if (/doom|heretic|hexen|strife/.test(n)) return 'DOOM, Heretic, Hexen: at the C:\\ prompt type IPXSETUP -nodes 2 (the number of players, everyone types the same), plus -deathmatch for deathmatch. Shareware DOOM can do co-op and deathmatch.';
-  if (/duke|blood|shadow ?warrior/.test(n)) return 'Build engine games: run SETUP, pick Network game, IPX, the number of players, then Launch.';
+  if (/duke|blood|shadow ?warrior/.test(n)) return 'Build engine games: run SETUP (in Shared Files › DOS Games it\'s called SETMAIN), pick Network game, IPX, the number of players, then Launch.';
   if (/warcraft|war2/.test(n)) return 'Warcraft II: Multi Player Game → IPX Network. One person creates the game, the others join it.';
   if (/command|conquer|red ?alert|c&c/.test(n)) return 'Command & Conquer / Red Alert: Multiplayer Game → Network (IPX). One person creates the game, the others join it.';
   if (/heroes/.test(n)) return 'Heroes of Might and Magic: New Game → Multi-Player → Network (IPX). One person hosts, the others guest.';

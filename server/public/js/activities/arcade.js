@@ -46,16 +46,6 @@ const MULTITAP_RE = /secret of mana|seiken densetsu|trials of mana|bomberman|nba
  * can start it: the player picks the program once, then Play opens it.
  */
 const PC_GAMES = [{
-  id: 'dkr-r',
-  title: 'Diddy Kong Racing',
-  sys: 'PC · DKR-R',
-  exe: 'DKR-R.exe',
-  hue: 28,
-  blurb: 'Diddy Kong Racing, recompiled for PC (DKR-R). Up to 4 racers online, 2 in Adventure.',
-  together: 'Racing together',
-  how: 'In DKR-R: Online › sign in with Discord › one person hosts a Private or Friends lobby, everyone else joins it. Everyone needs the same DKR-R version and their own US ROM.',
-  get: 'https://github.com/ThatGuyMcd/DKR-R/releases',
-}, {
   id: 'soh',
   title: 'Zelda: Ocarina of Time',
   sys: 'PC · Ship of Harkinian',

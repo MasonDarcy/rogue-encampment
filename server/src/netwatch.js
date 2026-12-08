@@ -577,7 +577,7 @@ function tick() {
   }
   const flows = [...toPi.values()];
   for (const t of tcpPrev.values()) { D(t.ip); flows.push({ a: t.ip, b: 'pi', kind: 'tcp', service: t.service, port: t.port, inbound: t.inbound, n: t.n, up: null, down: null }); }
-  // PC games launched from the Arcade (DKR-R) connect players by themselves, outside Campfire:
+  // PC games launched from the Arcade (Ship of Harkinian) connect players by themselves, outside Campfire:
   // draw who's playing with whom, from whoever started it to each other player. No byte counts.
   const ipsNow = userIps();
   for (const a of sources.activities()) {

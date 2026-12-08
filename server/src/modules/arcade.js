@@ -63,7 +63,7 @@ const clean = (v) => (typeof v === 'string' ? v.replace(/\.[^.]{1,5}$/, '').repl
 const okPath = (p) => typeof p === 'string' && p.length > 0 && p.length < 500 && !p.includes('..');
 
 /* PC games the Arcade can show a session for (the client has the same list, with details). */
-const PC_GAMES = { 'dkr-r': 'Diddy Kong Racing', soh: 'Zelda: Ocarina of Time' };
+const PC_GAMES = { soh: 'Zelda: Ocarina of Time' };
 
 const fresh = () => ({ pc: null, host: null, seats: {}, pending: null, ask: null, relay: { mode: 'off', minutes: 5, queue: [], turnAt: 0 }, resume: null, hud: null, events: [] });
 

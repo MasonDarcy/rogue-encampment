@@ -1,0 +1,49 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #c8b89a;
+  font: 15px/1.45 Georgia, "Times New Roman", serif; user-select: none; }
+
+/* The game keeps its 4:3 picture, as big as fits. */
+#stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+#screen { width: min(100vw, calc(100vh * 4 / 3)); height: min(100vh, calc(100vw * 3 / 4));
+  image-rendering: pixelated; cursor: none; visibility: hidden; }
+body.playing #screen { visibility: visible; }
+/* An invisible text box the game uses for typing names; it sits where the game draws the text. */
+#kbd { position: absolute; display: none; background: transparent; color: transparent; caret-color: transparent;
+  border: 0; outline: 0; cursor: none; }
+body.typing #kbd { display: block; }
+
+.panel { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 10px; padding: 24px; text-align: center;
+  background: radial-gradient(ellipse at 50% 40%, #2a0d06 0%, #0b0302 55%, #000 100%); }
+.panel[hidden] { display: none; }
+.title { font-size: 64px; letter-spacing: .28em; color: #b4231a; text-shadow: 0 0 18px #ff3a1a88, 0 2px 0 #300;
+  font-variant: small-caps; padding-left: .28em; }
+.title.small { font-size: 32px; }
+.sub { margin: 0 0 14px; color: #8d7d63; font-style: italic; }
+.note { max-width: 460px; margin: 12px auto 0; font-size: 13px; color: #8d7d63; }
+a, .link { color: #d8a24a; cursor: pointer; text-decoration: none; }
+a:hover, .link:hover { text-decoration: underline; }
+
+button, label.big { font: inherit; cursor: pointer; color: #f0dcb4; background: linear-gradient(#5a1a10, #2c0a05);
+  border: 1px solid #8a4a20; border-radius: 3px; padding: 8px 18px; }
+button:hover, label.big:hover { border-color: #d8a24a; color: #fff; }
+.big { font-size: 20px !important; padding: 12px 30px !important; letter-spacing: .06em; display: inline-block; }
+
+.saves { position: absolute; bottom: 16px; font-size: 13px; color: #6d604c; }
+.saves span { margin-right: 10px; }
+
+#loading { gap: 14px; }
+.bar { width: 320px; height: 6px; border: 1px solid #5a3a20; background: #120604; }
+.bar span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #7a1a0a, #e0542a); }
+
+#error pre { max-width: 80vw; max-height: 50vh; overflow: auto; text-align: left; font-size: 12px; color: #e6a089;
+  background: #140604; border: 1px solid #4a1a10; padding: 12px; white-space: pre-wrap; user-select: text; }
+
+#drop { position: absolute; inset: 12px; border: 3px dashed #d8a24a; border-radius: 8px; display: flex;
+  align-items: center; justify-content: center; font-size: 28px; color: #f0dcb4; background: #000c; pointer-events: none; }
+#drop[hidden] { display: none; }
+
+#tools { position: absolute; top: 6px; right: 6px; opacity: 0; transition: opacity .2s; }
+#tools[hidden] { display: none; }
+body:hover #tools { opacity: .55; }
+#tools:hover { opacity: 1 !important; }
+#tools button { padding: 2px 8px; font-size: 16px; }

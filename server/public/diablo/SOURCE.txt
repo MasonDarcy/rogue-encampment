@@ -1,0 +1,13 @@
+Diablo engine for the Campfire "Diablo" activity.
+
+Diablo.js and Diablo.wasm are copied unchanged from diabloweb 1.0.39
+(https://github.com/d07RiV/diabloweb, commit c61ef19c, src/api/Diablo.jscc and Diablo.wasm).
+They were built from https://github.com/d07RiV/devilution, a fork of the community's
+reconstructed Diablo source (https://github.com/diasurgical/devilution).
+diabloweb has no license file.
+
+worker.js and host.js are adapted from diabloweb's game.worker.js, loader.js, sound.js, fs.js
+and App.js. The changes: no build step, retail only, and online play switched off (it used
+d07RiV's public servers and the PeerJS cloud).
+
+No game data is included. Each player supplies DIABDAT.MPQ from their own copy of Diablo.

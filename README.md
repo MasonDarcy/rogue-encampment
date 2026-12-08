@@ -122,6 +122,8 @@ Activities are shared interactive spaces in the sidebar. Click **+** next to *Ac
 - Effects: speed, pitch (semitones, independent of speed), TAPE (pitch follows speed, like a record), a filter with draggable low-cut/high-cut handles (drag up and down for resonance), a 3-band EQ, echo and reverb. Double-click a knob to reset it. Hold Shift while dragging for fine control. **Reset all FX** puts everything back to normal.
 - When everyone leaves, the song pauses, so nobody comes back to a skipped song.
 
+**Diablo**: the 1996 original, running in the app as WebAssembly. The first time, point it at `DIABDAT.MPQ` from your own copy (it's in the folder where Diablo is installed, the GOG version included). It stays in the app on your computer and is never uploaded. Heroes are saved on your computer too; **Download saves** and **Add a save** on the menu move them between computers. Looking at another channel pauses the game; come back to carry on. Fullscreen (⛶, top right) captures the mouse; Esc gives it back. Single player for now; co-op over Campfire is planned. The engine comes from [diabloweb](https://github.com/d07RiV/diabloweb) (built from the community's reconstructed Devilution source) with its online play switched off, so it never connects anywhere.
+
 Anyone can rename an activity. Only whoever created it (or an admin) can delete it.
 
 **Adding a new activity type:** write `server/public/js/activities/<name>.js` exporting `mount(container, ctx)` and register it in `ACTIVITY_TYPES` in `public/js/activities.js`. If it needs to store or simulate anything, add a server type in `server/src/modules/` and register it in `server/src/modules.js`. The comments at the top of those two files describe the interface.

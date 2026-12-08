@@ -156,7 +156,8 @@ showdownRoutes(app);
 
 // ---------- static client ----------
 app.use((req, res, next) => {
-  if (req.path.startsWith('/emu/')) res.setHeader('Content-Security-Policy', EMU_CSP);
+  // Diablo (/diablo/) is the same kind of page: a vendored WebAssembly game in an iframe.
+  if (req.path.startsWith('/emu/') || req.path.startsWith('/diablo/')) res.setHeader('Content-Security-Policy', EMU_CSP);
   else if (!req.path.startsWith('/files/') && !req.path.startsWith('/shared/') && !req.path.startsWith('/api/')) res.setHeader('Content-Security-Policy', APP_CSP);
   next();
 });

@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Diablo</title>
+  <link rel="stylesheet" href="host.css">
+</head>
+<body>
+  <div id="stage">
+    <canvas id="screen" width="640" height="480"></canvas>
+    <input id="kbd" type="text" spellcheck="false" autocomplete="off">
+  </div>
+
+  <div id="menu" class="panel">
+    <div class="title">DIABLO</div>
+    <p class="sub">The 1996 original, running right here as WebAssembly.</p>
+
+    <div id="have-mpq" hidden>
+      <button id="play" class="big">Enter Tristram</button>
+      <p class="note">Game data: <span id="mpq-name"></span> · <a href="#" id="forget">forget it</a></p>
+    </div>
+
+    <div id="need-mpq" hidden>
+      <label class="big" for="pick">Select DIABDAT.MPQ</label>
+      <input id="pick" type="file" accept=".mpq" hidden>
+      <p class="note">…or drop it anywhere here. It's in the folder where Diablo is installed (the GOG
+        version has it too). You only do this once: it stays in this app on this computer, and it's never uploaded.</p>
+    </div>
+
+    <div class="saves">
+      <span id="save-count"></span>
+      <span id="export-wrap"><a href="#" id="export">Download saves</a> · </span>
+      <label for="import" class="link">Add a save (.sv)</label>
+      <input id="import" type="file" accept=".sv" multiple hidden>
+    </div>
+  </div>
+
+  <div id="loading" class="panel" hidden>
+    <div id="load-text">Loading…</div>
+    <div class="bar"><span id="load-bar"></span></div>
+  </div>
+
+  <div id="error" class="panel" hidden>
+    <div class="title small">Something broke</div>
+    <pre id="error-text"></pre>
+    <button id="reload">Back to the menu</button>
+  </div>
+
+  <div id="drop" hidden>Drop DIABDAT.MPQ</div>
+
+  <div id="tools" hidden>
+    <button id="fullscreen" title="Fullscreen (the mouse gets captured; Esc gives it back)">⛶</button>
+  </div>
+
+  <script src="host.js"></script>
+</body>
+</html>

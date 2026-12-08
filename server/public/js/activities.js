@@ -70,6 +70,12 @@ export const ACTIVITY_TYPES = {
     blurb: 'A live map of every device on the network and what Campfire is sending between them (never what\'s inside), with a log that explains each thing as it happens.',
     load: () => import('./activities/netwatch.js'),
   },
+  diablo: {
+    label: 'Diablo',
+    icon: 'flame',
+    blurb: 'The 1996 original, right in the app. Point it at your own DIABDAT.MPQ once; your heroes are saved on your computer. Single player for now.',
+    load: () => import('./activities/diablo.js'),
+  },
   loot: {
     label: 'Loot Forge',
     icon: 'sword',

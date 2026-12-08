@@ -1,12 +1,14 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { DATA_DIR } from './config.js';
+import { DATA_DIR, UPLOAD_DIR } from './config.js';
 
 export const db = new DatabaseSync(path.join(DATA_DIR, 'campfire.db'));
 
 db.exec(`
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
+PRAGMA secure_delete = ON;
 
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY,
@@ -110,6 +112,21 @@ if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'hero')
 
 // End-to-end encrypted DMs: the sealed envelope (JSON) the server can't open; content stays ''.
 if (!db.prepare('PRAGMA table_info(messages)').all().some((c) => c.name === 'e2e')) db.exec('ALTER TABLE messages ADD COLUMN e2e TEXT');
+
+// DMs are end-to-end encrypted, so a plain-text DM has no place here: any left from before
+// encryption (and its unencrypted files) is deleted. secure_delete (above) zeroes what's
+// deleted, and VACUUM rewrites the file so none of it lingers in free space or the WAL.
+{
+  const plainDm = 'SELECT id FROM messages WHERE e2e IS NULL AND channel_id IN (SELECT channel_id FROM dm_members)';
+  const n = db.prepare(`SELECT COUNT(*) AS n FROM (${plainDm})`).get().n;
+  if (n) {
+    const files = db.prepare(`SELECT id FROM attachments WHERE message_id IN (${plainDm})`).all();
+    db.exec(`DELETE FROM attachments WHERE message_id IN (${plainDm}); DELETE FROM messages WHERE id IN (${plainDm});`);
+    for (const f of files) fs.rmSync(path.join(UPLOAD_DIR, f.id), { force: true });
+    db.exec('VACUUM; PRAGMA wal_checkpoint(TRUNCATE);');
+    console.log(`Deleted ${n} plain-text direct message${n === 1 ? '' : 's'} from before DMs were encrypted (and ${files.length} file${files.length === 1 ? '' : 's'}).`);
+  }
+}
 
 // Seed default channels on first run.
 if (db.prepare('SELECT COUNT(*) AS n FROM channels').get().n === 0) {

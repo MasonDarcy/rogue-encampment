@@ -1,0 +1,33 @@
+# /etc/systemd/system/anchor.service
+# Anchor: the co-op server for Ship of Harkinian (github.com/garrettjoecox/anchor), on the Pi.
+# Friends reach it over ZeroTier only (ufw), at 10.62.26.175:43383.
+#
+# Install (once): deploy/anchor/install.sh, see deploy/README.md.
+
+[Unit]
+Description=Anchor co-op server for Ship of Harkinian (ZeroTier only)
+After=network-online.target zerotier-one.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/opt/anchor/anchor
+Restart=always
+RestartSec=5
+# It keeps rooms in memory and writes nothing, so it runs as a throwaway user in a tight box.
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target

@@ -52,8 +52,20 @@ const PC_GAMES = [{
   exe: 'DKR-R.exe',
   hue: 28,
   blurb: 'Diddy Kong Racing, recompiled for PC (DKR-R). Up to 4 racers online, 2 in Adventure.',
+  together: 'Racing together',
   how: 'In DKR-R: Online › sign in with Discord › one person hosts a Private or Friends lobby, everyone else joins it. Everyone needs the same DKR-R version and their own US ROM.',
   get: 'https://github.com/ThatGuyMcd/DKR-R/releases',
+}, {
+  id: 'soh',
+  title: 'Zelda: Ocarina of Time',
+  sys: 'PC · Ship of Harkinian',
+  exe: 'soh.exe',
+  hue: 128,
+  blurb: 'Ocarina of Time on PC (Ship of Harkinian), randomizer included. Co-op with Anchor: everyone on a team shares items and progress.',
+  how: 'Everyone: SoH 9.3.2 (the official download, so versions match) and your own OoT ROM, which SoH asks for on first launch. '
+    + 'In SoH, Network › Anchor: Host 10.62.26.175, Port 43383, your name, and the same Room ID as your friends; same Team ID to share items. Enable it at the file select screen. '
+    + 'Randomizer: the host makes a seed and puts its spoiler .json in Shared Files › OoT Randomizer; everyone drags that file into SoH, checks the seed icons match, then makes a new file.',
+  get: 'https://github.com/HarbourMasters/Shipwright/releases/tag/9.3.2',
 }];
 const pcGame = (id) => PC_GAMES.find((g) => g.id === id);
 
@@ -1093,7 +1105,7 @@ export function mount(container, ctx) {
             h('button', { class: 'ar-btn danger', title: 'End it for everyone', onclick: () => send({ t: 'pcEnd' }) }, 'End')]
           : h('button', { class: 'btn btn-primary', onclick: run(() => playPc(g)) }, canLaunch() ? 'Join · open the game' : 'Join')),
       canLaunch() ? where : h('p', { class: 'ar-sub small' }, `Start ${g.title} yourself. In the Campfire desktop app, Join opens it for you.`),
-      g.how ? h('div', { class: 'ar-pc-how' }, h('b', null, 'Racing together: '), g.how) : null,
+      g.how ? h('div', { class: 'ar-pc-how' }, h('b', null, `${g.together ?? 'Playing together'}: `), g.how) : null,
       g.get ? h('p', { class: 'ar-sub small' }, 'Don’t have it yet? ', h('a', { href: g.get, target: '_blank', rel: 'noopener' }, `Get ${g.sys.replace(/^PC · /, '')}`), ' (free; bring your own ROM).') : null));
   }
 

@@ -60,3 +60,19 @@ One-time setup:
 On the phone: install **ZeroTier One** from the App Store, join network `76fc96e4981617d2`,
 open `https://campfire.m450n.lol:9443` in Safari and log in. Share → **Add to Home Screen**
 makes it an app.
+
+## Anchor (Ship of Harkinian co-op server)
+
+The Arcade's "Zelda: Ocarina of Time" card points players at an Anchor server on the Pi:
+`10.62.26.175:43383`, reachable over ZeroTier only. Anchor (github.com/garrettjoecox/anchor)
+relays co-op traffic between SoH players and keeps rooms in memory; it stores nothing.
+
+- Build and copy (from the PC): `ANCHOR_SRC=/path/to/anchor GO=go sh deploy/anchor/build.sh`
+- Install or update (on the Pi, needs your password): `ssh -t pi 'sudo sh ~/anchor/install.sh'`
+  It puts the program in /opt/anchor, installs `anchor.service` (a throwaway user, sandboxed,
+  256 MB cap) and adds the ufw rule "anchor: SoH co-op (ZeroTier)" for TCP 43383 on ztsjsib42k.
+- Logs: `ssh pi journalctl -u anchor -f`
+
+Players must all run the same SoH build (Anchor compares the git commit): use the official
+release named on the Arcade card, not a self-compiled one.
+

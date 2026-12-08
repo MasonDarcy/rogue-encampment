@@ -1,6 +1,9 @@
 import { h } from '../util.js';
 import { voiceById, strike, sing, ring, crackle, setRoom } from '../gem.js';
-import { mountGem } from '../gemClassic.js';
+import { mountGem, setMixLevel as classicLevel, mixPeak as classicPeak } from '../gemClassic.js';
+import { setMixLevel as gemLevel, mixPeak as gemPeak } from '../gem.js';
+import { registerChannel } from '../audioHub.js';
+import { setView } from '../app.js';
 
 /**
  * Gems: every iteration of the glass instrument, side by side. Opening the activity shows a
@@ -18,6 +21,13 @@ const ITERATIONS = [
 const pickKey = (id) => `campfire.gems.pick.${id}`;
 
 export function mount(container, ctx) {
+  // One strip in the mixer for whichever gem is out; both sound engines follow it.
+  const mix = registerChannel(`gems:${ctx.module.id}`, {
+    label: ctx.module.name || 'Gems', icon: 'gem', order: 35,
+    apply: (v, m) => { classicLevel(m ? 0 : v); gemLevel(m ? 0 : v); },
+    level: () => Math.max(classicPeak(), gemPeak()),
+    open: () => setView({ kind: 'module', id: ctx.module.id }),
+  });
   const shell = h('div', { class: 'gems-shell' });
   container.appendChild(shell);
   let current = null;
@@ -46,7 +56,7 @@ export function mount(container, ctx) {
   }
   const tint = (el, hue) => { el.style.setProperty('--h', hue); return el; };
   show(localStorage.getItem(pickKey(ctx.module.id)));
-  return { destroy() { current?.destroy(); shell.remove(); } };
+  return { destroy() { current?.destroy(); shell.remove(); mix.remove(); } };
 }
 
 /** Iteration 1: the first gem, as it was. */

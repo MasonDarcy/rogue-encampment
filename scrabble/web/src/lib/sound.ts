@@ -31,6 +31,24 @@ export class AudioEngine {
   private master: GainNode | null = null;
   private noise: AudioBuffer | null = null;
   private enabled = false;
+  /** Campfire's mixer level for the table (0..1), on top of on/off. */
+  private mixLevel = 1;
+  private meter: AnalyserNode | null = null;
+  private meterBuf = new Float32Array(256);
+
+  setMixLevel(v: number): void {
+    this.mixLevel = v;
+    if (this.master && this.enabled) this.master.gain.value = 0.9 * v;
+  }
+
+  /** Peak level of what's playing, 0..1, for Campfire's mixer meter. */
+  peak(): number {
+    if (!this.meter) return 0;
+    this.meter.getFloatTimeDomainData(this.meterBuf);
+    let m = 0;
+    for (const v of this.meterBuf) m = Math.max(m, Math.abs(v));
+    return Math.min(1, m);
+  }
 
   /** The rain bed: a looping noise source with its own filter and gain. */
   private rain: {
@@ -66,12 +84,15 @@ export class AudioEngine {
       this.ctx = new Ctor();
       this.master = this.ctx.createGain();
       this.master.connect(this.ctx.destination);
+      this.meter = this.ctx.createAnalyser();
+      this.meter.fftSize = 256;
+      this.master.connect(this.meter);
       this.noise = this.makeNoise(this.ctx);
     }
 
     // Autoplay policy can leave a fresh context suspended.
     if (this.ctx.state === 'suspended') await this.ctx.resume();
-    if (this.master) this.master.gain.value = 0.9;
+    if (this.master) this.master.gain.value = 0.9 * this.mixLevel;
   }
 
   /**

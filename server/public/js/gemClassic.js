@@ -67,13 +67,26 @@ const ON_IT = 0.86; // within ~0.06 on both sliders
 // ---------- sound ----------
 let ctx = null;
 let fx = null;
+const peakOf = (an, buf) => { an.getFloatTimeDomainData(buf); let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v)); return Math.min(1, m); };
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);
+// The Campfire mixer's level for Gems (setMixLevel), and a meter on what comes out.
+let mixLevel = 1, out = null, meterBuf = null, meterAn = null;
+export function setMixLevel(v) {
+  mixLevel = v;
+  if (out) out.gain.setTargetAtTime(v, ctx.currentTime, 0.02);
+}
+export const mixPeak = () => (meterAn ? peakOf(meterAn, meterBuf) : 0);
 function chain() {
   if (fx) return fx;
   const tone = ctx.createBiquadFilter();
   tone.type = 'lowpass';
   tone.frequency.value = 7000;
-  tone.connect(ctx.destination);
+  out = ctx.createGain();
+  out.gain.value = mixLevel;
+  meterAn = new AnalyserNode(ctx, { fftSize: 256 });
+  meterBuf = new Float32Array(256);
+  tone.connect(out).connect(ctx.destination);
+  out.connect(meterAn);
   const delay = ctx.createDelay(1);
   delay.delayTime.value = 0.23;
   const fb = ctx.createGain();

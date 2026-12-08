@@ -2,7 +2,7 @@ import { state } from './state.js';
 import { h, toast } from './util.js';
 import { icon } from './icons.js';
 import { openModal } from './ui.js';
-import { sessions, startBroadcast, stopSession, FEED_KINDS } from './audioHub.js';
+import { sessions, startBroadcast, stopSession, FEED_KINDS, audioSource } from './audioHub.js';
 
 /**
  * Sidebar mixer pieces: one strip per thing you're hearing (mute, volume, live meter, stats),
@@ -10,13 +10,13 @@ import { sessions, startBroadcast, stopSession, FEED_KINDS } from './audioHub.js
  */
 
 // Re-rendering the sidebar mid-drag would yank the slider out from under the mouse.
-export const dragGuard = { active: false, pending: null };
+export const dragGuard = { active: false, waiting: new Set(), later(fn) { this.waiting.add(fn); } };
 window.addEventListener('pointerup', () => {
   if (!dragGuard.active) return;
   dragGuard.active = false;
-  const fn = dragGuard.pending;
-  dragGuard.pending = null;
-  fn?.();
+  const fns = [...dragGuard.waiting];
+  dragGuard.waiting.clear();
+  for (const fn of fns) fn();
 });
 
 export function mixStrip(key, { label = null, onClose = null } = {}) {
@@ -49,7 +49,7 @@ export function runMeters() {
   const tick = () => {
     const els = document.querySelectorAll('[data-mix-key]');
     for (const el of els) {
-      const s = sessions.get(el.dataset.mixKey);
+      const s = audioSource(el.dataset.mixKey);
       const lv = s ? s.level() : 0;
       el.style.setProperty('--lv', Math.sqrt(lv).toFixed(3));
     }

@@ -1,4 +1,6 @@
 import { h } from '../util.js';
+import { registerChannel } from '../audioHub.js';
+import { setView } from '../app.js';
 
 /**
  * Diablo: the 1996 original, running in the app as WebAssembly (public/diablo/, adapted from
@@ -11,13 +13,21 @@ import { h } from '../util.js';
  * server-side state.
  */
 
-let dock = null; // { el, frame, playing, raf, stage }
+let dock = null; // { el, frame, playing, raf, stage, moduleId, mix }
 
 function makeDock() {
   const frame = h('iframe', { class: 'db-frame', src: '/diablo/index.html', allow: 'autoplay; fullscreen' });
   const el = h('div', { class: 'db-dock parked' }, frame);
   document.body.appendChild(el);
-  const d = { el, frame, playing: false, raf: 0, stage: null };
+  const d = { el, frame, playing: false, raf: 0, stage: null, moduleId: null };
+  // A strip in the mixer for as long as the game's frame exists.
+  d.mix = registerChannel('diablo', {
+    label: 'Diablo', icon: 'flame', order: 40,
+    apply: (v, m) => frame.contentWindow?.diabloAudio?.set(v, m),
+    level: () => frame.contentWindow?.diabloAudio?.level() ?? 0,
+    open: () => d.moduleId && setView({ kind: 'module', id: d.moduleId }),
+  });
+  frame.addEventListener('load', () => d.mix.reapply());
   d.onMsg = (e) => {
     if (e.origin !== location.origin || e.source !== frame.contentWindow || e.data?.diablo !== 'state') return;
     d.playing = !!e.data.playing;
@@ -30,13 +40,14 @@ function post(msg) {
   dock?.frame.contentWindow?.postMessage(msg, location.origin);
 }
 
-export function mount(container) {
+export function mount(container, ctx) {
   const stage = h('div', { class: 'db-stage' });
   container.appendChild(stage);
 
   if (!dock) dock = makeDock();
   const d = dock;
   d.stage = stage;
+  d.moduleId = ctx.module.id;
   d.el.classList.remove('parked');
   const follow = () => {
     if (d.stage !== stage) return;
@@ -61,6 +72,7 @@ export function mount(container) {
         d.el.classList.add('parked');
       } else {
         window.removeEventListener('message', d.onMsg);
+        d.mix.remove();
         d.el.remove();
         dock = null;
       }

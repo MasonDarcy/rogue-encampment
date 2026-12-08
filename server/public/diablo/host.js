@@ -10,6 +10,7 @@
  *
  * The Campfire activity talks to this page with postMessage (same origin only):
  *   in:  {diablo: 'pause', paused}  - freeze the game while the activity is out of sight
+ *   window.diabloAudio.set(volume, muted) / .level() - the Campfire mixer's strip for the game
  *   out: {diablo: 'state', playing} - so the activity can warn before closing a running game
  */
 'use strict';
@@ -138,9 +139,28 @@ document.addEventListener('drop', (e) => {
 });
 
 // ---------- sound ----------
+// The Campfire mixer sets the game's volume through window.diabloAudio (same origin).
+let mixVolume = 1, mixMuted = false, master = null, levelFn = null;
+window.diabloAudio = {
+  set(volume, muted) {
+    mixVolume = volume;
+    mixMuted = muted;
+    if (master) master.gain.setTargetAtTime(muted ? 0 : volume, master.context.currentTime, 0.02);
+  },
+  level: () => (levelFn ? levelFn() : 0),
+};
+
 function initSound() {
   let ac = null;
   try { ac = new AudioContext(); ac.resume(); } catch (e) { /* no sound */ }
+  if (ac) {
+    master = new GainNode(ac, { gain: mixMuted ? 0 : mixVolume });
+    master.connect(ac.destination);
+    const an = new AnalyserNode(ac, { fftSize: 256 });
+    master.connect(an);
+    const buf = new Float32Array(256);
+    levelFn = () => { an.getFloatTimeDomainData(buf); let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v)); return Math.min(1, m); };
+  }
   const sounds = new Map();
   const node = () => ({ gain: ac.createGain(), panner: new StereoPannerNode(ac, { pan: 0 }) });
   return {
@@ -169,7 +189,7 @@ function initSound() {
         const s = ac.createBufferSource();
         s.buffer = buffer;
         s.loop = !!loop;
-        s.connect(src.gain).connect(src.panner).connect(ac.destination);
+        s.connect(src.gain).connect(src.panner).connect(master);
         s.start();
         return s;
       });

@@ -1,4 +1,6 @@
 import { h, toast } from '../util.js';
+import { registerChannel } from '../audioHub.js';
+import { setView } from '../app.js';
 
 /**
  * Friends Scrabble (the WC2 table from the baseball project). The table itself is a bundled
@@ -21,6 +23,7 @@ export function mount(container, ctx) {
   container.appendChild(wrap);
   let unmount = null;
   let destroyed = false;
+  let mix = null;
 
   (async () => {
     try {
@@ -37,6 +40,13 @@ export function mount(container, ctx) {
       const draw = () => { soundBtn.textContent = app.sound.on ? '🔊 Sound on' : '🔇 Sound off'; };
       soundBtn.onclick = async () => { await app.sound.set(!app.sound.on); draw(); };
       draw();
+      // The mixer strip sets how loud the table is (the button above still turns it on and off).
+      mix = registerChannel(`scrabble:${game}`, {
+        label: ctx.module.name || 'Scrabble', icon: 'tile', order: 35,
+        apply: (v, m) => app.sound.level(m ? 0 : v),
+        level: () => app.sound.peak(),
+        open: () => setView({ kind: 'module', id: game }),
+      });
     } catch (e) {
       root.innerHTML = '';
       root.appendChild(h('div', { class: 'stage-empty' }, `Couldn't open the table: ${e.message}`));
@@ -47,6 +57,7 @@ export function mount(container, ctx) {
   return {
     destroy() {
       destroyed = true;
+      mix?.remove();
       unmount?.();
       wrap.remove();
     },

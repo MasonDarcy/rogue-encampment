@@ -14,6 +14,7 @@ import { mountFiles } from './filesView.js';
 import { mountActivity } from './activities.js';
 import { mountStreams } from './streamsView.js';
 import { initAudioHub } from './audioHub.js';
+import { initMixer, renderMixer } from './mixer.js';
 import { initMobile, showMain } from './mobile.js';
 import { initNetReport } from './netReport.js';
 import { initDeviceKey, forgetDeviceKeys, openMessage, initLinking } from './e2ee.js';
@@ -160,6 +161,7 @@ export function startApp() {
   socket.on('mod:info', ({ id, info }) => { if (info) state.moduleInfo.set(id, info); else state.moduleInfo.delete(id); renderSidebar(); });
   socket.on('feeds', (list) => { state.feeds = list; emit('feeds'); renderSidebar(); });
   initAudioHub(socket);
+  initMixer();
   socket.on('mod:presence', ({ id, userIds }) => {
     if (userIds.length) state.modulePresence.set(id, userIds); else state.modulePresence.delete(id);
     emit('modules');
@@ -205,6 +207,7 @@ function renderAll() {
   renderRail();
   renderSidebar();
   renderMembers();
+  renderMixer();
   updateTitle();
 }
 

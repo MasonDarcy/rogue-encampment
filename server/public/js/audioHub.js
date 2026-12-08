@@ -54,6 +54,54 @@ export async function tuneMusic(id) {
   try { return await p; } finally { sessions.delete(`pending:${key}`); }
 }
 
+// ======================= activity volumes =======================
+// Anything else that makes sound (a game, an activity's effects, the app's own sounds)
+// registers a channel while it's around; the mixer under the member list shows a strip for
+// each. Your volume and mute for each channel are remembered on this computer.
+
+export const channels = new Map();
+const mixKey = (key) => `campfire.mix.${key}`;
+
+/**
+ * registerChannel('diablo', { label, icon, apply(volume, muted), level?, max?, open? })
+ *   apply  sets the real output; called now and on every change
+ *   level  optional () => 0..1 peak, for the meter
+ *   open   optional () => void, what clicking the name does (e.g. go to the activity)
+ * Returns { reapply(), setLabel(label), remove() }. reapply() is for when the thing being
+ * controlled was (re)created, e.g. a game started.
+ */
+export function registerChannel(key, { label, icon = 'volume', apply, level = null, max = 1, open = null, order = 50 }) {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(mixKey(key))) ?? {}; } catch { /* fresh */ }
+  const ch = {
+    key, kind: 'channel', label, icon, max, open, order,
+    volume: Math.min(max, saved.v ?? 1), muted: !!saved.m,
+    hasMeter: !!level,
+    level: () => { try { return level?.() ?? 0; } catch { return 0; } },
+    stats: () => '',
+    setVolume(v) { ch.volume = v; save(); run(); },
+    setMuted(m) { ch.muted = m; save(); run(); changed(); },
+  };
+  const save = () => localStorage.setItem(mixKey(key), JSON.stringify({ v: ch.volume, m: ch.muted }));
+  const run = () => { try { apply(ch.volume, ch.muted); } catch (e) { console.warn('mixer', key, e); } };
+  channels.set(key, ch);
+  run();
+  changed();
+  return {
+    reapply: run,
+    setLabel(l) { if (ch.label !== l) { ch.label = l; changed(); } },
+    remove() { if (channels.get(key) === ch) { channels.delete(key); changed(); } },
+  };
+}
+
+/** A channel's saved volume and mute, for things that need it before they register. */
+export function savedChannel(key) {
+  try { const s = JSON.parse(localStorage.getItem(mixKey(key))) ?? {}; return { volume: s.v ?? 1, muted: !!s.m }; } catch { return { volume: 1, muted: false }; }
+}
+
+/** Whatever has this key: a music room, a feed, a broadcast or a channel. */
+export const audioSource = (key) => sessions.get(key) ?? channels.get(key);
+
 export function stopSession(key) { sessions.get(key)?.stop?.(); }
 export const isTuned = (key) => sessions.has(key) && !key.startsWith('pending:');
 

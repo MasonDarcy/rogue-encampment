@@ -6,23 +6,39 @@
  */
 
 // Everything the emulator plays also goes to a MediaStream, so the host can send the sound
-// to friends. Emscripten's audio connects to ctx.destination; tee those connections.
+// to friends. Emscripten's audio connects to ctx.destination; tee those connections. What the
+// host hears goes through a gain the Campfire mixer sets (window.arcadeVolume); the stream to
+// friends stays at full level, since each of them has their own slider.
 (() => {
   const taps = new WeakMap();
   const connect = AudioNode.prototype.connect;
+  let mix = { volume: 1, muted: false };
+  let local = null, levelFn = null;
+  window.arcadeVolume = {
+    set(volume, muted) {
+      mix = { volume, muted };
+      if (local) local.gain.setTargetAtTime(muted ? 0 : volume, local.context.currentTime, 0.02);
+    },
+    level: () => (levelFn ? levelFn() : 0),
+  };
   AudioNode.prototype.connect = function (dest, ...rest) {
-    const r = connect.call(this, dest, ...rest);
-    if (dest instanceof AudioDestinationNode) {
-      let tap = taps.get(this.context);
-      if (!tap) {
-        tap = this.context.createMediaStreamDestination();
-        taps.set(this.context, tap);
-        window.__emuAudio = { stream: tap.stream, ctx: this.context };
-        window.parent.postMessage({ arcade: 'audio' }, location.origin);
-      }
-      connect.call(this, tap);
+    if (!(dest instanceof AudioDestinationNode)) return connect.call(this, dest, ...rest);
+    let tap = taps.get(this.context);
+    if (!tap) {
+      const ctx = this.context;
+      tap = { stream: ctx.createMediaStreamDestination(), local: new GainNode(ctx, { gain: mix.muted ? 0 : mix.volume }) };
+      connect.call(tap.local, dest);
+      const an = new AnalyserNode(ctx, { fftSize: 256 });
+      connect.call(tap.local, an);
+      const buf = new Float32Array(256);
+      levelFn = () => { an.getFloatTimeDomainData(buf); let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v)); return Math.min(1, m); };
+      local = tap.local;
+      taps.set(ctx, tap);
+      window.__emuAudio = { stream: tap.stream.stream, ctx };
+      window.parent.postMessage({ arcade: 'audio' }, location.origin);
     }
-    return r;
+    connect.call(this, tap.stream);
+    return connect.call(this, tap.local, ...rest);
   };
 })();
 

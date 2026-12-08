@@ -27,4 +27,7 @@ export function mountScrabble(el: HTMLElement, { game }: { game: number }): () =
 export const sound = {
   get on(): boolean { return audio.isEnabled; },
   set: (on: boolean): Promise<void> => audio.setEnabled(on),
+  /** Campfire mixer: the table's level (0..1) and a peak meter. */
+  level: (v: number): void => audio.setMixLevel(v),
+  peak: (): number => audio.peak(),
 };

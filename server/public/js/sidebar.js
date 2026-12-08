@@ -19,7 +19,7 @@ on('audio-stats', refreshStats);
 export function renderSidebar() {
   const el = document.getElementById('sidebar');
   if (!el || !state.me) return;
-  if (dragGuard.active) { dragGuard.pending = renderSidebar; return; }
+  if (dragGuard.active) { dragGuard.later(renderSidebar); return; }
   const scrollTop = el.querySelector('.channel-list')?.scrollTop ?? 0;
   el.innerHTML = '';
   const filesActive = state.view?.kind === 'files';

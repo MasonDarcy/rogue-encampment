@@ -6,8 +6,10 @@ import { popout } from './ui.js';
 import { HEROES, heroOf, heroSprite } from './heroes.js';
 
 export function renderMembers() {
-  const el = document.getElementById('members');
-  if (!el || !state.me) return;
+  const col = document.getElementById('members');
+  if (!col || !state.me) return;
+  let el = col.querySelector('.members-list');
+  if (!el) { el = h('div', { class: 'members-list' }); col.prepend(el); }
   const users = [...state.users.values()].sort((a, b) => a.displayName.localeCompare(b.displayName));
   const online = users.filter((u) => u.online);
   const offline = users.filter((u) => !u.online);

@@ -1,7 +1,8 @@
 import { h, toast, avatar } from '../util.js';
 import { icon } from '../icons.js';
 import { state, call } from '../state.js';
-import { hifi } from '../audioHub.js';
+import { hifi, registerChannel } from '../audioHub.js';
+import { setView } from '../app.js';
 import { readerFor } from './arcadeGames.js';
 import { trackPc } from '../netReport.js';
 import { keyButton, padMask as controllerMask, openControls, controlsOpen } from './arcadeControls.js';
@@ -665,6 +666,21 @@ export function mount(container, ctx) {
 
   // ---- guest side ----
   let guest = null; // { pc, hostId, video, dc, rtt, pausedEl }
+
+  // ---- the mixer strip: how loud the game is for you ----
+  // Hosting, it sets your own speakers only (the stream to friends stays full; they each have
+  // their own strip). Watching, it sets the stream's volume.
+  const mix = registerChannel(`arcade:${ctx.module.id}`, {
+    label: ctx.module.name || 'Arcade', icon: 'gamepad', order: 30,
+    apply: (v, m) => {
+      sess()?.frame.contentWindow?.arcadeVolume?.set(v, m);
+      if (guest?.video) guest.video.volume = m ? 0 : Math.min(1, v);
+    },
+    level: () => sess()?.frame.contentWindow?.arcadeVolume?.level() ?? 0,
+    open: () => setView({ kind: 'module', id: ctx.module.id }),
+  });
+  const onEmuAudio = (e) => { if (e.origin === location.origin && e.data?.arcade === 'audio') mix.reapply(); };
+  window.addEventListener('message', onEmuAudio);
   const signal = (to, data) => state.socket.emit('mod:signal', { id: ctx.module.id, to, data });
 
   const ago = (t) => {
@@ -1250,6 +1266,7 @@ export function mount(container, ctx) {
     const pausedEl = h('div', { class: 'ar-guest-paused', hidden: true }, h('div', { class: 'ar-paused-title' }, 'Paused'), h('div', { class: 'ar-sub' }, `${name(S.host.userId)} stepped away. Press Take over to carry on yourself.`));
     stage.append(video, wait, soundBtn, pausedEl);
     guest = { pc: null, hostId: S.host.userId, video, dc: null, rtt: null, pausedEl };
+    mix.reapply();
     // No picture after a few seconds (a lost offer, a hiccup)? Ask the host to connect again.
     const g = guest;
     let asks = 0;
@@ -1421,6 +1438,8 @@ export function mount(container, ctx) {
       if (s && !s.ended && !s.takingOver) { s.pause({ away: true }); s.detach(); s.onChange = () => {}; keepJoined = true; } else if (amHost()) ctx.send({ t: 'unhost' }).catch(() => {});
       if (S.pc?.players.includes(me)) keepJoined = true; // still racing in the other window
       offGameExit?.();
+      mix.remove();
+      window.removeEventListener('message', onEmuAudio);
       teardownGuest();
       cancelAnimationFrame(raf);
       clearInterval(statTimer);

@@ -1,4 +1,5 @@
 import { settings } from './settings.js';
+import { registerChannel, savedChannel } from './audioHub.js';
 
 /**
  * Campfire's sounds, synthesised on the spot (no audio files, nothing to license).
@@ -77,11 +78,29 @@ export const PACKS = {
 };
 
 let ctx = null;
+// Everything the app plays goes through one master, which the mixer's "App sounds" strip
+// controls (on top of the volume in Settings → Sounds).
+let master = null, meter = null;
+let mix = savedChannel('app');
+const mixGain = () => (mix.muted ? 0 : mix.volume);
 function audio() {
   ctx ??= new AudioContext();
   if (ctx.state === 'suspended') ctx.resume();
+  if (!master) {
+    master = new GainNode(ctx, { gain: mixGain() });
+    master.connect(ctx.destination);
+    const an = new AnalyserNode(ctx, { fftSize: 256 });
+    master.connect(an);
+    const buf = new Float32Array(256);
+    meter = () => { an.getFloatTimeDomainData(buf); let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v)); return Math.min(1, m); };
+  }
   return ctx;
 }
+registerChannel('app', {
+  label: 'App sounds', icon: 'campfire', order: 90,
+  apply: (volume, muted) => { mix = { volume, muted }; if (master) master.gain.setTargetAtTime(mixGain(), ctx.currentTime, 0.02); },
+  level: () => (meter ? meter() : 0),
+});
 
 const freqOf = (pack, degree) => {
   const n = pack.scale.length;
@@ -109,7 +128,7 @@ function synth(packId, event, gain = 1) {
   const length = LENGTH[event] ?? 1;
   const out = new GainNode(c, { gain: level });
   const lp = new BiquadFilterNode(c, { type: 'lowpass', frequency: v.cutoff ?? 3000, Q: 0.5 });
-  lp.connect(out).connect(c.destination);
+  lp.connect(out).connect(master);
   if (v.echo) {
     const delay = new DelayNode(c, { delayTime: 0.15 });
     const fb = new GainNode(c, { gain: 0.3 });
@@ -191,7 +210,7 @@ const clipEls = new Map();
 function playClip(id, gain) {
   let el = clipEls.get(id);
   if (!el) { el = new Audio(`/files/${encodeURIComponent(id)}/clip`); el.preload = 'auto'; clipEls.set(id, el); }
-  el.volume = Math.max(0, Math.min(1, gain));
+  el.volume = Math.max(0, Math.min(1, gain * mixGain()));
   el.currentTime = 0;
   el.play().catch(() => {});
 }

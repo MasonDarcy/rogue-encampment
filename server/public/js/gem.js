@@ -34,6 +34,7 @@ export const voiceById = (id) => VOICES.find((v) => v.id === id) ?? VOICES[0];
 
 let ctx = null;
 let bus = null;
+const peakOf = (an, buf) => { an.getFloatTimeDomainData(buf); let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v)); return Math.min(1, m); };
 
 /** A cold stone room: a reverb tail made from decaying noise, darker as it fades. */
 function impulse(seconds) {
@@ -50,6 +51,13 @@ function impulse(seconds) {
   }
   return buf;
 }
+// The Campfire mixer's level for Gems (setMixLevel), and a meter on what comes out.
+let mixLevel = 1, out = null, meterBuf = null, meterAn = null;
+export function setMixLevel(v) {
+  mixLevel = v;
+  if (out) out.gain.setTargetAtTime(v, ctx.currentTime, 0.02);
+}
+export const mixPeak = () => (meterAn ? peakOf(meterAn, meterBuf) : 0);
 function getBus() {
   if (bus) return bus;
   const master = ctx.createGain();
@@ -57,7 +65,12 @@ function getBus() {
   const tone = ctx.createBiquadFilter();
   tone.type = 'lowpass';
   tone.frequency.value = 7500;
-  master.connect(tone).connect(ctx.destination);
+  out = ctx.createGain();
+  out.gain.value = mixLevel;
+  meterAn = new AnalyserNode(ctx, { fftSize: 256 });
+  meterBuf = new Float32Array(256);
+  master.connect(tone).connect(out).connect(ctx.destination);
+  out.connect(meterAn);
   const verb = ctx.createConvolver();
   verb.buffer = impulse(3.2);
   const wet = ctx.createGain();

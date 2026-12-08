@@ -64,6 +64,12 @@ export const ACTIVITY_TYPES = {
     blurb: 'Every change to Campfire, straight from the code history, on a phosphor terminal: what changed, when, and where in the code.',
     load: () => import('./activities/patchnotes.js'),
   },
+  netwatch: {
+    label: 'NET//WATCH',
+    icon: 'signal',
+    blurb: 'A live map of every device on the network and what Campfire is sending between them (never what\'s inside), with a log that explains each thing as it happens.',
+    load: () => import('./activities/netwatch.js'),
+  },
   loot: {
     label: 'Loot Forge',
     icon: 'sword',

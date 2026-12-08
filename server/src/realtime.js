@@ -7,6 +7,7 @@ import { sharedEvents } from './shared.js';
 import { attachModules } from './modules.js';
 import { CHARACTERS } from './modules/camp.js';
 import { attachFeeds } from './feeds.js';
+import { netlog, sources, nameOf, cleanIp } from './netwatch.js';
 
 /** One emoji (with its variation selectors, skin tone, flags and ZWJ sequences), nothing else. */
 const EMOJI_RE = /^(?:\p{Regional_Indicator}{2}|[#*0-9]️?⃣|\p{Extended_Pictographic}(?:️|\p{Emoji_Modifier})?(?:‍\p{Extended_Pictographic}(?:️|\p{Emoji_Modifier})?)*)$/u;
@@ -37,6 +38,8 @@ export function attachRealtime(httpServer) {
   /** userId -> { userId, channelId, socketId, muted, deafened, camera, screen } */
   const voice = new Map();
 
+  sources.voice = () => [...voice.values()];
+  sources.channelName = (id) => sql('SELECT name FROM channels WHERE id = ?').get(id)?.name ?? null;
   const voiceSnapshot = () => [...voice.values()].map(({ socketId, watchers, ...rest }) => ({ ...rest, viewers: [...(watchers ?? [])] }));
   const broadcastVoice = () => io.emit('voice:states', voiceSnapshot());
 
@@ -44,6 +47,7 @@ export function attachRealtime(httpServer) {
     const v = voice.get(userId);
     if (!v) return;
     voice.delete(userId);
+    netlog('voice-leave', `${nameOf(userId)} left voice (#${sources.channelName(v.channelId) ?? '?'}) after ${Math.max(1, Math.round((Date.now() - v.joinedAt) / 60000))} min`, { uid: userId });
     for (const other of voice.values()) other.watchers?.delete(userId);
     const s = io.sockets.sockets.get(v.socketId);
     if (s) {
@@ -140,6 +144,7 @@ export function attachRealtime(httpServer) {
       for (const id of ids) sql('UPDATE attachments SET message_id = ? WHERE id = ?').run(msgId, id);
       const [msg] = hydrateMessages([sql('SELECT * FROM messages WHERE id = ?').get(msgId)]);
       emitTo(channelId, 'message:new', msg);
+      if (!isDmChannel(channelId)) netlog('msg', `${nameOf(userId)} posted in #${ch.name}${ids.length ? ` with ${ids.length} attachment${ids.length > 1 ? 's' : ''}` : ''}`, { uid: userId, ips: [cleanIp(socket.handshake.address)] });
       return { message: msg };
     });
 
@@ -297,6 +302,7 @@ export function attachRealtime(httpServer) {
       socket.join(`voice:${channelId}`);
       socket.to(`voice:${channelId}`).emit('voice:peer-joined', { userId, channelId });
       broadcastVoice();
+      netlog('voice-join', `${nameOf(userId)} joined voice in #${ch.name}${peers.length ? ` with ${peers.map(nameOf).join(', ')}` : ' (nobody else there yet)'}`, { uid: userId, ips: [cleanIp(socket.handshake.address)] });
       return { peers };
     });
 
@@ -310,8 +316,8 @@ export function attachRealtime(httpServer) {
       if (!v || v.socketId !== socket.id) return;
       if (muted !== undefined) v.muted = !!muted;
       if (deafened !== undefined) v.deafened = !!deafened;
-      if (camera !== undefined) { if (!isStreamId(camera)) fail('bad'); v.camera = camera; }
-      if (screen !== undefined) { if (!isStreamId(screen)) fail('bad'); v.screen = screen; if (!screen) v.watchers.clear(); }
+      if (camera !== undefined) { if (!isStreamId(camera)) fail('bad'); if (!!camera !== !!v.camera) netlog(camera ? 'cam-on' : 'cam-off', `${nameOf(userId)} turned their camera ${camera ? 'on' : 'off'}`, { uid: userId }); v.camera = camera; }
+      if (screen !== undefined) { if (!isStreamId(screen)) fail('bad'); if (!!screen !== !!v.screen) netlog(screen ? 'screen-on' : 'screen-off', `${nameOf(userId)} ${screen ? 'started' : 'stopped'} sharing their screen`, { uid: userId }); v.screen = screen; if (!screen) v.watchers.clear(); }
       broadcastVoice();
     });
 
@@ -329,6 +335,7 @@ export function attachRealtime(httpServer) {
       const t = isId(target) && voice.get(target);
       if (!from || !t || t.channelId !== from.channelId) return;
       io.to(t.socketId).emit('stream:viewer', { viewerId: userId, watching: !!watching });
+      if (!!watching !== t.watchers.has(userId)) netlog(watching ? 'watch-on' : 'watch-off', `${nameOf(userId)} ${watching ? 'started' : 'stopped'} watching ${nameOf(t.userId)}'s screen`, { uid: userId });
       if (watching) t.watchers.add(userId); else t.watchers.delete(userId);
       broadcastVoice();
     });

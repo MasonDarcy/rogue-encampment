@@ -129,6 +129,17 @@ Everything comes from Steam's open, keyless endpoints through the server (`/api/
 
 **Skins:** WIKI//TERM and STEAM//NET each have a **◐ SKIN** button: P1 Green (the wiki's default), Neon Cyan (Steam's default), P3 Amber, Synthwave, Red Alert, P4 White and Broadsheet (ink on paper, no glow or scanlines; the wiki switches to a serif font). Skins are personal: everyone picks their own, remembered in that browser. A skin is just a set of CSS variables (`[data-skin=…]` in style.css, listed in `js/activities/termSkins.js`), so adding one means adding a row in each.
 
+## NET//WATCH
+
+Activities → + → **NET//WATCH**: a live map of the ZeroTier network and what Campfire sends across it, with a log that explains each event (click a line). It shows *that* data moves and how much, never what's in it. Everyone sees the same map and log.
+
+- **Devices** come from the Pi's ZeroTier neighbour table (`ip neigh`), so devices that aren't running Campfire show up too. A device nobody has named and nobody has used Campfire from blinks yellow as UNKNOWN. Anyone can name a device in its panel, and the change is logged.
+- **Links to the Pi** are measured by the server per TLS connection and sorted by what they're for: app link, app files, files, emulator data, Showdown, internet lookups. Connections to the Pi's other services on the ZeroTier address (e.g. SSH) are shown from `/proc/net/tcp`, without byte counts.
+- **Direct links** (voice/video, Arcade game streams, live feeds) never touch the Pi. While someone has NET//WATCH open, each app reports its own WebRTC links (who to, what kind, bytes per second) via `public/js/netReport.js`.
+- **The log** (last 600 events, `data/netwatch-log.json`) records connects, sign-ins and failed sign-ins, wrong invite codes, lockouts, new devices, SSH sessions, voice, screen shares, activities, big transfers, Showdown and direct links. Chat text is never logged, and direct messages aren't logged at all. Known devices and their names are kept in `data/netwatch-devices.json`.
+
+The device list and SSH sessions need Linux (the Pi). On a Windows test server, only devices running Campfire appear.
+
 ## PATCH//NOTES
 
 Activities → + → **PATCH//NOTES**: every change to Campfire, read straight from the git history, on a phosphor terminal (with the terminal skins; amber by default). The timeline on the left lists every build grouped by day: **LIVE** marks what the server is running, **NEW** marks builds since you last looked. Pick one to see its notes (the commit message's bullet points) and which parts of the code changed (server, app, activities, desktop app, games, ops, docs) with lines added and removed. `grep>` searches titles and notes; ↑/↓ or J/K browse.

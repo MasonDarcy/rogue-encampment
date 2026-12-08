@@ -15,6 +15,7 @@ import { mountActivity } from './activities.js';
 import { mountStreams } from './streamsView.js';
 import { initAudioHub } from './audioHub.js';
 import { initMobile, showMain } from './mobile.js';
+import { initNetReport } from './netReport.js';
 
 let mainView = null; // currently mounted { destroy }
 let started = false;
@@ -33,6 +34,7 @@ export function startApp() {
 
   const socket = io({ transports: ['websocket'], reconnectionDelayMax: 5000 });
   state.socket = socket;
+  initNetReport(socket);
 
   const engine = new VoiceEngine({
     socket,

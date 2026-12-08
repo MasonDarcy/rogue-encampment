@@ -15,6 +15,7 @@ import { unfurlRoutes } from './unfurl.js';
 import { wikiRoutes } from './modules/wiki.js';
 import { steamRoutes } from './modules/steam.js';
 import { patchNotesRoutes } from './patchnotes.js';
+import { attachNetwatch, netlog, cleanIp } from './netwatch.js';
 import { showdownRoutes, attachShowdownUpgrade } from './showdown.js';
 import { attachRealtime, randomColor } from './realtime.js';
 
@@ -66,10 +67,11 @@ app.get('/api/server', (_req, res) => res.json({ name: config.serverName }));
 
 app.post('/api/register', async (req, res) => {
   const ip = req.socket.remoteAddress;
-  if (rateLimited(ip)) return res.status(429).json({ error: 'Too many attempts, try again in a few minutes' });
+  if (rateLimited(ip)) { netlog('rate-limit', `${cleanIp(ip)} is locked out for a few minutes after too many wrong attempts`, { lvl: 'warn', ips: [ip] }); return res.status(429).json({ error: 'Too many attempts, try again in a few minutes' }); }
   const { username, password, joinCode } = req.body ?? {};
   if (typeof joinCode !== 'string' || !safeEqual(joinCode.trim(), config.joinCode)) {
     noteFailure(ip);
+    netlog('register-fail', `${cleanIp(ip)} tried to create an account with a wrong invite code`, { lvl: 'warn', ips: [ip] });
     return res.status(403).json({ error: 'Wrong invite code' });
   }
   if (typeof username !== 'string' || !USERNAME_RE.test(username)) {
@@ -88,21 +90,24 @@ app.post('/api/register', async (req, res) => {
   const user = sql('SELECT * FROM users WHERE id = ?').get(Number(r.lastInsertRowid));
   realtime.onUserCreated(user);
   noteSuccess(ip);
+  netlog('register', `New account "${user.username}" created from ${cleanIp(ip)}`, { lvl: 'security', ips: [ip], uid: user.id });
   setSessionCookie(res, createSession(user.id));
   res.json({ user: publicUser(user) });
 });
 
 app.post('/api/login', async (req, res) => {
   const ip = req.socket.remoteAddress;
-  if (rateLimited(ip)) return res.status(429).json({ error: 'Too many attempts, try again in a few minutes' });
+  if (rateLimited(ip)) { netlog('rate-limit', `${cleanIp(ip)} is locked out for a few minutes after too many wrong attempts`, { lvl: 'warn', ips: [ip] }); return res.status(429).json({ error: 'Too many attempts, try again in a few minutes' }); }
   const { username, password } = req.body ?? {};
   const user = typeof username === 'string' && sql('SELECT * FROM users WHERE username = ?').get(username);
   const ok = user && typeof password === 'string' && (await verifyPassword(password, user.pass_hash));
   if (!ok) {
     noteFailure(ip);
+    netlog('login-fail', `Failed sign-in from ${cleanIp(ip)}${user ? ` as ${user.username} (wrong password)` : ' (no such username)'}`, { lvl: 'warn', ips: [ip] });
     return res.status(401).json({ error: 'Wrong username or password' });
   }
   noteSuccess(ip);
+  netlog('login', `${user.display_name} signed in from ${cleanIp(ip)} (${req.headers['user-agent']?.includes('Electron') ? 'desktop app' : 'browser'})`, { lvl: 'security', ips: [ip], uid: user.id });
   setSessionCookie(res, createSession(user.id));
   res.json({ user: publicUser(user) });
 });
@@ -155,6 +160,7 @@ const tls = loadOrCreateCert([config.zeroTierIp, config.host]);
 const phoneCert = watchPhoneCert();
 const server = https.createServer({ cert: tls.cert, key: tls.key, SNICallback: (name, cb) => cb(null, phoneCert.contextFor(name)) }, app);
 const realtime = attachRealtime(server);
+attachNetwatch(server, realtime.io);
 attachShowdownUpgrade(server);
 
 server.listen(config.port, config.host, () => {

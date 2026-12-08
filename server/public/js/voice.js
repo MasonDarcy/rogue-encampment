@@ -2,6 +2,7 @@ import { cleanDesktopAudio } from './loopback.js';
 import { settings, saveSettings } from './settings.js';
 import { sounds } from './sounds.js';
 import { sleep } from './util.js';
+import { trackPc } from './netReport.js';
 
 /**
  * Voice/video engine: a full WebRTC mesh between everyone in a voice channel.
@@ -51,6 +52,7 @@ class Peer {
     this.ignoreOffer = false;
     this.senders = { mic: null, cam: null, screenV: null, screenA: null };
     this.pc = new RTCPeerConnection({ iceServers: [], bundlePolicy: 'max-bundle' });
+    trackPc(this.pc, 'voice', userId);
 
     this.pc.onnegotiationneeded = async () => {
       try {

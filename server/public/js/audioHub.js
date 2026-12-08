@@ -1,6 +1,7 @@
 import { cleanDesktopAudio } from './loopback.js';
 import { state, call, emit, on, user } from './state.js';
 import { toast } from './util.js';
+import { trackPc } from './netReport.js';
 
 /**
  * Everything you're listening to besides voice: music rooms you've tuned into, live feeds from
@@ -164,6 +165,7 @@ export async function listenFeed(feedId) {
 
   function makePc() {
     const p = new RTCPeerConnection(RTC);
+    trackPc(p, 'feed', feed.ownerId);
     p.onicecandidate = (e) => { if (e.candidate) state.socket.emit('feed:signal', { id: feedId, to: feed.ownerId, data: { candidate: e.candidate } }); };
     p.ontrack = (e) => {
       const stream = e.streams[0] ?? new MediaStream([e.track]);
@@ -243,6 +245,7 @@ export async function startBroadcast({ kind, title, detail, source }) {
     async addListener(userId) {
       peers.get(userId)?.pc.close();
       const pc = new RTCPeerConnection(RTC);
+      trackPc(pc, 'feed', userId);
       const entry = { pc, stats: null, pending: [] };
       peers.set(userId, entry);
       const sender = pc.addTrack(track, stream);

@@ -3,6 +3,7 @@ import { icon } from '../icons.js';
 import { state, call } from '../state.js';
 import { hifi } from '../audioHub.js';
 import { readerFor } from './arcadeGames.js';
+import { trackPc } from '../netReport.js';
 import { keyButton, padMask as controllerMask, openControls, controlsOpen } from './arcadeControls.js';
 
 /**
@@ -561,6 +562,7 @@ class HostSession {
 
   hostPeer(uid) {
     const pc = new RTCPeerConnection({ iceServers: [] });
+    trackPc(pc, 'arcade', uid);
     const dc = pc.createDataChannel('input', { ordered: false, maxRetransmits: 0 });
     const sid = Math.random().toString(36).slice(2);
     this.peers.set(uid, { pc, dc, sid });
@@ -1269,6 +1271,7 @@ export function mount(container, ctx) {
     if (!pc || pc.signalingState === 'closed') {
       guest.sid = data.sid;
       pc = guest.pc = new RTCPeerConnection({ iceServers: [] });
+      trackPc(pc, 'arcade', from);
       const gsid = data.sid;
       pc.onicecandidate = (e) => { if (e.candidate) signal(from, { sid: gsid, ice: e.candidate }); };
       pc.ontrack = (e) => {

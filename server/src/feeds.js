@@ -1,3 +1,5 @@
+import { netlog, nameOf } from './netwatch.js';
+
 /**
  * Live audio feeds: someone broadcasts an audio source (a guitar through an audio interface, a
  * mic, a movie or app's sound) as its own labelled channel, and anyone can tune in alongside
@@ -28,6 +30,7 @@ export function attachFeeds(io) {
 
   function stop(f) {
     feeds.delete(f.id);
+    netlog('feed-off', `${nameOf(f.ownerId)}'s feed "${f.title}" ended`, { uid: f.ownerId });
     for (const sid of f.listeners.values()) io.to(sid).emit('feed:ended', { id: f.id });
     broadcast();
   }
@@ -46,6 +49,7 @@ export function attachFeeds(io) {
         const f = { id: nextId++, ownerId: userId, socketId: socket.id, kind, title, detail: clean(detail, 120), startedAt: Date.now(), listeners: new Map() };
         feeds.set(f.id, f);
         broadcast();
+        netlog('feed-on', `${nameOf(userId)} went live with a ${kind} feed, "${title}"`, { uid: userId });
         return { feed: pub(f) };
       });
 

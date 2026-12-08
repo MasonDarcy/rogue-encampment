@@ -9,6 +9,7 @@ import { steamType } from './modules/steam.js';
 import { lootType } from './modules/loot.js';
 import { campType, CHARACTERS } from './modules/camp.js';
 import { gemsType } from './modules/gems.js';
+import { netwatchType, netlog, sources, nameOf } from './netwatch.js';
 
 /**
  * Activities ("modules"): shared interactive things like a whiteboard or the Game of Life.
@@ -45,7 +46,7 @@ for (const row of db.prepare("SELECT state FROM modules WHERE type = 'camp' ORDE
   for (const [uid, c] of Object.entries(picks)) if (CHARACTERS.includes(c)) db.prepare('UPDATE users SET hero = ? WHERE id = ? AND hero IS NULL').run(c, Number(uid));
 }
 
-const TYPES = { whiteboard: whiteboardType, life: lifeType, music: musicType, scrabble: scrabbleType, arcade: arcadeType, wiki: wikiType, steam: steamType, loot: lootType, patchnotes: { snapshot: () => ({}), applyOp: () => null }, showdown: { snapshot: () => ({}), applyOp: () => null }, gems: gemsType, camp: campType };
+const TYPES = { whiteboard: whiteboardType, life: lifeType, music: musicType, scrabble: scrabbleType, arcade: arcadeType, wiki: wikiType, steam: steamType, loot: lootType, patchnotes: { snapshot: () => ({}), applyOp: () => null }, netwatch: netwatchType, showdown: { snapshot: () => ({}), applyOp: () => null }, gems: gemsType, camp: campType };
 
 class ModError extends Error { expose = true; }
 export const modFail = (m) => { throw new ModError(m); };
@@ -57,6 +58,7 @@ const publicModule = (m) => ({ id: m.id, type: m.type, name: m.name, createdBy: 
 export function attachModules(io) {
   /** In-memory instances for modules someone has open: id -> { row, type, members: Map(socketId -> userId), data } */
   const live = new Map();
+  sources.activities = () => [...live.values()].map((i) => ({ type: i.row.type, name: i.row.name, uids: [...new Set(i.members.values())] }));
   /** Short public summary per activity (e.g. what's playing), shown in everyone's sidebar. */
   const info = new Map();
 
@@ -90,7 +92,10 @@ export function attachModules(io) {
     if (!inst.members.delete(socket.id)) return;
     socket.leave(inst.room);
     const uid = socket.data.userId;
-    if (![...inst.members.values()].includes(uid)) inst.type.onMemberLeave?.(inst, uid);
+    if (![...inst.members.values()].includes(uid)) {
+      inst.type.onMemberLeave?.(inst, uid);
+      netlog('act-leave', `${nameOf(uid)} left ${inst.row.type} "${inst.row.name}"`, { uid });
+    }
     io.to(inst.room).emit('mod:ephemeral', { id: inst.id, from: socket.data.userId, data: { t: 'bye' } });
     broadcastPresence(inst);
     if (!inst.members.size) {
@@ -134,6 +139,7 @@ export function attachModules(io) {
           .run(type, name, userId, Date.now(), JSON.stringify(TYPES[type].initialState?.() ?? null));
         const m = publicModule(sql('SELECT * FROM modules WHERE id = ?').get(Number(r.lastInsertRowid)));
         io.emit('mod:created', m);
+        netlog('act-create', `${nameOf(userId)} created a new ${type} activity, "${name}"`, { uid: userId });
         return { module: m };
       });
 
@@ -156,6 +162,7 @@ export function attachModules(io) {
         if (inst) { inst.type.onIdle?.(inst); live.delete(id); io.in(inst.room).socketsLeave(inst.room); }
         info.delete(id);
         sql('DELETE FROM modules WHERE id = ?').run(id);
+        netlog('act-delete', `${nameOf(userId)} deleted ${row.type} "${row.name}"`, { uid: userId });
         TYPES[row.type]?.onDelete?.(id);
         io.emit('mod:deleted', { id });
       });
@@ -164,6 +171,7 @@ export function attachModules(io) {
         const inst = isId(id) && load(id);
         if (!inst) modFail('Unknown activity');
         const wasEmpty = !inst.members.size;
+        if (![...inst.members.values()].includes(userId)) netlog('act-join', `${nameOf(userId)} opened ${inst.row.type} "${inst.row.name}"${wasEmpty ? '' : ` with ${[...new Set(inst.members.values())].map(nameOf).join(', ')}`}`, { uid: userId });
         inst.members.set(socket.id, userId);
         joined.add(id);
         socket.join(inst.room);

@@ -127,6 +127,8 @@ Activities → + → **STEAM//NET**: live Steam telemetry on a cyan phosphor con
 
 Everything comes from Steam's open, keyless endpoints through the server (`/api/steam/*`, cached), so no API key is needed and friends' addresses never reach Valve. Player counts are sampled every 3 minutes for games someone looked at in the last half hour, and every minute while a dossier is open. The history is kept in `data/steam-signal.json`, so the charts fill in over time.
 
+**Skins:** WIKI//TERM and STEAM//NET each have a **◐ SKIN** button: P1 Green (the wiki's default), Neon Cyan (Steam's default), P3 Amber, Synthwave, Red Alert, P4 White and Broadsheet (ink on paper, no glow or scanlines; the wiki switches to a serif font). Skins are personal: everyone picks their own, remembered in that browser. A skin is just a set of CSS variables (`[data-skin=…]` in style.css, listed in `js/activities/termSkins.js`), so adding one means adding a row in each.
+
 ## Arcade (SNES)
 
 Activities → + → **Arcade**. One person hosts: they load a game (`.sfc`/`.smc`, or zipped) from their PC or from Shared Files, optionally with a mod (`.ips`/`.bps` ROM-hack patch, applied before boot). The emulator ([EmulatorJS](https://emulatorjs.org) + the snes9x core, vendored in `server/public/emu/`) runs in the host's app and streams picture and sound to everyone in the activity over WebRTC. Friends take seats P2-P4, and their keyboard or gamepad presses go straight to the host over a data channel. Only the host needs the game file. Bring your own game dumps.

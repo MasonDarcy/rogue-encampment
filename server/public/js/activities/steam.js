@@ -1,4 +1,5 @@
 import { h, avatar, toast } from '../util.js';
+import { skinPicker, skinColours } from './termSkins.js';
 
 /**
  * STEAM//NET: Steam telemetry on a cyberpunk phosphor console, explored together.
@@ -29,7 +30,9 @@ async function getJSON(url) {
 }
 
 /** Glowing sparkline. pts: [[t, n]]. Returns the drawing's geometry for hover lookups. */
-function drawSignal(canvas, pts, { color = '#3ef2ff', fill = true, grid = false, hover = null } = {}) {
+function drawSignal(canvas, pts, { fill = true, grid = false, hover = null } = {}) {
+  const C = skinColours(canvas.closest('.sn-root') ?? document.body);
+  const color = C.p || '#3ef2ff', rgb = C.prgb || '62,242,255';
   const dpr = window.devicePixelRatio || 1;
   const W = canvas.clientWidth || canvas.width, H = canvas.clientHeight || canvas.height;
   if (canvas.width !== Math.round(W * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
@@ -37,19 +40,19 @@ function drawSignal(canvas, pts, { color = '#3ef2ff', fill = true, grid = false,
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, W, H);
   if (grid) {
-    g.strokeStyle = 'rgba(62,242,255,.08)';
+    g.strokeStyle = `rgba(${rgb},.08)`;
     g.lineWidth = 1;
     for (let x = 0; x < W; x += 24) { g.beginPath(); g.moveTo(x + 0.5, 0); g.lineTo(x + 0.5, H); g.stroke(); }
     for (let y = 0; y < H; y += 24) { g.beginPath(); g.moveTo(0, y + 0.5); g.lineTo(W, y + 0.5); g.stroke(); }
   }
   if (!pts?.length) {
-    g.fillStyle = 'rgba(62,242,255,.35)';
+    g.fillStyle = `rgba(${rgb},.35)`;
     g.font = '10px monospace';
     g.fillText(grid ? 'AWAITING SAMPLES…' : '···', 4, H / 2 + 3);
     return null;
   }
   if (grid && pts.length < 3) {
-    g.fillStyle = 'rgba(62,242,255,.45)';
+    g.fillStyle = `rgba(${rgb},.45)`;
     g.font = '11px monospace';
     g.fillText('ACQUIRING SIGNAL · A SAMPLE A MINUTE WHILE THIS IS OPEN', 12, 20);
   }
@@ -74,21 +77,21 @@ function drawSignal(canvas, pts, { color = '#3ef2ff', fill = true, grid = false,
     g.lineTo(X(t0), H);
     g.closePath();
     const gr = g.createLinearGradient(0, 0, 0, H);
-    gr.addColorStop(0, 'rgba(62,242,255,.25)');
-    gr.addColorStop(1, 'rgba(62,242,255,0)');
+    gr.addColorStop(0, `rgba(${rgb},.25)`);
+    gr.addColorStop(1, `rgba(${rgb},0)`);
     g.fillStyle = gr;
     g.fill();
   }
   const last = pts.at(-1);
-  g.fillStyle = '#c8fbff';
+  g.fillStyle = C.pb || '#c8fbff';
   g.beginPath(); g.arc(X(last[0]), Y(last[1]), grid ? 3 : 2, 0, Math.PI * 2); g.fill();
   if (hover != null) {
     const p = pts[hover];
-    g.strokeStyle = 'rgba(255,61,220,.7)';
+    g.strokeStyle = `rgba(${C.hrgb || '255,61,220'},.7)`;
     g.setLineDash([3, 3]);
     g.beginPath(); g.moveTo(X(p[0]), 0); g.lineTo(X(p[0]), H); g.stroke();
     g.setLineDash([]);
-    g.fillStyle = '#ff3ddc';
+    g.fillStyle = C.hot || '#ff3ddc';
     g.beginPath(); g.arc(X(p[0]), Y(p[1]), 4, 0, Math.PI * 2); g.fill();
   }
   return { X, lo, hi, W };
@@ -125,6 +128,7 @@ export function mount(container, ctx) {
       h('button', { class: 'sn-btn', title: 'The charts (for everyone)', onclick: () => go({ k: 'grid' }) }, '⌂ GRID'),
       h('form', { class: 'sn-search-wrap', onsubmit: (e) => { e.preventDefault(); const q = search.value.trim(); if (q) { search.value = ''; search.blur(); go({ k: 'search', q }); } } },
         h('span', { class: 'sn-prompt' }, 'QRY>'), search),
+      h('span', { class: 'sn-skin-slot' }),
       clock),
     path,
     h('div', { class: 'sn-body' },
@@ -136,6 +140,10 @@ export function mount(container, ctx) {
     h('div', { class: 'sn-status' }, status, h('div', { class: 'sn-ticker' }, ticker)),
     h('div', { class: 'sn-scanlines' }),
     h('div', { class: 'sn-noise' }));
+  // Canvases drawn in the skin's colours, redrawn when it changes.
+  const repaints = new Set();
+  const skin = skinPicker(root, 'steam', 'cyan', { btnClass: 'sn-btn', onChange: () => { for (const fn of repaints) fn(); renderBoard(); } });
+  root.querySelector('.sn-skin-slot').replaceWith(skin);
   container.appendChild(root);
 
   const tickClock = () => { const d = new Date(); clock.textContent = `${d.toISOString().slice(11, 19)}Z · ${hex(Math.floor(d / 1000))}`; };
@@ -151,7 +159,7 @@ export function mount(container, ctx) {
     viewTimers.push(() => clearInterval(t));
     return { error(msg) { clearInterval(t); pre.textContent += `> ██ LINK FAILURE: ${msg}\n> RETRY OR JACK OUT.`; } };
   }
-  function clearView() { for (const stop of viewTimers) stop(); viewTimers = []; }
+  function clearView() { for (const stop of viewTimers) stop(); viewTimers = []; repaints.clear(); }
   function every(ms, fn) { const t = setInterval(fn, ms); viewTimers.push(() => clearInterval(t)); }
 
   function typeOut(el, text) {
@@ -197,7 +205,9 @@ export function mount(container, ctx) {
         h('span', { class: 'r live' }, h('i', { class: 'bar', style: { width: `${((r.now ?? 0) / max) * 100}%` } }), fmt(r.now)),
         h('span', { class: 'r dim' }, fmt(r.peak)));
       table.appendChild(row);
-      requestAnimationFrame(() => drawSignal(spark, r.pts, { fill: false }));
+      const draw = () => drawSignal(spark, r.pts, { fill: false });
+      repaints.add(draw);
+      requestAnimationFrame(draw);
     }
     const feedBox = h('div', { class: 'sn-feed' });
     const tabs = h('div', { class: 'sn-tabs' });
@@ -229,7 +239,7 @@ export function mount(container, ctx) {
         panel('▚ MOST PLAYED // LIVE UPLINK', table),
         panel('▚ MARKET FEEDS', tabs, feedBox)));
     refreshPings();
-    every(3 * 60_000, () => { if (shownKey === 'grid') showGrid(); });
+    every(3 * 60_000, () => { if (shownKey === 'grid') { clearView(); showGrid(); } });
   }
   const stat = (k, v) => h('div', { class: 'sn-stat' }, h('small', null, k), h('b', null, String(v)));
 
@@ -267,6 +277,7 @@ export function mount(container, ctx) {
     let pts = d.signal?.pts ?? [];
     let geo = null;
     const paint = (hov = null) => { geo = drawSignal(sig, pts, { grid: true, hover: hov }); };
+    repaints.add(() => paint());
     const setNum = (n) => {
       if (n == null) { bigNum.textContent = 'NO SIGNAL'; return; }
       const from = Number(bigNum.dataset.v ?? 0), t0 = performance.now();
@@ -536,6 +547,7 @@ export function mount(container, ctx) {
       destroyed = true;
       clearView();
       clearInterval(clockTimer);
+      skin.destroy();
       clearInterval(boardTimer);
       clearTimeout(pingTimer);
       ctx.ephemeral({ t: 'ping', key: null });

@@ -1,5 +1,6 @@
 import { h, avatar, toast } from '../util.js';
 import { icon } from '../icons.js';
+import { skinPicker } from './termSkins.js';
 
 /**
  * WIKI//TERM: Wikipedia, browsed together on a phosphor terminal.
@@ -85,11 +86,14 @@ export function mount(container, ctx) {
       backBtn,
       h('button', { class: 'wt-btn', title: 'A random article (for everyone)', onclick: random }, '⟲ RANDOM'),
       h('div', { class: 'wt-search-wrap' }, h('span', { class: 'wt-prompt' }, '>'), search, results),
-      followBtn),
+      followBtn,
+      h('span', { class: 'wt-skin-slot' })),
     path,
     h('div', { class: 'wt-body' }, scroller, rail),
     status,
     h('div', { class: 'wt-scanlines' }));
+  const skin = skinPicker(root, 'wiki', 'green', { btnClass: 'wt-btn' });
+  root.querySelector('.wt-skin-slot').replaceWith(skin);
   container.appendChild(root);
 
   const name = (uid) => ctx.user(uid)?.displayName ?? 'someone';
@@ -293,6 +297,7 @@ export function mount(container, ctx) {
   return {
     destroy() {
       destroyed = true;
+      skin.destroy();
       clearInterval(railTimer);
       clearTimeout(sendTimer);
       cancelAnimationFrame(animating);

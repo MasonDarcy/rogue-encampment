@@ -9,6 +9,7 @@ import { steamType } from './modules/steam.js';
 import { lootType } from './modules/loot.js';
 import { campType, CHARACTERS } from './modules/camp.js';
 import { gemsType } from './modules/gems.js';
+import { hyruleType } from './modules/hyrule.js';
 import { dosNetClose } from './dosnet.js';
 import { netwatchType, netlog, sources, nameOf, cleanIp } from './netwatch.js';
 
@@ -47,13 +48,22 @@ for (const row of db.prepare("SELECT state FROM modules WHERE type = 'camp' ORDE
   for (const [uid, c] of Object.entries(picks)) if (CHARACTERS.includes(c)) db.prepare('UPDATE users SET hero = ? WHERE id = ? AND hero IS NULL').run(c, Number(uid));
 }
 
-const TYPES = { whiteboard: whiteboardType, life: lifeType, music: musicType, scrabble: scrabbleType, arcade: arcadeType, wiki: wikiType, steam: steamType, loot: lootType, patchnotes: { snapshot: () => ({}), applyOp: () => null }, diablo: { snapshot: () => ({}), applyOp: () => null }, dos: { snapshot: () => ({}), applyOp: () => null, onDelete: dosNetClose }, netwatch: netwatchType, showdown: { snapshot: () => ({}), applyOp: () => null }, gems: gemsType, camp: campType };
+const TYPES = { whiteboard: whiteboardType, life: lifeType, music: musicType, scrabble: scrabbleType, arcade: arcadeType, wiki: wikiType, steam: steamType, loot: lootType, patchnotes: { snapshot: () => ({}), applyOp: () => null }, diablo: { snapshot: () => ({}), applyOp: () => null }, dos: { snapshot: () => ({}), applyOp: () => null, onDelete: dosNetClose }, netwatch: netwatchType, showdown: { snapshot: () => ({}), applyOp: () => null }, gems: gemsType, camp: campType, hyrule: hyruleType };
 
 class ModError extends Error { expose = true; }
 export const modFail = (m) => { throw new ModError(m); };
 export { ModError };
 
 const isId = (v) => Number.isInteger(v) && v > 0;
+
+/*
+ * Side chat, one per activity (the panel under the mixer). Kept in memory only: it lives as long
+ * as the activity and is gone when the activity is deleted (or the server restarts). Only people
+ * looking at the activity receive it (socket room chat:<id>). NET//WATCH never sees the text.
+ */
+const chats = new Map(); // activity id -> { seq, msgs: [{ id, uid, text, at }] }
+const CHAT_MAX = 200;
+const chatRoom = (id) => `chat:${id}`;
 const publicModule = (m) => ({ id: m.id, type: m.type, name: m.name, createdBy: m.created_by, createdAt: m.created_at });
 
 export function attachModules(io) {
@@ -130,6 +140,37 @@ export function attachModules(io) {
     register(socket, on, me) {
       const userId = socket.data.userId;
       const joined = new Set();
+      let chatWatching = null;
+      let chatTimes = [];
+
+      // The side chat of the activity you're looking at (id null: none). Returns its messages.
+      on('mod:chatWatch', ({ id }) => {
+        if (chatWatching) socket.leave(chatRoom(chatWatching));
+        chatWatching = null;
+        if (id === null || id === undefined) return { msgs: [] };
+        if (!isId(id) || !sql('SELECT id FROM modules WHERE id = ?').get(id)) modFail('Unknown activity');
+        chatWatching = id;
+        socket.join(chatRoom(id));
+        return { msgs: chats.get(id)?.msgs ?? [] };
+      });
+
+      on('mod:chat', ({ id, text }) => {
+        if (!isId(id) || chatWatching !== id) modFail('Open the activity first');
+        text = typeof text === 'string' ? text.trim() : '';
+        if (!text) modFail('Say something');
+        if (text.length > 2000) modFail('Too long: 2000 characters at most');
+        const now = Date.now();
+        chatTimes = chatTimes.filter((t) => now - t < 5000);
+        if (chatTimes.length >= 8) modFail('Slow down a little');
+        chatTimes.push(now);
+        let c = chats.get(id);
+        if (!c) chats.set(id, (c = { seq: 0, msgs: [] }));
+        const msg = { id: ++c.seq, uid: userId, text, at: now };
+        c.msgs.push(msg);
+        if (c.msgs.length > CHAT_MAX) c.msgs.shift();
+        io.to(chatRoom(id)).emit('mod:chat', { id, msg });
+        return { ok: true };
+      });
 
       on('mod:create', ({ type, name }) => {
         if (!TYPES[type]) modFail('Unknown activity type');
@@ -165,6 +206,8 @@ export function attachModules(io) {
         sql('DELETE FROM modules WHERE id = ?').run(id);
         netlog('act-delete', `${nameOf(userId)} deleted ${row.type} "${row.name}"`, { uid: userId });
         TYPES[row.type]?.onDelete?.(id);
+        chats.delete(id);
+        io.in(chatRoom(id)).socketsLeave(chatRoom(id));
         io.emit('mod:deleted', { id });
       });
 

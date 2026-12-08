@@ -72,6 +72,11 @@ relays co-op traffic between SoH players and keeps rooms in memory; it stores no
   It puts the program in /opt/anchor, installs `anchor.service` (a throwaway user, sandboxed,
   256 MB cap) and adds the ufw rule "anchor: SoH co-op (ZeroTier)" for TCP 43383 on ztsjsib42k.
 - Logs: `ssh pi journalctl -u anchor -f`
+- Our build adds a read-only **tap** for Campfire's Hyrule Tracker (`deploy/anchor/tap.go` plus
+  `campfire-tap.patch`, applied by build.sh): on `127.0.0.1:43384` only, it streams rooms,
+  players, saves, items and randomizer checks to Campfire. Players can't reach it. Campfire's
+  side is `server/src/modules/hyrule.js` (history in `data/hyrule.json`); the number → name
+  tables come from `tools/build-hyrule-data.py`, rebuilt from SoH's source for each SoH version.
 
 Players must all run the same SoH build (Anchor compares the git commit): use the official
 release named on the Arcade card, not a self-compiled one.

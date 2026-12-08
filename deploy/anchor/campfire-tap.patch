@@ -1,0 +1,53 @@
+diff --git a/client.go b/client.go
+index d6e3e03..4ecbee3 100644
+--- a/client.go
++++ b/client.go
+@@ -76,6 +76,8 @@ func (c *Client) handlePacket(packet string) {
+ 		c.mu.Unlock()
+ 	}
+ 
++	tapPacket(c, packetType, packet) // Campfire: game progress for the Hyrule Tracker (tap.go)
++
+ 	targetClientId := gjson.Get(packet, "targetClientId")
+ 
+ 	if targetClientId.Exists() {
+diff --git a/server.go b/server.go
+index a3dd67f..2841983 100644
+--- a/server.go
++++ b/server.go
+@@ -43,16 +43,17 @@ func NewServer() *Server {
+ }
+ 
+ func (s *Server) Start(errChan chan error) {
+-	listener, err := net.Listen("tcp", ":43383")
++	listener, err := net.Listen("tcp", listenAddr())
+ 	if err != nil {
+ 		log.Fatal(err)
+ 	}
+ 	s.listener = listener
++	tap.start(s) // Campfire: read-only feed on 127.0.0.1 (tap.go)
+ 
+ 	go s.cleanupInactiveRooms(errChan)
+ 	go s.heartbeat(errChan)
+ 
+-	log.Println("Server running on :43383")
++	log.Println("Server running on", listenAddr())
+ 	log.Println("Quiet mode:", s.quietMode.Load())
+ 
+ 	for {
+@@ -166,6 +167,7 @@ func (s *Server) handleConnection(conn net.Conn, errChan chan error) {
+ 			client = s.findOrCreateClient(packet, conn)
+ 			log.Printf("Client %v Connected\n", client.id)
+ 			client.room.broadcastAllClientState()
++			tapClients(client.room)
+ 			client.sendRoomState()
+ 		} else {
+ 			client.handlePacket(packet)
+@@ -175,6 +177,7 @@ func (s *Server) handleConnection(conn net.Conn, errChan chan error) {
+ 	if client != nil {
+ 		client.disconnectConn(conn)
+ 		client.room.broadcastAllClientState()
++		tapClients(client.room)
+ 
+ 		if err := scanner.Err(); err != nil {
+ 			if errors.Is(err, bufio.ErrTooLong) {

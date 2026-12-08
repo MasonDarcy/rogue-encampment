@@ -76,6 +76,12 @@ export const ACTIVITY_TYPES = {
     blurb: 'The 1996 original, right in the app. Point it at your own DIABDAT.MPQ once; your heroes are saved on your computer. Single player for now.',
     load: () => import('./activities/diablo.js'),
   },
+  hyrule: {
+    label: 'Hyrule Tracker',
+    icon: 'shield',
+    blurb: "Ship of Harkinian co-op, live: who's where in Hyrule, the team's inventory, randomizer checks by area, and what everyone finds.",
+    load: () => import('./activities/hyrule.js'),
+  },
   dos: {
     label: 'DOS Games',
     icon: 'floppy',

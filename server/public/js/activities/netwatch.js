@@ -20,26 +20,26 @@ import { assess } from './netwatchHealth.js';
 let myCheck = null;
 let myHealth = null; // the desktop app's security check-up of this PC (never leaves it)
 const VERDICT = {
-  stealth: { title: 'STEALTHY', cls: 'good', text: `Your computer didn't answer on any of the doors the Pi knocked on. Its firewall ignores knocks from the network, which is exactly what you want.` },
-  closed: { title: 'CLOSED', cls: 'good', text: `Nothing is open. Your computer answers "nobody here" instead of staying silent, which is fine: some firewalls do that.` },
-  open: { title: 'OPEN, LOW RISK', cls: 'warn', text: `A few things are open, but nothing attackers usually go for. Make sure you meant them to be.` },
-  risky: { title: 'EXPOSED', cls: 'hot', text: `Services that attackers and worms try first can be reached by every device on the ZeroTier network. If any friend's computer ever got infected, it could try these on yours.` },
+  stealth: { title: 'STEALTHY', cls: 'good', text: `No answer on any port: your firewall ignores the network. Ideal.` },
+  closed: { title: 'CLOSED', cls: 'good', text: `Nothing open. Fine.` },
+  open: { title: 'OPEN, LOW RISK', cls: 'warn', text: `A few low-risk things are open. Make sure you meant them to be.` },
+  risky: { title: 'EXPOSED', cls: 'hot', text: `Ports attackers try first are reachable by every device on ZeroTier.` },
 };
-const FIX = `How to fix it on Windows: Settings → Network & internet → Advanced network settings, find the ZeroTier adapter, open its network and set it to "Public network". Windows Firewall then shields file sharing, Remote Desktop and the like from ZeroTier. Or switch the service off if you don't use it. On a Mac: System Settings → Network → Firewall → on.`;
+const FIX = `Fix: Windows: Settings → Network & internet → Advanced network settings → ZeroTier One → Public network, or turn the service off. Mac: System Settings → Network → Firewall → on.`;
 
 // ---------------- what each kind of link is ----------------
 const FLOW = {
-  app: { label: 'APP LINK', c: 'p', what: 'The Campfire app\'s always-open line to the Pi: one encrypted WebSocket. Chat messages, who\'s online, typing dots, activity moves, and the introductions that set up calls all travel on it. When nothing\'s happening it still sends a tiny heartbeat every 25 seconds or so, so each end knows the other is still there.', sees: 'The Pi reads this traffic: it stores the chat and runs the activities.' },
-  web: { label: 'APP FILES', c: 'pd', what: 'Ordinary HTTPS requests: the app\'s own code and styles, pictures, avatars. Mostly when the app starts or you open something new.', sees: 'The Pi serves these files.' },
-  lookup: { label: 'INTERNET LOOKUP', c: 'pd', what: 'Steam stats, Wikipedia pages and link previews. Your app asks the Pi, and the Pi fetches it from the internet on your behalf, so the outside site sees the Pi\'s home connection, never your computer.', sees: 'The Pi makes the request for you.' },
-  files: { label: 'FILES', c: 'warn', what: 'Uploads and downloads: chat attachments and Shared Files. They\'re stored on the Pi\'s drive.', sees: 'The Pi stores the files.' },
-  arcade: { label: 'EMULATOR DATA', c: 'warn', what: 'The Arcade\'s emulator, games (ROMs) and save states, loaded from the Pi. Once loaded, the game itself runs on the host\'s computer.', sees: 'The Pi stores the games and saves.' },
-  showdown: { label: 'SHOWDOWN', c: 'hot', what: 'Pokémon Showdown\'s battle server runs on the Pi itself. Each player keeps a WebSocket to it: your move goes up to the Pi, the battle engine works out the turn, and both players get the result. The two players\' computers never talk to each other directly.', sees: 'The Pi runs the battle.' },
-  tcp: { label: 'OTHER SERVICE', c: 'pd', what: 'A connection to something on the Pi that isn\'t Campfire: SSH (a remote terminal login, which is how updates get deployed) or another app. Only the fact that it\'s open is shown here, not how much goes over it.', sees: 'Not Campfire\'s business: another program on the Pi handles it.' },
-  'p2p-voice': { label: 'VOICE / VIDEO · DIRECT', c: 'ok', what: 'Voice, cameras and screen shares go straight between the two computers (WebRTC), encrypted with DTLS-SRTP inside ZeroTier\'s own encryption. Everyone in a call has a direct line to everyone else (a "mesh"). The Pi only passed along the introductions.', sees: 'The Pi can\'t see or hear this: it never goes through it.' },
-  'p2p-arcade': { label: 'GAME STREAM · DIRECT', c: 'hot', what: 'The Arcade host\'s computer runs the emulator and streams the picture and sound straight to each player. Players send their button presses back over a tiny data channel on the same link. Going direct keeps the lag down.', sees: 'The Pi never sees the stream: it only helped the two computers find each other.' },
-  'p2p-pcgame': { label: 'PC GAME · ITS OWN LINK', c: 'warn', what: 'A PC game started from the Arcade, like Diddy Kong Racing (DKR-R). It is its own program: it finds the other players through its own website lobby and then connects them with its own encrypted WebRTC link. That link might go over ZeroTier or straight over the internet, whichever route the game finds first. The line goes from whoever started the game to each player who joined; the game may also link players to each other.', sees: 'Neither the Pi nor the Campfire app can see or measure this traffic: it belongs to the game. That is why this line has no speed and no dots, only who is playing with whom.' },
-  'p2p-feed': { label: 'LIVE FEED · DIRECT', c: 'ok', what: 'A live audio feed (a guitar, a movie\'s sound...), sent straight from the broadcaster to each listener as high-quality Opus audio.', sees: 'The Pi never hears it.' },
+  app: { label: 'APP LINK', c: 'p', what: `Your app's always-open encrypted line to the Pi: chat, who's online, activities, call setup. Idles with a small heartbeat.`, sees: `The Pi reads it: it runs the chat and activities.` },
+  web: { label: 'APP FILES', c: 'pd', what: `The app's code, pictures and avatars, over HTTPS.`, sees: `Served by the Pi.` },
+  lookup: { label: 'INTERNET LOOKUP', c: 'pd', what: `Steam, Wikipedia, link previews. The Pi fetches them, so sites see the Pi, not you.`, sees: `The Pi makes the request.` },
+  files: { label: 'FILES', c: 'warn', what: `Uploads and downloads: attachments and Shared Files.`, sees: `Stored on the Pi (files in DMs are encrypted).` },
+  arcade: { label: 'EMULATOR DATA', c: 'warn', what: `Emulator, ROMs and saves. The game itself runs on the host's computer.`, sees: `Stored on the Pi.` },
+  showdown: { label: 'SHOWDOWN', c: 'hot', what: `Pokémon battles run on the Pi. Players never connect to each other.`, sees: `The Pi runs the battle.` },
+  tcp: { label: 'OTHER SERVICE', c: 'pd', what: `Something on the Pi that isn't Campfire, like SSH. Shown as open only, no traffic counts.`, sees: `Another program on the Pi.` },
+  'p2p-voice': { label: 'VOICE / VIDEO · DIRECT', c: 'ok', what: `Voice, cameras, screen shares: straight between computers, encrypted twice (WebRTC inside ZeroTier).`, sees: `Never touches the Pi.` },
+  'p2p-arcade': { label: 'GAME STREAM · DIRECT', c: 'hot', what: `The host streams the game; players send button presses back.`, sees: `Never touches the Pi.` },
+  'p2p-pcgame': { label: 'PC GAME · ITS OWN LINK', c: 'warn', what: `A PC game (like DKR-R) with its own lobby and connection, over ZeroTier or the internet.`, sees: `Invisible to Campfire: no speed shown, only who's playing.` },
+  'p2p-feed': { label: 'LIVE FEED · DIRECT', c: 'ok', what: `Live audio, from the broadcaster straight to each listener.`, sees: `Never touches the Pi.` },
 };
 const flowKey = (f) => (f.b === 'pi' ? f.kind : `p2p-${f.kind}`);
 
@@ -426,9 +426,17 @@ export function mount(container, ctx) {
       h('span', null, `${info.label}${f.service ? ` · ${f.service}` : ''}`),
       h('i', null, f.up == null ? `↔ ${other}` : `↔ ${other} · ↑${bps(f.up)} ↓${bps(f.down)}`));
   }
+  // Redrawn every tick: keep the scroll position unless the selection changed.
+  let sideKey = null;
   function renderSide() {
+    const key = JSON.stringify(sel);
+    const keep = key === sideKey ? side.scrollTop : 0;
+    sideKey = key;
     side.innerHTML = '';
-    side.scrollTop = 0;
+    drawSide();
+    side.scrollTop = keep;
+  }
+  function drawSide() {
     if (!tick) { side.appendChild(h('div', { class: 'nw-dim' }, '> scanning…')); return; }
     if (sel?.t === 'dev' && devByIp(sel.ip)) return renderDevice(devByIp(sel.ip));
     if (sel?.t === 'flow') { const e = edges.find((x) => x.id === sel.id); if (e) return renderFlow(e.f); }
@@ -436,40 +444,40 @@ export function mount(container, ctx) {
     if (sel?.t === 'expose') return renderExposure();
     if (sel?.t === 'health' && myHealth) return renderHealth();
     sel = null;
+    sideKey = 'null';
     renderPrimer();
   }
   function renderPrimer() {
     add(side,
       h('h2', { class: 'nw-h2' }, 'HOW CAMPFIRE TRAVELS'),
       h('ol', { class: 'nw-steps' },
-        h('li', null, h('b', null, 'ZeroTier'), ' makes one private network across everyone\'s homes. Each device gets a 10.62.26.x address, and everything between devices is encrypted. Only devices approved in ZeroTier Central can join: that dotted ring.'),
-        h('li', null, h('b', null, 'The Pi'), ' in the middle runs Campfire. Your app keeps one encrypted line open to it for chat, who\'s online and activities.'),
-        h('li', null, h('b', null, 'Heavy, live stuff'), ' (voice, video, Arcade game streams, feeds) goes straight between computers, skipping the Pi. Those are the curved lines.'),
-        h('li', null, h('b', null, 'Only that data moves, and how much'), ' is shown here, never what\'s in it. Every person sees the same map and log.')),
+        h('li', null, h('b', null, 'ZeroTier:'), ' one private, encrypted network. Only approved devices join (the ring).'),
+        h('li', null, h('b', null, 'The Pi'), ' runs Campfire. Your app keeps one line open to it.'),
+        h('li', null, h('b', null, 'Curved lines:'), ' voice, video and game streams go direct, skipping the Pi.'),
+        h('li', null, h('b', null, 'Shown:'), ' that data moves and how much. Never what.')),
       sec('LEGEND'),
       ...Object.values(FLOW).map((f) => h('div', { class: `nw-legend c-${f.c}` }, h('span', null, f.label.includes('DIRECT') ? '◜◝' : '──'), f.label)),
-      sec('IS MY COMPUTER EXPOSED?'),
-      h('p', { class: 'nw-p' }, `The Pi knocks on the doors of the computer you're using right now: the ports worms and attackers try first (file sharing, Remote Desktop, databases…). That's exactly how your computer looks to everyone else on the network. Only you see the answer.`),
+      h('div', { class: 'nw-dim nw-pad' }, 'Dots = data. Yellow box = unnamed device. Red ALERT = suspicious: click it.'),
+      sec('CHECK MY COMPUTER'),
+      h('p', { class: 'nw-p' }, `The Pi tries your computer's risky ports, like anyone on ZeroTier could. Only you see the result.`),
       checkButton(),
-      myCheck ? h('button', { class: 'nw-btn nw-gap', onclick: () => select({ t: 'expose' }) }, 'SEE LAST RESULT') : null,
-      sec('IS THIS COMPUTER SET UP SAFELY?'),
-      h('p', { class: 'nw-p' }, `A check-up of this computer's own protection: firewall, how Windows treats the ZeroTier network, antivirus, Remote Desktop, shared folders and updates. It runs on your computer and nothing from it is sent anywhere.`),
+      myCheck ? h('button', { class: 'nw-btn nw-gap', onclick: () => select({ t: 'expose' }) }, 'LAST RESULT') : null,
+      sec('SECURITY CHECK-UP'),
+      h('p', { class: 'nw-p' }, `Firewall, ZeroTier profile, antivirus, sharing, updates. Runs on your computer; nothing is sent.`),
       window.desktop?.healthCheck
         ? healthButton()
-        : h('div', { class: 'nw-dim' }, 'Needs the Campfire desktop app (version 1.4 or newer) on Windows.'),
-      myHealth ? h('button', { class: 'nw-btn nw-gap', onclick: () => select({ t: 'health' }) }, 'SEE LAST CHECK-UP') : null,
-      h('div', { class: 'nw-dim nw-pad' }, 'Dots are data: each one moving towards a box is data arriving there. Busier links carry more dots. A blinking yellow box is a device nobody has named yet. A blinking red ALERT box is a device doing something suspicious: a port scan, a run of failed passwords, or a flood of connections. Click it to see what and why.'));
+        : h('div', { class: 'nw-dim' }, 'Needs the desktop app 1.4+ on Windows.'),
+      myHealth ? h('button', { class: 'nw-btn nw-gap', onclick: () => select({ t: 'health' }) }, 'LAST CHECK-UP') : null);
   }
   function renderPi() {
     const s = tick.server;
     const flows = tick.flows.filter((f) => f.b === 'pi');
     add(side,
       h('h2', { class: 'nw-h2' }, 'CAMPFIRE SERVER'),
-      h('p', { class: 'nw-p' }, `The Raspberry Pi that runs Campfire. It keeps the chat history, files, saves and activity state, runs Pokémon Showdown's battles, and introduces computers to each other so they can connect directly. It listens only on its ZeroTier address, so nothing outside the network can reach it.`),
+      h('p', { class: 'nw-p' }, `Runs Campfire: chat, files, saves, Showdown, call setup. Reachable only over ZeroTier.`),
       kv('ADDRESS', `${s.ip}:${s.port}`), kv('MACHINE', s.platform), kv('UP FOR', dur(s.uptime * 1000)),
-      s.rate ? kv('ZEROTIER ADAPTER', `↓${bps(s.rate.rx)} ↑${bps(s.rate.tx)}`) : null,
-      s.rate ? h('div', { class: 'nw-dim' }, 'That\'s everything the Pi sends and receives on ZeroTier, Campfire or not.') : null,
-      !s.linux ? h('div', { class: 'nw-dim nw-pad' }, 'This server isn\'t on Linux, so it can\'t list the network\'s other devices: only ones running Campfire appear.') : null,
+      s.rate ? kv('ALL ZEROTIER TRAFFIC', `↓${bps(s.rate.rx)} ↑${bps(s.rate.tx)}`) : null,
+      !s.linux ? h('div', { class: 'nw-dim nw-pad' }, 'Not Linux: only devices running Campfire appear.') : null,
       sec(`LINKS TO THE PI · ${flows.length}`),
       ...flows.map(flowRow));
   }
@@ -478,7 +486,7 @@ export function mount(container, ctx) {
     return h('button', { class: 'nw-btn', disabled: checking, onclick: async () => {
       checking = true; renderSide();
       try { await ctx.send({ t: 'expose' }); } catch (e) { checking = false; renderSide(); side.prepend(h('div', { class: 'nw-warnbox' }, e.message)); }
-    } }, checking ? 'KNOCKING ON DOORS…' : 'CHECK MY COMPUTER');
+    } }, checking ? 'CHECKING…' : 'CHECK MY COMPUTER');
   }
   let healthRunning = false;
   function healthButton() {
@@ -491,7 +499,7 @@ export function mount(container, ctx) {
   }
   function renderHealth() {
     const r = myHealth;
-    const head = r.verdict === 'bad' ? ['alert', `${r.bad} THING${r.bad === 1 ? '' : 'S'} TO FIX`] : r.verdict === 'warn' ? ['warn', `${r.warn} THING${r.warn === 1 ? '' : 'S'} WORTH A LOOK`] : r.verdict === 'good' ? ['', 'ALL GOOD'] : ['', 'CHECK-UP'];
+    const head = r.verdict === 'bad' ? ['alert', `${r.bad} TO FIX`] : r.verdict === 'warn' ? ['warn', `${r.warn} TO CHECK`] : r.verdict === 'good' ? ['', 'ALL GOOD'] : ['', 'CHECK-UP'];
     const mark = { good: '✓', warn: '!', bad: '✗', info: '·' };
     add(side,
       h('h2', { class: `nw-h2 ${head[0]}` }, `THIS COMPUTER: ${head[1]}`),
@@ -499,9 +507,9 @@ export function mount(container, ctx) {
       r.at ? kv('CHECKED', new Date(r.at).toLocaleString()) : null,
       ...r.items.map((i) => h('div', { class: `nw-health lvl-${i.lvl}` },
         h('b', null, `${mark[i.lvl]} ${i.title}`),
-        h('div', null, i.text),
+        i.lvl === 'good' ? null : h('div', null, i.text),
         i.fix ? h('div', { class: 'nw-fix' }, `Fix: ${i.fix}`) : null)),
-      h('div', { class: 'nw-dim nw-pad' }, 'This looked at your computer\'s settings from the inside. To see how it looks from the outside, use CHECK MY COMPUTER: the Pi knocks on its doors over ZeroTier. Nothing from this check-up was sent anywhere.'),
+      h('div', { class: 'nw-dim nw-pad' }, 'Settings seen from inside; CHECK MY COMPUTER tests from outside. Nothing was sent.'),
       h('div', { class: 'nw-row' }, healthButton(), h('button', { class: 'nw-btn', onclick: () => select(null) }, 'BACK')));
   }
 
@@ -512,52 +520,55 @@ export function mount(container, ctx) {
       h('h2', { class: `nw-h2 ${v.cls === 'hot' ? 'alert' : v.cls === 'warn' ? 'warn' : ''}` }, `YOUR COMPUTER: ${v.title}`),
       h('p', { class: 'nw-p' }, v.text),
       kv('ADDRESS', r.ip), kv('CHECKED', new Date(r.at).toLocaleString()),
-      kv('DOORS KNOCKED ON', String(r.checked)), kv('OPEN', String(r.open.length)), kv('SAID "NOBODY HERE"', String(r.closed)), kv('NO ANSWER (FIREWALL)', String(r.quiet)),
-      r.open.length ? sec(`WHAT'S OPEN`) : null,
+      kv('PORTS TRIED', String(r.checked)), kv('OPEN', String(r.open.length)), kv('CLOSED', String(r.closed)), kv('NO ANSWER', String(r.quiet)),
+      r.open.length ? sec(`OPEN`) : null,
       ...r.open.map((o) => h('div', { class: `nw-open risk-${o.risk}` }, h('b', null, `${o.port} · ${o.name}`), h('i', null, o.risk === 'high' ? ' · risky' : o.risk === 'medium' ? ' · check it' : ' · usually fine'), h('div', null, o.why))),
       r.verdict === 'risky' || r.verdict === 'open' ? h('div', { class: 'nw-dim nw-pad' }, FIX) : null,
-      h('div', { class: 'nw-dim nw-pad' }, 'Only you can see this result. Everyone sees a line in the log saying you checked, not what was found.'),
+      h('div', { class: 'nw-dim nw-pad' }, 'Only you see this; the log just says you checked.'),
       h('div', { class: 'nw-row' }, checkButton(), h('button', { class: 'nw-btn', onclick: () => select(null) }, 'BACK')));
   }
 
   function renderDevice(d) {
     const unknown = isUnknown(d);
     const flows = tick.flows.filter((f) => f.a === d.ip || f.b === d.ip);
-    const name = h('input', { class: 'nw-input', value: d.label ?? '', placeholder: 'e.g. Alex\'s laptop', maxLength: 32 });
+    const name = h('input', { class: 'nw-input', value: d.label ?? '', placeholder: `e.g. Alex's laptop`, maxLength: 32 });
     const save = () => ctx.send({ t: 'label', ip: d.ip, text: name.value });
     name.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
     add(side,
       h('h2', { class: `nw-h2 ${isAlert(d) ? 'alert' : unknown ? 'warn' : ''}` }, devName(d)),
       isAlert(d) ? h('div', { class: 'nw-alertbox' },
-        h('b', null, '⚠ SUSPICIOUS BEHAVIOUR'),
-        ...d.alerts.map((a) => h('div', { class: 'nw-alert' }, h('div', null, a.text), h('i', null, `${new Date(a.at).toLocaleString()}${a.count > 1 ? ` · seen ${a.count} times` : ''}`), h('p', null, EXPLAIN[`alert-${a.kind}`] ?? ''))),
-        h('div', { class: 'nw-dim' }, 'This is a sign, not proof. Ask whoever owns the device. Once you know what happened, clear it.'),
+        h('b', null, '⚠ SUSPICIOUS'),
+        ...d.alerts.map((a) => h('div', { class: 'nw-alert' }, h('div', null, a.text), h('i', null, `${new Date(a.at).toLocaleString()}${a.count > 1 ? ` · ${a.count}×` : ''}`))),
+        h('div', { class: 'nw-dim' }, 'A sign, not proof. Ask the owner, then clear it.'),
         h('button', { class: 'nw-btn', onclick: () => ctx.send({ t: 'ack', ip: d.ip }) }, 'MARK AS CHECKED')) : null,
       kv('ADDRESS', d.ip),
       kv('STATUS', d.users.length ? 'running Campfire' : d.neigh ? `on the network · ${d.neigh.toLowerCase()}` : 'seen earlier'),
       !d.users.length && d.seen?.length ? kv('USED BY', d.seen.join(', ')) : null,
       d.neigh && !d.users.length ? h('div', { class: 'nw-dim' }, NEIGH[d.neigh] ?? '') : null,
       d.first ? kv('FIRST SEEN', new Date(d.first).toLocaleString()) : null,
-      d.refused ? kv('FIREWALL REFUSED (24 H)', `${d.refused.n}× · port${d.refused.ports.length === 1 ? '' : 's'} ${d.refused.ports.join(', ')}`) : null,
-      unknown ? h('div', { class: 'nw-warnbox' }, 'Nobody has said what this is, and it isn\'t running Campfire. It\'s on your ZeroTier network, so someone approved it in ZeroTier Central: probably a friend\'s phone, another computer, or a server. If nobody recognises it, remove it in ZeroTier Central.') : null,
+      d.refused ? kv('REFUSED (24 H)', `${d.refused.n}× · port${d.refused.ports.length === 1 ? '' : 's'} ${d.refused.ports.join(', ')}`) : null,
+      unknown ? h('div', { class: 'nw-warnbox' }, `Unnamed and not running Campfire, but approved in ZeroTier Central. If nobody recognises it, remove it there.`) : null,
       ...d.clients.map((c) => {
         const p = people()[c.uid] ?? {};
         const doing = [p.voice ? `voice in #${p.voice}${p.cam ? ' + camera' : ''}${p.screen ? ' + screen share' : ''}` : null, p.pc ? `playing ${p.pc}` : null, ...(p.acts ?? []).map((a) => `${a.type} "${a.name}"`)].filter(Boolean);
-        return h('div', { class: 'nw-person' }, h('b', null, pname(c.uid)), h('i', null, ` · ${c.client} · connected ${dur(Date.now() - c.since)} ago`),
-          h('div', { class: 'nw-dim' }, doing.length ? `doing: ${doing.join(', ')}` : 'idle'));
+        return h('div', { class: 'nw-person' }, h('b', null, pname(c.uid)), h('i', null, ` · ${c.client} · ${dur(Date.now() - c.since)}`),
+          h('div', { class: 'nw-dim' }, doing.length ? doing.join(', ') : 'idle'));
       }),
       sec(`LINKS · ${flows.length}`),
-      ...(flows.length ? flows.map(flowRow) : [h('div', { class: 'nw-dim' }, 'Nothing moving right now.')]),
-      sec('NAME THIS DEVICE'),
+      ...(flows.length ? flows.map(flowRow) : [h('div', { class: 'nw-dim' }, 'Nothing moving.')]),
+      sec('NAME'),
       h('div', { class: 'nw-row' }, name, h('button', { class: 'nw-btn', onclick: save }, 'SAVE')),
-      h('div', { class: 'nw-dim' }, 'Everyone sees the name. The change is logged.'));
+      h('div', { class: 'nw-dim' }, 'Everyone sees it; logged.'));
   }
+
   function renderFlow(f) {
     const info = FLOW[flowKey(f)] ?? { label: f.kind, what: '', sees: '' };
     const A = devName(devByIp(f.a)), B = f.b === 'pi' ? 'the Pi' : devName(devByIp(f.b));
     add(side,
       h('h2', { class: `nw-h2 c-${info.c}` }, info.label),
       h('div', { class: 'nw-between' }, `${A} (${f.a}) ⇄ ${B}`),
+      h('p', { class: 'nw-p' }, info.what),
+      h('div', { class: 'nw-dim' }, info.sees),
       f.title ? kv('GAME', f.title) : null,
       f.service ? kv('SERVICE', `${f.service}${f.inbound ? ' on the Pi' : ` on ${f.a}`}`) : null,
       f.up != null ? kv(`${A} → ${B}`, bps(f.up)) : null,
@@ -566,11 +577,7 @@ export function mount(container, ctx) {
       f.since ? kv('OPEN FOR', dur(Date.now() - f.since)) : null,
       f.bytes ? kv('MOVED (WHILE WATCHED)', bytes(f.bytes)) : null,
       f.n > 1 ? kv('CONNECTIONS', f.n) : null,
-      sec('WHAT IT IS'),
-      h('p', { class: 'nw-p' }, info.what),
-      sec('WHO CAN SEE IT'),
-      h('p', { class: 'nw-p' }, info.sees),
-      f.b !== 'pi' ? h('div', { class: 'nw-dim' }, 'Reported by the apps at each end (byte counts only), because the Pi can\'t see direct links.') : null);
+      f.b !== 'pi' ? h('div', { class: 'nw-dim nw-pad' }, `Byte counts come from the apps; the Pi can't see direct links.`) : null);
   }
 
   // ---------------- log ----------------

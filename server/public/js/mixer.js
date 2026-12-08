@@ -4,6 +4,7 @@ import { icon } from './icons.js';
 import { setView } from './app.js';
 import { sessions, channels } from './audioHub.js';
 import { runMeters, dragGuard } from './audioUi.js';
+import { isMobile } from './mobile.js';
 
 /**
  * The mixer under the member list: one strip per thing you can hear besides voice (music rooms
@@ -64,6 +65,7 @@ export function renderMixer() {
   }
   // Rebuilding mid-drag would pull the slider out from under the mouse: wait for the release.
   if (dragGuard.active) { dragGuard.later(renderMixer); return; }
+  if (isMobile()) { el.replaceChildren(); return; } // phones don't show the member column
   const list = items();
   el.replaceChildren(...(list.length ? [h('div', { class: 'member-cat mx-cat' }, 'Sound'), ...list.map(strip)] : []));
   runMeters();

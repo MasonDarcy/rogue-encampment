@@ -5,6 +5,7 @@ import { icon } from './icons.js';
 import { joinVoice } from './app.js';
 import { applySpeaking, userVoiceMenu } from './sidebar.js';
 import { openScreenPicker } from './screenPicker.js';
+import { isMobile } from './mobile.js';
 
 /** The voice channel "stage": participant tiles, camera feeds and screen shares. */
 export function mountStage(container, channelId, { focus = null } = {}) {
@@ -195,8 +196,9 @@ export function mountStage(container, channelId, { focus = null } = {}) {
     }
     const muted = engine.muted || engine.deafened;
     add(controls, 
-      h('button', { class: `ctrl-btn ${engine.camStream ? 'on' : ''}`, title: engine.camStream ? 'Turn Off Camera' : 'Turn On Camera', onclick: () => (engine.camStream ? engine.stopCamera() : engine.startCamera().catch((e) => toast(`Camera: ${e.message}`, 'error'))) }, icon(engine.camStream ? 'camera' : 'cameraOff')),
-      h('button', { class: `ctrl-btn ${engine.screenStream ? 'on' : ''}`, title: engine.screenStream ? 'Stop Streaming' : 'Share Your Screen', onclick: () => (engine.screenStream ? engine.stopScreen() : openScreenPicker()) }, icon(engine.screenStream ? 'screenOff' : 'screen')),
+      // Phones only watch (mobile.js): no camera or screen sharing from there.
+      isMobile() ? null : h('button', { class: `ctrl-btn ${engine.camStream ? 'on' : ''}`, title: engine.camStream ? 'Turn Off Camera' : 'Turn On Camera', onclick: () => (engine.camStream ? engine.stopCamera() : engine.startCamera().catch((e) => toast(`Camera: ${e.message}`, 'error'))) }, icon(engine.camStream ? 'camera' : 'cameraOff')),
+      isMobile() ? null : h('button', { class: `ctrl-btn ${engine.screenStream ? 'on' : ''}`, title: engine.screenStream ? 'Stop Streaming' : 'Share Your Screen', onclick: () => (engine.screenStream ? engine.stopScreen() : openScreenPicker()) }, icon(engine.screenStream ? 'screenOff' : 'screen')),
       h('button', { class: `ctrl-btn ${muted ? 'off' : ''}`, title: muted ? 'Unmute' : 'Mute', onclick: () => engine.toggleMute() }, icon(muted ? 'micOff' : 'mic')),
       h('button', { class: `ctrl-btn ${engine.deafened ? 'off' : ''}`, title: engine.deafened ? 'Undeafen' : 'Deafen', onclick: () => engine.toggleDeafen() }, icon(engine.deafened ? 'headsetOff' : 'headset')),
       h('button', { class: 'ctrl-btn hangup', title: 'Disconnect', onclick: () => engine.leave() }, icon('hangup')));

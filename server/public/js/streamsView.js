@@ -2,6 +2,7 @@ import { state, on, user } from './state.js';
 import { h, add, avatar, toast } from './util.js';
 import { icon } from './icons.js';
 import { setView } from './app.js';
+import { isMobile } from './mobile.js';
 
 /**
  * Live Streams: every screen share and camera that's live right now, in any voice channel.
@@ -29,9 +30,9 @@ export async function watchStream(userId, kind) {
     if (!wasMuted) engine.setMuted(true);
     try {
       setView({ kind: 'voice', channelId: v.channelId, focus: tileKey });
-      await engine.join(v.channelId);
+      await engine.join(v.channelId, { watchOnly: isMobile() });
     } catch (e) { toast(e.message, 'error'); return; }
-    if (!wasMuted) toast(`Joined ${state.channels.get(v.channelId)?.name ?? 'the channel'} muted: unmute when you want to talk`);
+    if (!wasMuted && !isMobile()) toast(`Joined ${state.channels.get(v.channelId)?.name ?? 'the channel'} muted: unmute when you want to talk`);
   } else setView({ kind: 'voice', channelId: v.channelId, focus: tileKey });
   if (kind === 'screen' && userId !== state.me.id) engine.watch(userId);
 }

@@ -6,12 +6,18 @@ import { icon } from './icons.js';
  * channel, activity or Files slides to it, and the ☰ button (or the iPhone's swipe-back) returns
  * to the list. The view underneath is kept, not torn down, so a game or a call carries on.
  *
+ * Phones get a light version: text channels, direct messages and Live Streams (to watch what
+ * friends stream). Activities, voice channels, audio rooms, Files and the member list are
+ * left out, so nothing heavy loads or runs (games, sprites, meters).
+ *
  * Desktop layout is untouched: all of this only applies while the window is phone-narrow.
  */
 const mq = matchMedia('(max-width: 760px)');
 let layout = null;
 
 export const isMobile = () => mq.matches;
+/** Re-render whatever depends on phone mode when the window crosses the phone width. */
+export const onMobileChange = (fn) => mq.addEventListener('change', fn);
 
 export function initMobile(layoutEl) {
   layout = layoutEl;

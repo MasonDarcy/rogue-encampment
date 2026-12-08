@@ -4,10 +4,13 @@ import { h, avatar, add } from './util.js';
 import { icon } from './icons.js';
 import { popout } from './ui.js';
 import { HEROES, heroOf, heroSprite } from './heroes.js';
+import { isMobile } from './mobile.js';
 
 export function renderMembers() {
   const col = document.getElementById('members');
   if (!col || !state.me) return;
+  // Phones never show the member list: don't build it (its characters are big sprite sheets).
+  if (isMobile()) { col.querySelector('.members-list')?.remove(); return; }
   let el = col.querySelector('.members-list');
   if (!el) { el = h('div', { class: 'members-list' }); col.prepend(el); }
   const users = [...state.users.values()].sort((a, b) => a.displayName.localeCompare(b.displayName));

@@ -47,7 +47,8 @@ let meterRaf = 0;
 export function runMeters() {
   cancelAnimationFrame(meterRaf);
   const tick = () => {
-    const els = document.querySelectorAll('[data-mix-key]');
+    // Only meters on screen (a hidden member column, e.g. on a phone, costs nothing).
+    const els = [...document.querySelectorAll('[data-mix-key]')].filter((el) => el.offsetParent);
     for (const el of els) {
       const s = audioSource(el.dataset.mixKey);
       const lv = s ? s.level() : 0;

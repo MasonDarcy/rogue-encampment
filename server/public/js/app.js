@@ -15,7 +15,7 @@ import { mountActivity } from './activities.js';
 import { mountStreams } from './streamsView.js';
 import { initAudioHub } from './audioHub.js';
 import { initMixer, renderMixer } from './mixer.js';
-import { initMobile, showMain } from './mobile.js';
+import { initMobile, showMain, isMobile, onMobileChange } from './mobile.js';
 import { initNetReport } from './netReport.js';
 import { initDeviceKey, forgetDeviceKeys, openMessage, initLinking } from './e2ee.js';
 import { initCheckupPrompt } from './checkup.js';
@@ -162,6 +162,7 @@ export function startApp() {
   socket.on('feeds', (list) => { state.feeds = list; emit('feeds'); renderSidebar(); });
   initAudioHub(socket);
   initMixer();
+  onMobileChange(() => { renderSidebar(); renderMembers(); renderMixer(); });
   socket.on('mod:presence', ({ id, userIds }) => {
     if (userIds.length) state.modulePresence.set(id, userIds); else state.modulePresence.delete(id);
     emit('modules');
@@ -227,6 +228,10 @@ function filesViewFromHash() {
 }
 
 export function setView(view) {
+  // Phones are text + streams only (mobile.js): anything else lands on your last text channel.
+  if (isMobile() && (view?.kind === 'module' || view?.kind === 'files')) {
+    view = { kind: 'text', channelId: Number(localStorage.getItem('campfire.lastText')) || firstTextChannel() };
+  }
   showMain();
   if (view?.kind === 'files') {
     // Already in Files: just navigate, keeping the view (and its scroll/search) alive.

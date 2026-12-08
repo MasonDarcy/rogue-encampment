@@ -253,7 +253,8 @@ export class VoiceEngine extends EventTarget {
 
   // ---------------- channel lifecycle ----------------
 
-  async join(channelId) {
+  /** Join a voice channel. watchOnly: just watch and listen (phones): no microphone, muted. */
+  async join(channelId, { watchOnly = false } = {}) {
     if (this.channelId === channelId && this.status !== 'idle') return;
     if (this.channelId) this.leave({ silent: true });
     this.ctx.resume();
@@ -261,7 +262,8 @@ export class VoiceEngine extends EventTarget {
     this.channelId = channelId;
     this.emit('change');
     try {
-      if (!this.micStream) await this.acquireMic();
+      if (watchOnly) this.muted = true;
+      else if (!this.micStream) await this.acquireMic();
     } catch (e) {
       this.emit('error', { message: `Microphone unavailable (${e.name}). You're joining muted.` });
       this.muted = true;

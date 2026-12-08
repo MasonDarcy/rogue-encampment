@@ -772,6 +772,7 @@ input[type=range] { accent-color: var(--brand); width: 100%; }
 .audio-ch-detail { font-size: 11.5px; color: #80848e; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .channel.feed.tuned { background: rgba(87,242,135,.08); color: var(--header); }
 .audio-empty { color: var(--text-muted); font-size: 12px; padding: 4px 8px 8px; line-height: 1.4; }
+.m-lite-note { color: var(--text-faint); font-size: 12px; padding: 18px 8px 8px; line-height: 1.4; }
 .mix { margin: 0 4px 6px 30px; padding: 6px 8px; background: #232428; border-radius: 6px; }
 .mix.own { box-shadow: inset 2px 0 0 #ed4245; }
 .mix-row { display: flex; align-items: center; gap: 4px; }

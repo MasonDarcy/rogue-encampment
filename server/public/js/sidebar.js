@@ -12,6 +12,7 @@ import { ACTIVITY_TYPES, createActivityDialog } from './activities.js';
 import { liveStreams } from './streamsView.js';
 import { sessions, isTuned, listenFeed, stopSession, FEED_KINDS } from './audioHub.js';
 import { mixStrip, runMeters, refreshStats, dragGuard, goLiveDialog } from './audioUi.js';
+import { isMobile } from './mobile.js';
 
 on('audio', () => renderSidebar());
 on('audio-stats', refreshStats);
@@ -23,7 +24,16 @@ export function renderSidebar() {
   const scrollTop = el.querySelector('.channel-list')?.scrollTop ?? 0;
   el.innerHTML = '';
   const filesActive = state.view?.kind === 'files';
-  const list = h('div', { class: 'channel-list' },
+  const list = isMobile() ? h('div', { class: 'channel-list' },
+    // Phones: just the light things (see mobile.js).
+    h('div', { class: 'cat' }, h('span', null, 'Direct Messages'), iconBtn('add', 'New message', () => newDmDialog())),
+    dmEntries(),
+    h('div', { class: 'cat' }, h('span', null, 'Watch')),
+    streamsEntry(),
+    category('Text Channels', 'text'),
+    sortedChannels('text').map(textChannel),
+    h('div', { class: 'm-lite-note' }, 'Games, voice and the rest are on the desktop app.'))
+    : h('div', { class: 'channel-list' },
     h('div', { class: `channel special ${filesActive ? 'active' : ''}`, onclick: () => setView({ kind: 'files', path: '' }) },
       h('span', { class: 'ch-icon' }, icon('folder')), h('span', { class: 'ch-name' }, 'Shared Files')),
     h('div', { class: 'cat' }, h('span', null, 'Direct Messages'), iconBtn('add', 'New message', () => newDmDialog())),

@@ -124,8 +124,11 @@ async function lockKey(priv, pub, kid, usage) {
   return subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: enc.encode(`campfire-dm-wrap/1/${kid}`) }, hk, { name: 'AES-GCM', length: 256 }, false, [usage]);
 }
 
-/** Seal text for everyone in a DM. Returns { envelope, missing: [userIds who have no device key] }. */
-export async function seal(channelId, text) {
+/**
+ * Seal a message for everyone in a DM: its text, and for encrypted attachments each file's
+ * name, type, size and key. Returns { envelope, missing: [userIds who have no device key] }.
+ */
+export async function seal(channelId, text, files = []) {
   const me = await deviceKey(state.me.id);
   const { devices, missing } = await call('dm:keys', { channelId });
   // This device always gets a copy, even if its key hasn't reached the server yet.
@@ -137,7 +140,7 @@ export async function seal(channelId, text) {
   const msgKey = await subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt']);
   const raw = await subtle.exportKey('raw', msgKey);
   const iv = rand(12);
-  const ct = await subtle.encrypt({ name: 'AES-GCM', iv, additionalData: bound(channelId, state.me.id) }, msgKey, enc.encode(JSON.stringify({ t: text })));
+  const ct = await subtle.encrypt({ name: 'AES-GCM', iv, additionalData: bound(channelId, state.me.id) }, msgKey, enc.encode(JSON.stringify(files.length ? { t: text, f: files } : { t: text })));
   const eph = await subtle.generateKey(ECDH, false, ['deriveBits']);
   const keys = {};
   for (const [kid, spki] of targets) {
@@ -192,7 +195,12 @@ function openCached(env, channelId, senderId) {
  */
 export async function openMessage(m) {
   if (m?.e2e) {
-    try { m.content = String((await openCached(m.e2e, m.channelId, m.userId)).t ?? ''); m.sealed = 'ok'; } catch (e) { m.content = ''; m.sealed = e.why ?? 'broken'; }
+    try {
+      const p = await openCached(m.e2e, m.channelId, m.userId);
+      m.content = String(p.t ?? '');
+      m.files = Array.isArray(p.f) ? p.f : [];
+      m.sealed = 'ok';
+    } catch (e) { m.content = ''; m.files = []; m.sealed = e.why ?? 'broken'; }
   }
   if (m?.reply?.e2e) {
     try { m.reply.content = String((await openCached(m.reply.e2e, m.channelId, m.reply.userId)).t ?? '').slice(0, 200); } catch { m.reply.content = ''; m.reply.sealed = true; }
@@ -206,9 +214,9 @@ function warnMissing(missing) {
 }
 
 /** Send a message; in a DM it's sealed first, and the server only ever gets the sealed form. */
-export async function sendMessage({ channelId, content, attachmentIds, replyTo }) {
+export async function sendMessage({ channelId, content, attachmentIds, replyTo, files = [] }) {
   if (!isDmId(channelId)) return call('message:send', { channelId, content, attachmentIds, replyTo });
-  const { envelope, missing } = await seal(channelId, content);
+  const { envelope, missing } = await seal(channelId, content, files);
   warnMissing(missing);
   return call('message:send', { channelId, content: '', e2e: envelope, attachmentIds, replyTo });
 }
@@ -216,9 +224,67 @@ export async function sendMessage({ channelId, content, attachmentIds, replyTo }
 /** Edit one of your messages; in a DM the new text is sealed again. */
 export async function editMessage(m, content) {
   if (!isDmId(m.channelId)) return call('message:edit', { id: m.id, content });
-  const { envelope, missing } = await seal(m.channelId, content);
+  const { envelope, missing } = await seal(m.channelId, content, m.files ?? []); // the files' keys stay with it
   warnMissing(missing);
   return call('message:edit', { id: m.id, content: '', e2e: envelope });
+}
+
+// ---------------- encrypted attachments ----------------
+//
+// A file sent in a DM is encrypted in the sender's app before it's uploaded, so the Pi only ever
+// holds an anonymous blob named "encrypted". Its real name, type, size and key travel inside the
+// sealed message. The file is cut into 1 MiB pieces, each sealed with AES-256-GCM under the
+// file's own random key; each piece's nonce and additional data carry its position and whether
+// it's the last, so pieces can't be dropped, reordered or cut short without it showing.
+
+const CHUNK = 1 << 20;
+const TAG = 16;
+
+function chunkParams(baseIv, i, last) {
+  const iv = new Uint8Array(baseIv);
+  new DataView(iv.buffer).setUint32(8, new DataView(iv.buffer).getUint32(8) ^ i);
+  return { name: 'AES-GCM', iv, additionalData: enc.encode(`campfire-file/1/${i}/${last ? 1 : 0}`) };
+}
+
+/** Encrypt a file. Returns { blob, meta: { name, mime, size, key, iv } } (meta goes in the sealed message). */
+export async function encryptFile(file) {
+  const key = await subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt']);
+  const baseIv = rand(12);
+  const n = Math.max(1, Math.ceil(file.size / CHUNK));
+  const parts = [];
+  for (let i = 0; i < n; i++) {
+    const plain = await file.slice(i * CHUNK, (i + 1) * CHUNK).arrayBuffer();
+    parts.push(await subtle.encrypt(chunkParams(baseIv, i, i === n - 1), key, plain));
+  }
+  return {
+    blob: new Blob(parts, { type: 'application/octet-stream' }),
+    meta: { name: file.name || 'file', mime: file.type || 'application/octet-stream', size: file.size, key: b64(await subtle.exportKey('raw', key)), iv: b64(baseIv) },
+  };
+}
+
+const fileCache = new Map(); // attachment id -> Promise<Blob>
+
+/** Download and decrypt an encrypted attachment. Resolves to a Blob of the real file. */
+export function decryptFile(id, meta) {
+  if (!fileCache.has(id)) {
+    const p = (async () => {
+      const res = await fetch(`/files/${encodeURIComponent(id)}/encrypted?download`);
+      if (!res.ok) throw new Error(`Couldn't fetch the file (${res.status})`);
+      const data = new Uint8Array(await res.arrayBuffer());
+      const key = await subtle.importKey('raw', unb64(meta.key), 'AES-GCM', false, ['decrypt']);
+      const baseIv = unb64(meta.iv);
+      const step = CHUNK + TAG;
+      const n = Math.max(1, Math.ceil(data.length / step));
+      const parts = [];
+      for (let i = 0; i < n; i++) {
+        try { parts.push(await subtle.decrypt(chunkParams(baseIv, i, i === n - 1), key, data.subarray(i * step, (i + 1) * step))); } catch { throw new Error('This file is damaged or was tampered with'); }
+      }
+      return new Blob(parts, { type: meta.mime || 'application/octet-stream' });
+    })();
+    fileCache.set(id, p);
+    p.catch(() => fileCache.delete(id));
+  }
+  return fileCache.get(id);
 }
 
 // ---------------- linking a new device ----------------

@@ -1,5 +1,5 @@
 import { linkPreviews, linkPreviewsOnClick } from './linkPreview.js';
-import { openMessages, sendMessage, editMessage, requestLink } from './e2ee.js';
+import { openMessages, sendMessage, editMessage, requestLink, encryptFile, decryptFile } from './e2ee.js';
 import { isDm, dmName, dmOthers, dmAvatar } from './dms.js';
 import { state, on, call, user, displayName } from './state.js';
 import { settings, setSetting } from './settings.js';
@@ -102,7 +102,51 @@ export function mountChat(container, channelId) {
     return prev && prev.userId === m.userId && !m.reply && m.createdAt - prev.createdAt < GROUP_WINDOW && isSameDay(prev.createdAt, m.createdAt);
   }
 
-  function attachmentEl(a) {
+  // A file sent in an encrypted DM: the Pi holds an anonymous blob; its name, type and key are
+  // in the decrypted message. Pictures, video and sound up to 50 MB open by themselves.
+  const AUTO_OPEN = 50 * 1024 * 1024;
+  function sealedAttachmentEl(a, m) {
+    const meta = m.files?.find((f) => f.id === a.id);
+    if (!meta) {
+      return h('div', { class: 'att-file' }, h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px' } }, icon('file'),
+        h('div', { class: 'meta' }, h('div', { class: 'name' }, '🔒 Encrypted file'), h('div', { class: 'size' }, `${formatSize(a.size)} · can't be opened on this device`))));
+    }
+    const kind = meta.mime.split('/')[0];
+    const media = ['image', 'video', 'audio'].includes(kind) && meta.size <= AUTO_OPEN;
+    const save = async () => {
+      try {
+        const url = URL.createObjectURL(await decryptFile(a.id, meta));
+        const link = h('a', { href: url, download: meta.name });
+        document.body.appendChild(link); link.click(); link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      } catch (e) { toast(e.message, 'error'); }
+    };
+    if (media && kind === 'image') {
+      const img = h('img', { class: 'att-img', alt: meta.name, title: meta.name });
+      decryptFile(a.id, meta).then((b) => { const url = URL.createObjectURL(b); img.src = url; img.onclick = () => lightbox(url, url); }, () => img.replaceWith(h('div', { class: 'msg-locked' }, `🔒 ${meta.name} couldn't be opened`)));
+      img.addEventListener('load', keepBottom);
+      return img;
+    }
+    if (media && kind === 'video') {
+      const v = h('video', { class: 'att-video', controls: true, preload: 'metadata' });
+      decryptFile(a.id, meta).then((b) => { v.src = URL.createObjectURL(b); }, () => {});
+      v.addEventListener('loadedmetadata', keepBottom);
+      return v;
+    }
+    const audio = media && kind === 'audio' ? h('audio', { controls: true, preload: 'none' }) : null;
+    if (audio) decryptFile(a.id, meta).then((b) => { audio.src = URL.createObjectURL(b); }, () => {});
+    return h('div', { class: audio ? 'att-audio' : 'att-file' },
+      h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px' } },
+        icon('file'),
+        h('div', { class: 'meta' },
+          h('a', { class: 'name', href: '#', onclick: (e) => { e.preventDefault(); save(); } }, meta.name),
+          h('div', { class: 'size' }, `${formatSize(meta.size)} · 🔒 end-to-end encrypted`)),
+        h('button', { title: 'Download', class: 'icon-btn', onclick: save }, icon('download'))),
+      audio);
+  }
+
+  function attachmentEl(a, m) {
+    if (m?.e2e) return sealedAttachmentEl(a, m);
     const url = `/files/${a.id}/${encodeURIComponent(a.filename)}`;
     if (a.mime.startsWith('image/')) {
       const img = h('img', { class: 'att-img', src: url, loading: 'lazy', alt: a.filename, title: a.filename, onclick: () => lightbox(url, url) });
@@ -160,7 +204,7 @@ export function mountChat(container, channelId) {
       h('span', { class: 'msg-time', title: new Date(m.createdAt).toLocaleString() }, formatTimestamp(m.createdAt))),
     content,
     m.content ? (m.e2e ? linkPreviewsOnClick(m.content, keepBottom) : linkPreviews(m.content, keepBottom)) : null,
-    m.attachments.length ? h('div', { class: 'attachments' }, m.attachments.map(attachmentEl)) : null,
+    m.attachments.length ? h('div', { class: 'attachments' }, m.attachments.map((a) => attachmentEl(a, m))) : null,
     m.reactions?.length ? reactionsEl(m) : null,
     h('div', { class: 'msg-actions' },
       h('button', { class: 'icon-btn', title: 'Add Reaction', 'aria-label': 'Add Reaction', onclick: (e) => openEmojiPicker(e.currentTarget, (emoji) => react(m, emoji, true)) }, icon('addReaction')),
@@ -461,9 +505,18 @@ export function mountChat(container, channelId) {
         h('div', { class: 'size', style: { fontSize: '12px', color: 'var(--text-muted)' } }, formatSize(file.size)),
         progress,
         iconBtn('trash', 'Remove', () => removePending(p), 'remove'));
-      const up = uploadFile(file, (f) => { bar.style.width = `${Math.round(f * 100)}%`; });
-      p.abort = up.abort;
-      p.promise = up.promise.then((att) => {
+      // In a DM the file is encrypted here first, and only the encrypted blob is uploaded.
+      let up = null;
+      let cancelled = false;
+      p.abort = () => { cancelled = true; up?.abort(); };
+      const ready = isDm(ch)
+        ? encryptFile(file).then(({ blob, meta }) => { p.meta = meta; return new File([blob], 'encrypted', { type: 'application/octet-stream' }); })
+        : Promise.resolve(file);
+      p.promise = ready.then((f) => {
+        if (cancelled) throw new Error('aborted');
+        up = uploadFile(f, (x) => { bar.style.width = `${Math.round(x * 100)}%`; });
+        return up.promise;
+      }).then((att) => {
         p.att = att; p.state = 'done'; progress.classList.add('done'); bar.style.width = '100%';
       }, (err) => {
         p.state = 'error';
@@ -511,7 +564,8 @@ export function mountChat(container, channelId) {
       replyTo = null;
       renderPending();
       renderReplyBar();
-      await sendMessage({ channelId, content, attachmentIds: atts, replyTo: reply?.id });
+      const files = batch.filter((p) => p.state === 'done' && p.meta).map((p) => ({ id: p.att.id, ...p.meta }));
+      await sendMessage({ channelId, content, attachmentIds: atts, replyTo: reply?.id, files });
     } catch (e) {
       toast(e.message, 'error');
       if (!ta.value) ta.value = content;

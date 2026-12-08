@@ -2,12 +2,19 @@
 
 Campfire lives at `~/campfire` on the Pi (`ssh pi`) and runs as the `campfire` systemd
 service, bound to the Pi's ZeroTier address only: **https://10.62.26.175:9443**.
-(Port 8443 on the Pi belongs to the "codec" app, which is port-forwarded to the internet.)
+(Port 8443 belonged to the old "codec" app, retired 2026-12-08.)
 
 - **First time:** copy the code (see `deploy.sh`), set up Showdown (`node showdown/setup.mjs`,
   or copy the built `showdown/` folders and `npm install --omit=dev` in `showdown/server`),
   then on the Pi run `sh ~/campfire/deploy/pi-install.sh` (opens the port on ZeroTier, installs
   the service).
+- **Sandbox:** the service runs locked down (`campfire.service.d/sandbox.conf`, installed on the Pi
+  at `/etc/systemd/system/campfire.service.d/`). It can never gain privileges (no sudo), sees nothing
+  of `/home` except `~/campfire` (read-only), and can only write `server/data` and Showdown's
+  `config`, `databases` and `logs`. **If Campfire needs to write a new place, add a `BindPaths=`
+  line there**, or the write fails with "read-only file system". Install or update it with
+  `sudo cp deploy/campfire.service.d/sandbox.conf /etc/systemd/system/campfire.service.d/ &&
+  sudo systemctl daemon-reload && sudo systemctl restart campfire`.
 - **Switch over from the PC:** `sh deploy/cutover.sh` (stops the PC server, copies `server/data`
   including the TLS certificate, so the fingerprint stays the same, then starts the service).
 - **Ship code changes:** `sh deploy/deploy.sh`.

@@ -300,7 +300,9 @@ const P2P_WHAT = { voice: 'voice call link', arcade: 'Arcade game stream', feed:
 // marks it as checked (or 24 hours pass). Nothing here can see inside anyone's computer.
 
 const ALERT_TTL = 24 * 3600_000;
-const SCAN_WINDOW = 60_000, SCAN_PORTS = 10;
+// The firewall logs only ~3 refusals a minute (bursts of 10), shared by everyone, so a scan shows up as
+// a trickle: count distinct ports over 10 minutes.
+const SCAN_WINDOW = 10 * 60_000, SCAN_PORTS = 6;
 const GUESS_WINDOW = 10 * 60_000, GUESS_FAILS = 5;
 const FLOOD_WINDOW = 60_000, FLOOD_CONNS = 150;
 const DAY = 24 * 3600_000;
@@ -349,10 +351,10 @@ export function parseFirewall(line) {
 }
 function noteRefused(ip, port, proto) {
   const list = recentOnly(push(refused, ip, { at: Date.now(), port, proto }), DAY);
-  const minute = list.filter((r) => Date.now() - r.at < SCAN_WINDOW);
-  const ports = [...new Set(minute.map((r) => r.port).filter(Boolean))];
+  const recent = list.filter((r) => Date.now() - r.at < SCAN_WINDOW);
+  const ports = [...new Set(recent.map((r) => r.port).filter(Boolean))];
   if (ports.length >= SCAN_PORTS) {
-    raise(ip, 'scan', `${deviceName(ip)} tried ${ports.length} different closed ports on the Pi within a minute (${ports.sort((a, b) => a - b).slice(0, 8).join(', ')}${ports.length > 8 ? '…' : ''}). That's what a port scan looks like.`);
+    raise(ip, 'scan', `${deviceName(ip)} tried ${ports.length} different closed ports on the Pi within 10 minutes (${ports.sort((a, b) => a - b).slice(0, 8).join(', ')}${ports.length > 8 ? '…' : ''}). That's what a port scan looks like.`);
   } else {
     noteOnce('refused', ip, 10 * 60_000, () => netlog('refused', `The Pi's firewall refused ${deviceName(ip)} on ${proto ?? ''} port ${port ?? '?'}`, { lvl: 'traffic', ips: [ip] }));
   }

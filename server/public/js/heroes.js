@@ -25,7 +25,7 @@ const CLASSES = ['amazon', 'assassin', 'barbarian', 'druid', 'necromancer', 'sor
 export const heroOf = (u) => (u && HEROES[u.hero] ? u.hero : CLASSES[(u?.id ?? 0) % CLASSES.length]);
 
 const art = {};
-function loadHero(name) {
+export function loadHero(name) {
   art[name] ??= (async () => {
     const meta = await (await fetch(`/diorama/${name}.json`)).json();
     const img = new Image();

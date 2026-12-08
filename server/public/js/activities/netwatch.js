@@ -1,5 +1,6 @@
 import { h, add } from '../util.js';
 import { skinPicker } from './termSkins.js';
+import { HEROES, heroOf, loadHero } from '../heroes.js';
 
 /**
  * NET//WATCH: a live map of the ZeroTier network and what Campfire is sending across it, with a
@@ -23,6 +24,7 @@ const FLOW = {
   tcp: { label: 'OTHER SERVICE', c: 'pd', what: 'A connection to something on the Pi that isn\'t Campfire: SSH (a remote terminal login, which is how updates get deployed) or another app. Only the fact that it\'s open is shown here, not how much goes over it.', sees: 'Not Campfire\'s business: another program on the Pi handles it.' },
   'p2p-voice': { label: 'VOICE / VIDEO · DIRECT', c: 'ok', what: 'Voice, cameras and screen shares go straight between the two computers (WebRTC), encrypted with DTLS-SRTP inside ZeroTier\'s own encryption. Everyone in a call has a direct line to everyone else (a "mesh"). The Pi only passed along the introductions.', sees: 'The Pi can\'t see or hear this: it never goes through it.' },
   'p2p-arcade': { label: 'GAME STREAM · DIRECT', c: 'hot', what: 'The Arcade host\'s computer runs the emulator and streams the picture and sound straight to each player. Players send their button presses back over a tiny data channel on the same link. Going direct keeps the lag down.', sees: 'The Pi never sees the stream: it only helped the two computers find each other.' },
+  'p2p-pcgame': { label: 'PC GAME · ITS OWN LINK', c: 'warn', what: 'A PC game started from the Arcade, like Diddy Kong Racing (DKR-R). It is its own program: it finds the other players through its own website lobby and then connects them with its own encrypted WebRTC link. That link might go over ZeroTier or straight over the internet, whichever route the game finds first. The line goes from whoever started the game to each player who joined; the game may also link players to each other.', sees: 'Neither the Pi nor the Campfire app can see or measure this traffic: it belongs to the game. That is why this line has no speed and no dots, only who is playing with whom.' },
   'p2p-feed': { label: 'LIVE FEED · DIRECT', c: 'ok', what: 'A live audio feed (a guitar, a movie\'s sound...), sent straight from the broadcaster to each listener as high-quality Opus audio.', sees: 'The Pi never hears it.' },
 };
 const flowKey = (f) => (f.b === 'pi' ? f.kind : `p2p-${f.kind}`);
@@ -61,6 +63,9 @@ const EXPLAIN = {
   'showdown-open': 'Connected to Pokémon Showdown\'s battle server, which runs on the Pi. Every move goes through the Pi, so both players see the same battle.',
   'showdown-close': 'Left Showdown.',
   transfer: 'A big transfer between someone\'s app and the Pi: a file, a game, a save, or the app loading itself for the first time. Only the size is recorded.',
+  'pcgame-start': 'Someone launched a PC game from the Arcade. Campfire only starts the program and tells everyone who is playing; the game does its own networking from there.',
+  'pcgame-join': 'Another player joined the PC game. NET//WATCH draws a line between them, but the traffic itself is invisible to Campfire.',
+  'pcgame-end': 'The PC game session ended.',
   'p2p-start': 'Two computers started sending data straight to each other, skipping the Pi. ZeroTier gives every pair of devices a direct, encrypted route, so no relay server is needed. (Direct links only show while someone has NET//WATCH open, because each app reports its own.)',
   'p2p-end': 'That direct link closed. The total only counts the time someone was watching.',
   label: 'A device on the network was given a name, so everyone knows what it is.',
@@ -138,14 +143,15 @@ export function mount(container, ctx) {
     const devs = tick.devices, online = devs.filter((d) => d.users.length);
     const direct = tick.flows.filter((f) => f.b !== 'pi');
     const toPi = tick.flows.filter((f) => f.b === 'pi' && f.up != null).reduce((s, f) => s + f.up + f.down, 0);
-    const p2pRate = direct.reduce((s, f) => s + f.up + f.down, 0);
+    const measured = direct.filter((f) => f.up != null);
+    const p2pRate = measured.reduce((s, f) => s + f.up + f.down, 0);
     const unknown = devs.filter(isUnknown).length;
     const stat = (k, v, sub, cls = '') => h('div', { class: `nw-stat ${cls}` }, h('small', null, k), h('b', null, String(v)), sub ? h('i', null, sub) : null);
     add(stats,
       stat('DEVICES', devs.length, `${online.length} running Campfire`),
       stat('PEOPLE ON', new Set(devs.flatMap((d) => d.users)).size, `${Object.values(people()).filter((p) => p.voice).length} in voice`),
       stat('TO/FROM THE PI', bps(toPi), tick.server.rate ? `ZeroTier adapter ${bps(tick.server.rate.rx + tick.server.rate.tx)}` : 'Campfire only'),
-      stat('DIRECT LINKS', direct.length, direct.length ? bps(p2pRate) : 'none right now', direct.length ? 'ok' : ''),
+      stat('DIRECT LINKS', direct.length, measured.length ? bps(p2pRate) : direct.length ? 'PC game: not measurable' : 'none right now', direct.length ? 'ok' : ''),
       unknown ? stat('UNKNOWN', unknown, 'devices nobody has named', 'warn') : stat('SECURITY', 'OK', ((n) => `${n} warning${n === 1 ? '' : 's'} today`)(log.filter((e) => e.lvl === 'warn' && Date.now() - e.at < 86400000).length)));
   }
 
@@ -245,7 +251,7 @@ export function mount(container, ctx) {
       g.strokeStyle = e.color;
       g.globalAlpha = selected ? 1 : sel && !touch ? 0.18 : rate > 500 ? 0.75 : 0.4;
       g.lineWidth = selected ? 2.5 : f.b !== 'pi' ? 1.8 : 1.2;
-      if (f.kind === 'tcp') g.setLineDash([4, 4]);
+      if (f.kind === 'tcp' || f.kind === 'pcgame') g.setLineDash([4, 4]);
       if (f.b !== 'pi') glow(e.color, 6);
       g.beginPath(); g.moveTo(e.from.x, e.from.y); g.quadraticCurveTo(e.ctrl.x, e.ctrl.y, e.to.x, e.to.y); g.stroke();
       g.restore();
@@ -278,7 +284,7 @@ export function mount(container, ctx) {
       const f = e.f, rate = (f.up ?? 0) + (f.down ?? 0);
       if (f.b === 'pi' && rate < 2000 && !(sel?.t === 'flow' && sel.id === e.id)) continue;
       const m = at(e, 0.5);
-      const text = `${FLOW[flowKey(f)]?.label.split(' ·')[0] ?? f.kind}${f.up != null ? ` ${bps(rate)}` : ''}`;
+      const text = `${f.title ?? FLOW[flowKey(f)]?.label.split(' ·')[0] ?? f.kind}${f.up != null ? ` ${bps(rate)}` : ''}`;
       g.save();
       g.fillStyle = C.bg; const w = g.measureText(text).width + 8;
       g.fillRect(m.x - w / 2, m.y - 8, w, 16);
@@ -311,9 +317,48 @@ export function mount(container, ctx) {
       const unknown = isUnknown(d), on = d.users.length > 0;
       const color = unknown ? C.warn : on ? C.p : C.pd;
       const sub = on ? [...new Set(d.clients.map((c) => c.client))].join(' + ') : d.neigh === 'FAILED' ? 'not answering' : 'on network, no app';
+      // Their characters stand on the top edge of the box, at the left.
+      (on ? d.users : d.seenIds ?? []).slice(0, 3).forEach((uid, k) => drawHero(uid, n.x - n.w / 2 + 16 + k * 24, n.y - n.h / 2 + 1, 34, !on, on ? C.p : C.pd));
       box(n, [[devName(d), unknown ? C.warn : on ? C.pb : C.p, true], [`${d.ip} · ${sub}`, C.pd]], color, { strong: sel?.t === 'dev' && sel.ip === d.ip, dim: !on && !unknown, blink: unknown });
     }
     if (!tick) { g.fillStyle = C.pd; g.textAlign = 'center'; g.fillText('> scanning the network…', cx, cy); }
+  }
+
+  // ---------------- characters standing on each computer ----------------
+  // Everyone's character from the member list, tinted to the skin: idling while their app is open,
+  // standing still and dim when it isn't.
+  const heroArt = new Map();
+  const tint = document.createElement('canvas');
+  function heroImg(name) {
+    if (!heroArt.has(name)) { heroArt.set(name, null); loadHero(name).then((a) => heroArt.set(name, a)); }
+    return heroArt.get(name);
+  }
+  function drawHero(uid, x, footY, height, still, color) {
+    const name = heroOf(ctx.user(uid) ?? { id: uid });
+    const A = heroImg(name);
+    if (!A) return;
+    const { meta, img } = A;
+    const anim = meta.anims.idle;
+    const [cw, ch] = meta.cell;
+    const [ax, ay] = meta.anchor ?? [cw / 2, ch];
+    const frame = still ? 0 : Math.floor((performance.now() / 1000) * HEROES[name].fps + uid * 0.37) % anim.frames;
+    const s = (height / Math.max(ay, 70)) * (cw > 120 ? 0.85 : 1);
+    const dir = Math.min(meta.dirs <= 1 ? 0 : Math.round(meta.dirs / 8), meta.dirs - 1);
+    const w = Math.max(1, Math.ceil(cw * s)), hh = Math.max(1, Math.ceil(ch * s));
+    if (tint.width !== w || tint.height !== hh) { tint.width = w; tint.height = hh; }
+    const t = tint.getContext('2d');
+    t.globalCompositeOperation = 'source-over';
+    t.clearRect(0, 0, w, hh);
+    t.imageSmoothingEnabled = s < 1;
+    t.drawImage(img, (anim.col + frame) * cw, dir * ch, cw, ch, 0, 0, w, hh);
+    if (!C.paper) {
+      t.globalCompositeOperation = 'source-atop';
+      t.globalAlpha = 0.55; t.fillStyle = color; t.fillRect(0, 0, w, hh); t.globalAlpha = 1;
+    }
+    g.save();
+    g.globalAlpha = still ? 0.45 : 0.95;
+    g.drawImage(tint, Math.round(x - ax * s), Math.round(footY - ay * s));
+    g.restore();
   }
 
   // ---------------- picking things on the map ----------------
@@ -397,7 +442,7 @@ export function mount(container, ctx) {
       unknown ? h('div', { class: 'nw-warnbox' }, 'Nobody has said what this is, and it isn\'t running Campfire. It\'s on your ZeroTier network, so someone approved it in ZeroTier Central: probably a friend\'s phone, another computer, or a server. If nobody recognises it, remove it in ZeroTier Central.') : null,
       ...d.clients.map((c) => {
         const p = people()[c.uid] ?? {};
-        const doing = [p.voice ? `voice in #${p.voice}${p.cam ? ' + camera' : ''}${p.screen ? ' + screen share' : ''}` : null, ...(p.acts ?? []).map((a) => `${a.type} "${a.name}"`)].filter(Boolean);
+        const doing = [p.voice ? `voice in #${p.voice}${p.cam ? ' + camera' : ''}${p.screen ? ' + screen share' : ''}` : null, p.pc ? `playing ${p.pc}` : null, ...(p.acts ?? []).map((a) => `${a.type} "${a.name}"`)].filter(Boolean);
         return h('div', { class: 'nw-person' }, h('b', null, pname(c.uid)), h('i', null, ` · ${c.client} · connected ${dur(Date.now() - c.since)} ago`),
           h('div', { class: 'nw-dim' }, doing.length ? `doing: ${doing.join(', ')}` : 'idle'));
       }),
@@ -413,6 +458,7 @@ export function mount(container, ctx) {
     add(side,
       h('h2', { class: `nw-h2 c-${info.c}` }, info.label),
       h('div', { class: 'nw-between' }, `${A} (${f.a}) ⇄ ${B}`),
+      f.title ? kv('GAME', f.title) : null,
       f.service ? kv('SERVICE', `${f.service}${f.inbound ? ' on the Pi' : ` on ${f.a}`}`) : null,
       f.up != null ? kv(`${A} → ${B}`, bps(f.up)) : null,
       f.up != null ? kv(`${B} → ${A}`, bps(f.down)) : null,

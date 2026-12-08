@@ -328,7 +328,10 @@ function tick() {
   const people = {};
   const person = (uid) => (people[uid] ??= { voice: null, cam: false, screen: false, acts: [] });
   for (const v of sources.voice()) Object.assign(person(v.userId), { voice: sources.channelName(v.channelId), cam: !!v.camera, screen: !!v.screen, muted: !!v.muted });
-  for (const a of sources.activities()) for (const uid of a.uids) person(uid).acts.push({ type: a.type, name: a.name });
+  for (const a of sources.activities()) {
+    for (const uid of a.uids) person(uid).acts.push({ type: a.type, name: a.name });
+    for (const uid of a.pc?.players ?? []) person(uid).pc = a.pc.title;
+  }
   for (const uid of Object.keys(people)) people[uid].name = nameOf(Number(uid));
 
   const devices = new Map();
@@ -354,13 +357,29 @@ function tick() {
   }
   const flows = [...toPi.values()];
   for (const t of tcpPrev.values()) { D(t.ip); flows.push({ a: t.ip, b: 'pi', kind: 'tcp', service: t.service, port: t.port, inbound: t.inbound, n: t.n, up: null, down: null }); }
+  // PC games launched from the Arcade (DKR-R) connect players by themselves, outside Campfire:
+  // draw who's playing with whom, from whoever started it to each other player. No byte counts.
+  const ipsNow = userIps();
+  for (const a of sources.activities()) {
+    const pc = a.pc;
+    if (!pc || pc.players.length < 2) continue;
+    const lead = pc.players.includes(pc.by) ? pc.by : pc.players[0];
+    const la = ipsNow.get(lead)?.[0];
+    for (const uid of pc.players) {
+      const ip = ipsNow.get(uid)?.[0];
+      if (uid === lead || !la || !ip || ip === la) continue;
+      D(la); D(ip);
+      flows.push({ a: la, b: ip, kind: 'pcgame', title: pc.title, since: pc.startedAt, up: null, down: null });
+    }
+  }
   for (const l of p2p.values()) if (!l.fresh) {
     D(l.a); D(l.b);
     flows.push({ a: l.a, b: l.b, kind: l.tag, kinds: [...l.kinds], up: l.ab, down: l.ba, since: l.since, bytes: l.bytes });
   }
   for (const d of devices.values()) {
     d.users = [...new Set(d.clients.map((c) => c.uid))];
-    d.seen = (known.devices[d.ip]?.users ?? []).map(nameOf);
+    d.seenIds = known.devices[d.ip]?.users ?? [];
+    d.seen = d.seenIds.map(nameOf);
   }
 
   lastTick = {

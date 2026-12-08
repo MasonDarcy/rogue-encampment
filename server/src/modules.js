@@ -58,7 +58,7 @@ const publicModule = (m) => ({ id: m.id, type: m.type, name: m.name, createdBy: 
 export function attachModules(io) {
   /** In-memory instances for modules someone has open: id -> { row, type, members: Map(socketId -> userId), data } */
   const live = new Map();
-  sources.activities = () => [...live.values()].map((i) => ({ type: i.row.type, name: i.row.name, uids: [...new Set(i.members.values())] }));
+  sources.activities = () => [...live.values()].map((i) => ({ type: i.row.type, name: i.row.name, uids: [...new Set(i.members.values())], pc: i.row.type === 'arcade' ? i.data?.pc ?? null : null }));
   /** Short public summary per activity (e.g. what's playing), shown in everyone's sidebar. */
   const info = new Map();
 

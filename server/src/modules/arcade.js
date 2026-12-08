@@ -29,6 +29,7 @@
  *                                            launch it). The Arcade just shows who's playing.
  */
 import fs from 'node:fs';
+import { netlog, nameOf } from '../netwatch.js';
 import path from 'node:path';
 import { DATA_DIR } from '../config.js';
 import { getSave } from '../arcadeSaves.js';
@@ -148,6 +149,7 @@ export const arcadeType = {
         if (!d.pc) {
           d.pc = { game: op.game, title, by: user.id, startedAt: Date.now(), players: [] };
           event(inst, `{${user.id}} started ${title}`, 'start');
+          netlog('pcgame-start', `${nameOf(user.id)} started ${title} (a PC game) from the Arcade`, { uid: user.id });
         }
         if (!d.pc.players.includes(user.id)) d.pc.players.push(user.id);
         break;
@@ -158,16 +160,18 @@ export const arcadeType = {
         if (d.pc.players.length >= 12) fail('The game is full here');
         d.pc.players.push(user.id);
         event(inst, `{${user.id}} joined ${d.pc.title}`, 'info');
+        netlog('pcgame-join', `${nameOf(user.id)} joined ${d.pc.title} with ${d.pc.players.filter((u) => u !== user.id).map(nameOf).join(', ')}`, { uid: user.id });
         break;
       case 'pcLeave':
         if (!d.pc?.players.includes(user.id)) return null;
         d.pc.players = d.pc.players.filter((u) => u !== user.id);
-        if (!d.pc.players.length) { event(inst, `${d.pc.title} is over`, 'info'); d.pc = null; }
+        if (!d.pc.players.length) { event(inst, `${d.pc.title} is over`, 'info'); netlog('pcgame-end', `${d.pc.title} is over (everyone left)`, { uid: user.id }); d.pc = null; }
         break;
       case 'pcEnd':
         if (!d.pc) return null;
         if (!d.pc.players.includes(user.id) && !user.isAdmin) fail('Only a player can end it');
         event(inst, `{${user.id}} ended ${d.pc.title}`, 'info');
+        netlog('pcgame-end', `${nameOf(user.id)} ended ${d.pc.title} after ${Math.max(1, Math.round((Date.now() - d.pc.startedAt) / 60000))} min`, { uid: user.id });
         d.pc = null;
         break;
       case 'host': {

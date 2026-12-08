@@ -1,5 +1,5 @@
 import { linkPreviews, linkPreviewsOnClick } from './linkPreview.js';
-import { openMessages, sendMessage, editMessage, requestLink, encryptFile, decryptFile } from './e2ee.js';
+import { openMessages, sendMessage, editMessage, requestLink, encryptFile, decryptFile, safetyCode, verifiedCode, setVerified, newDevices, markDevicesSeen, formatKid, deviceName } from './e2ee.js';
 import { isDm, dmName, dmOthers, dmAvatar } from './dms.js';
 import { state, on, call, user, displayName } from './state.js';
 import { settings, setSetting } from './settings.js';
@@ -9,7 +9,7 @@ import { openEmojiPicker } from './emojiPicker.js';
 import { searchEmoji, replaceShortcodes, isOnlyEmoji, noteEmoji } from './emoji.js';
 import { renderMarkdown, stripMarkdown } from './markdown.js';
 import { uploadFile } from './api.js';
-import { lightbox, confirmDialog, contextMenu } from './ui.js';
+import { lightbox, confirmDialog, contextMenu, openModal } from './ui.js';
 import { showProfile } from './members.js';
 import { isMention } from './app.js';
 
@@ -34,6 +34,63 @@ export function mountChat(container, channelId) {
   const scroller = h('div', { class: 'chat-scroller' }, messagesEl);
   const replySlot = h('div');
   const lockSlot = h('div');
+  const noticeSlot = h('div');
+  let shieldBtn = null;
+
+  // ---- safety code and new-device notices (DMs) ----
+  let lastSafetyCheck = 0;
+  async function refreshSafety() {
+    if (!isDm(ch)) return;
+    lastSafetyCheck = Date.now();
+    try {
+      const { code, added } = await newDevices(channelId);
+      const verified = verifiedCode(channelId);
+      const changed = !!verified && verified !== code;
+      if (shieldBtn) {
+        shieldBtn.classList.toggle('verified', verified === code);
+        shieldBtn.classList.toggle('changed', changed);
+        shieldBtn.title = verified === code ? 'Safety code verified' : changed ? 'The safety code changed since you verified it' : 'Safety code';
+      }
+      noticeSlot.innerHTML = '';
+      if (!added.length && !changed) return;
+      const lines = added.map((d) => h('div', null, `🔑 ${d.userId === state.me.id ? 'You' : displayName(d.userId)} added a new device: ${deviceName(d.ua)}, ${new Date(d.createdAt).toLocaleDateString()}.`));
+      if (changed) lines.push(h('div', null, '⚠ The safety code changed since you verified it. Compare it again before trusting new messages.'));
+      noticeSlot.appendChild(h('div', { class: `e2e-notice ${changed ? 'warn' : ''}` },
+        h('div', { class: 'e2e-notice-text' }, lines),
+        h('button', { class: 'btn', onclick: () => openSafety() }, 'Safety code'),
+        h('button', { class: 'btn btn-link', onclick: async () => { await markDevicesSeen(channelId); noticeSlot.innerHTML = ''; } }, 'Got it')));
+    } catch (e) { console.warn('safety code:', e.message); }
+  }
+
+  async function openSafety() {
+    let res;
+    try { res = await safetyCode(channelId, true); } catch (e) { toast(e.message, 'error'); return; }
+    const { code, history } = res;
+    const c = state.channels.get(channelId);
+    const verified = verifiedCode(channelId) === code;
+    const people = [...new Set([state.me.id, ...(c?.members ?? [])])];
+    openModal({
+      title: 'Safety code',
+      body: h('div', null,
+        h('p', null, `Compare this code with ${dmName(c)}, in person or on a voice call. If yours match, your messages are only locked to the devices listed below: nobody, the Pi included, has slipped in a device of their own.`),
+        h('div', { class: 'e2e-code' }, code),
+        h('p', { class: 'hint' }, 'The code changes whenever someone here adds a device. You\'ll see a notice when that happens, and can compare again.'),
+        h('div', { class: 'e2e-devlist' }, people.map((uid) => {
+          const devs = history.filter((d) => d.userId === uid);
+          return h('div', { class: 'e2e-devgroup' },
+            h('div', { class: 'e2e-devwho' }, uid === state.me.id ? 'You' : displayName(uid)),
+            devs.length
+              ? devs.map((d) => h('div', { class: 'e2e-dev' }, h('span', null, deviceName(d.ua)), h('code', null, formatKid(d.kid)), h('span', { class: 'hint' }, `added ${new Date(d.createdAt).toLocaleDateString()}${d.active ? '' : ' · signed out'}`)))
+              : h('div', { class: 'hint' }, 'No device with a DM key yet'));
+        }))),
+      actions: [
+        { label: 'Close', kind: 'link' },
+        verified
+          ? { label: 'Unmark as verified', onClick: () => { setVerified(channelId, null); refreshSafety(); } }
+          : { label: 'Codes match: mark as verified', kind: 'primary', onClick: async () => { setVerified(channelId, code); await markDevicesSeen(channelId); refreshSafety(); toast('Marked as verified', 'success'); } },
+      ],
+    });
+  }
   // In a DM with messages this device can't open (it was signed in after they were sent).
   function renderLockBar() {
     const n = isDm(ch) ? cache.list.filter((m) => m.sealed === 'not-for-device').length : 0;
@@ -69,7 +126,7 @@ export function mountChat(container, channelId) {
     ta.dispatchEvent(new Event('input'));
     if (!document.body.classList.contains('mobile')) ta.focus();
   }
-  const composerWrap = h('div', { class: 'composer-wrap' }, lockSlot, replySlot, pendingSlot, composer, typingEl);
+  const composerWrap = h('div', { class: 'composer-wrap' }, noticeSlot, lockSlot, replySlot, pendingSlot, composer, typingEl);
   const chat = h('div', { class: 'chat' }, scroller, composerWrap);
   add(container, header, chat);
 
@@ -82,7 +139,9 @@ export function mountChat(container, channelId) {
         h('span', { class: 'ch-icon dm-head' }, dmAvatar(c, 24)),
         h('span', { class: 'title' }, dmName(c)),
         h('span', { class: 'topic' }, dmOthers(c).length > 1 ? `Group message · ${c.members.length} people` : 'Direct message'),
-        h('span', { class: 'spacer' }));
+        h('span', { class: 'spacer' }),
+        shieldBtn = iconBtn('shield', 'Safety code', () => openSafety(), 'e2e-shield'));
+      refreshSafety();
       ta.placeholder = `Message @${dmName(c)}`;
       return;
     }
@@ -203,6 +262,7 @@ export function mountChat(container, channelId) {
       h('span', { class: 'msg-author', style: { color: u?.color }, onclick: (e) => showProfile(m.userId, e.currentTarget.getBoundingClientRect()) }, u?.displayName ?? 'Unknown'),
       h('span', { class: 'msg-time', title: new Date(m.createdAt).toLocaleString() }, formatTimestamp(m.createdAt))),
     content,
+    m.signed === 'bad' ? h('div', { class: 'msg-forged', title: 'Its signature doesn\'t check out against the devices in this conversation\'s safety code' }, `⚠ Couldn't confirm this came from ${displayName(m.userId)}'s own device. Don't trust it.`) : null,
     m.content ? (m.e2e ? linkPreviewsOnClick(m.content, keepBottom) : linkPreviews(m.content, keepBottom)) : null,
     m.attachments.length ? h('div', { class: 'attachments' }, m.attachments.map((a) => attachmentEl(a, m))) : null,
     m.reactions?.length ? reactionsEl(m) : null,
@@ -606,6 +666,7 @@ export function mountChat(container, channelId) {
   cleanups.push(
     on('message:new', (m) => {
       if (m.channelId !== channelId || !cache.loaded) return;
+      if (isDm(ch) && Date.now() - lastSafetyCheck > 20_000) refreshSafety();
       if (typingUsers.has(m.userId)) { clearTimeout(typingUsers.get(m.userId)); typingUsers.delete(m.userId); renderTyping(); }
       if (messagesEl.querySelector(`.msg[data-id="${m.id}"]`)) return;
       appendMessage(m);

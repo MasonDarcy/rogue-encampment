@@ -49,6 +49,8 @@ const rand = (n) => crypto.getRandomValues(new Uint8Array(n));
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 const ECDH = { name: 'ECDH', namedCurve: 'P-256' };
+const ECDSA = { name: 'ECDSA', namedCurve: 'P-256' };
+const SIGN = { name: 'ECDSA', hash: 'SHA-256' };
 
 /** The short code for a public key: first 16 hex digits of its SHA-256, in fours (matches the server's). */
 export async function fingerprint(spkiB64) {
@@ -77,6 +79,11 @@ async function loadKey(userId) {
     const pair = await subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveKey', 'deriveBits']);
     const spki = b64(await subtle.exportKey('spki', pair.publicKey));
     rec = { privateKey: pair.privateKey, publicKey: pair.publicKey, spki, createdAt: Date.now() };
+  }
+  // The second key, for signing what this device sends (devices from before signing get one now).
+  if (!rec.signPrivateKey) {
+    const pair = await subtle.generateKey(ECDSA, false, ['sign', 'verify']);
+    rec = { ...rec, signPrivateKey: pair.privateKey, signSpki: b64(await subtle.exportKey('spki', pair.publicKey)) };
     await tx('readwrite', (s) => s.put(rec, id));
   }
   const fp = await fingerprint(rec.spki);
@@ -88,7 +95,7 @@ async function loadKey(userId) {
 export async function initDeviceKey(userId) {
   try {
     const k = await deviceKey(userId);
-    await api.post('/api/devices/key', { publicKey: k.spki });
+    await api.post('/api/devices/key', { publicKey: k.spki, signKey: k.signSpki });
     return k;
   } catch (e) {
     console.warn('DM key:', e.message);
@@ -116,6 +123,36 @@ export const myFingerprint = () => current?.fingerprint ?? null;
 // The server stores the result and can't open any of it.
 
 const isDmId = (channelId) => state.channels.get(channelId)?.type === 'dm';
+// What the sending device signs: the DM, the sender, the one-off key, the nonce and the
+// ciphertext. (Not the list of locked copies: copies get added later for linked devices, and
+// a wrong copy can't open the signed ciphertext anyway.)
+const signed = (channelId, senderId, env) => enc.encode(`campfire-dm-sig/1/${channelId}/${senderId}/${env.eph}/${env.iv}/${env.ct}`);
+
+// ---- who's in a DM, device by device ----
+const dmKeyCache = new Map(); // channelId -> Promise<{ devices, history, missing }>
+export function dmDevices(channelId, fresh = false) {
+  if (fresh || !dmKeyCache.has(channelId)) {
+    const p = call('dm:keys', { channelId });
+    dmKeyCache.set(channelId, p);
+    p.catch(() => dmKeyCache.delete(channelId));
+  }
+  return dmKeyCache.get(channelId);
+}
+
+/**
+ * Did the sender's own device seal this? 'ok', 'old' (sent before messages were signed) or
+ * 'bad' (not signed by a device of the sender's that this DM's safety code covers).
+ */
+async function checkSender(env, channelId, senderId) {
+  if (!env.sig || !env.from) return 'old';
+  const find = async (fresh) => (await dmDevices(channelId, fresh)).history.find((d) => d.kid === env.from);
+  const dev = (await find(false)) ?? (await find(true));
+  if (!dev || dev.userId !== senderId || (await fingerprint(dev.spki)).replace(/ /g, '') !== env.from) return 'bad';
+  try {
+    const pub = await subtle.importKey('spki', unb64(dev.sign), ECDSA, false, ['verify']);
+    return (await subtle.verify(SIGN, pub, unb64(env.sig), signed(channelId, senderId, env))) ? 'ok' : 'bad';
+  } catch { return 'bad'; }
+}
 const bound = (channelId, senderId) => enc.encode(`campfire-dm/1/${channelId}/${senderId}`);
 
 async function lockKey(priv, pub, kid, usage) {
@@ -130,7 +167,9 @@ async function lockKey(priv, pub, kid, usage) {
  */
 export async function seal(channelId, text, files = []) {
   const me = await deviceKey(state.me.id);
-  const { devices, missing } = await call('dm:keys', { channelId });
+  const keyset = await call('dm:keys', { channelId });
+  const { devices, missing } = keyset;
+  dmKeyCache.set(channelId, Promise.resolve(keyset));
   // This device always gets a copy, even if its key hasn't reached the server yet.
   const targets = new Map([[me.kid, me.spki]]);
   for (const d of devices) {
@@ -148,10 +187,9 @@ export async function seal(channelId, text, files = []) {
     const wiv = rand(12);
     keys[kid] = { iv: b64(wiv), w: b64(await subtle.encrypt({ name: 'AES-GCM', iv: wiv }, await lockKey(eph.privateKey, pub, kid, 'encrypt'), raw)) };
   }
-  return {
-    envelope: { v: 1, eph: b64(await subtle.exportKey('spki', eph.publicKey)), iv: b64(iv), ct: b64(ct), keys },
-    missing: missing.filter((u) => u !== state.me.id),
-  };
+  const env = { v: 1, eph: b64(await subtle.exportKey('spki', eph.publicKey)), iv: b64(iv), ct: b64(ct), keys, from: me.kid };
+  env.sig = b64(await subtle.sign(SIGN, me.signPrivateKey, signed(channelId, state.me.id, env)));
+  return { envelope: env, missing: missing.filter((u) => u !== state.me.id) };
 }
 
 class Locked extends Error {
@@ -176,7 +214,7 @@ async function open(env, channelId, senderId) {
     const raw = await unlockKey(env, me);
     const msgKey = await subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
     const pt = await subtle.decrypt({ name: 'AES-GCM', iv: unb64(env.iv), additionalData: bound(channelId, senderId) }, msgKey, unb64(env.ct));
-    return JSON.parse(dec.decode(pt));
+    return { ...JSON.parse(dec.decode(pt)), from: await checkSender(env, channelId, senderId).catch(() => 'unknown') };
   } catch { throw new Locked('broken'); }
 }
 function openCached(env, channelId, senderId) {
@@ -200,6 +238,7 @@ export async function openMessage(m) {
       m.content = String(p.t ?? '');
       m.files = Array.isArray(p.f) ? p.f : [];
       m.sealed = 'ok';
+      m.signed = p.from; // 'ok' | 'old' | 'bad' | 'unknown' (couldn't check right now)
     } catch (e) { m.content = ''; m.files = []; m.sealed = e.why ?? 'broken'; }
   }
   if (m?.reply?.e2e) {
@@ -227,6 +266,45 @@ export async function editMessage(m, content) {
   const { envelope, missing } = await seal(m.channelId, content, m.files ?? []); // the files' keys stay with it
   warnMissing(missing);
   return call('message:edit', { id: m.id, content: '', e2e: envelope });
+}
+
+// ---------------- safety codes ----------------
+//
+// Every device of everyone in a DM, signed-out ones too, boiled down to 30 digits. Two people
+// who see the same code know their apps are locking messages to the same devices, so nobody
+// (the Pi included) has slipped in a device of their own. It changes whenever someone adds one.
+
+const formatKid = (kid) => kid.match(/.{4}/g).join(' ');
+export { formatKid };
+
+export async function safetyCode(channelId, fresh = false) {
+  const keyset = await dmDevices(channelId, fresh);
+  for (const d of keyset.history) if ((await fingerprint(d.spki)).replace(/ /g, '') !== d.kid) throw new Error('The server sent a device list that doesn’t add up');
+  const lines = keyset.history.map((d) => `${d.userId}|${d.spki}|${d.sign}`).sort().join('\n');
+  const hash = new DataView(await subtle.digest('SHA-256', enc.encode(`campfire-safety/1\n${lines}`)));
+  const groups = [];
+  for (let i = 0; i < 6; i++) groups.push(String(hash.getUint32(i * 4) % 100000).padStart(5, '0'));
+  return { code: groups.join(' '), history: keyset.history };
+}
+
+const verifiedKey = (channelId) => `campfire.e2e.verified.${channelId}`;
+const seenKey = (channelId) => `campfire.e2e.seen.${channelId}`;
+export const verifiedCode = (channelId) => localStorage.getItem(verifiedKey(channelId));
+export function setVerified(channelId, code) {
+  if (code) localStorage.setItem(verifiedKey(channelId), code); else localStorage.removeItem(verifiedKey(channelId));
+}
+/** Devices added to a DM since you last looked (the first look just remembers them). */
+export async function newDevices(channelId) {
+  const { code, history } = await safetyCode(channelId, true);
+  const stored = localStorage.getItem(seenKey(channelId));
+  const myKid = current?.kid;
+  if (stored === null) { localStorage.setItem(seenKey(channelId), JSON.stringify(history.map((d) => d.kid))); return { code, added: [] }; }
+  const seen = new Set(JSON.parse(stored));
+  return { code, added: history.filter((d) => !seen.has(d.kid) && d.kid !== myKid) };
+}
+export async function markDevicesSeen(channelId) {
+  const { history } = await dmDevices(channelId);
+  localStorage.setItem(seenKey(channelId), JSON.stringify(history.map((d) => d.kid)));
 }
 
 // ---------------- encrypted attachments ----------------

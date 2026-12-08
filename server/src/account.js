@@ -3,6 +3,7 @@ import { config, setStored } from './config.js';
 import { sql } from './db.js';
 import { requireAuth, parseCookies, listSessions, revokeSessions, setSessionKey, keyFingerprint } from './auth.js';
 import { netlog, nameOf } from './netwatch.js';
+import { registerDevice } from './e2e.js';
 
 /**
  * Account security: your signed-in devices, and (for admins) who may join.
@@ -44,6 +45,8 @@ export function accountRoutes(app) {
 
   // A device registers the public half of its DM key (sent on every start; logged when new).
   app.post('/api/devices/key', requireAuth, (req, res) => {
+    const bad = registerDevice(req.user.id, req.body?.publicKey, req.body?.signKey, req.headers['user-agent']);
+    if (bad) return fail(res, 400, bad);
     const r = setSessionKey(parseCookies(req.headers.cookie).sid, req.body?.publicKey);
     if (!r) return fail(res, 400, 'Bad key');
     const fp = keyFingerprint(req.body.publicKey);

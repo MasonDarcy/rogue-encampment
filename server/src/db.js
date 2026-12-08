@@ -84,6 +84,16 @@ CREATE TABLE IF NOT EXISTS shared_meta (
 
 // Signed-in devices: what browser, from where (shown in Settings so people can sign them out).
 for (const col of ['ua', 'ip', 'pubkey']) if (!db.prepare('PRAGMA table_info(sessions)').all().some((c) => c.name === col)) db.exec(`ALTER TABLE sessions ADD COLUMN ${col} TEXT`);
+// Every DM device key ever registered (src/e2e.js): kept after the device signs out, so its
+// signatures on old messages can still be checked, and safety codes cover every device.
+db.exec(`CREATE TABLE IF NOT EXISTS device_keys (
+  kid TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  spki TEXT NOT NULL UNIQUE,
+  sign TEXT NOT NULL,
+  ua TEXT,
+  created_at INTEGER NOT NULL
+)`);
 // Single-use invites (src/account.js). Stored hashed; hint is the first 3 characters.
 db.exec(`CREATE TABLE IF NOT EXISTS invites (
   code_hash TEXT PRIMARY KEY,

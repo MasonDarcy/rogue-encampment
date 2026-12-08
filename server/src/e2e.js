@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { sql } from './db.js';
-import { keyFingerprint } from './auth.js';
+import { keyFingerprint, checkPublicKey } from './auth.js';
 import { netlog, nameOf } from './netwatch.js';
 
 /**
@@ -38,15 +38,47 @@ export function checkEnvelope(e) {
     if (!/^[0-9A-F]{16}$/.test(id) || !slot) return null;
     keys[id] = slot;
   }
-  return JSON.stringify({ v: 1, eph: e.eph, iv: e.iv, ct: e.ct, keys });
+  // Who sealed it: the sending device's key id and its signature (absent on messages sent
+  // before signing arrived).
+  if (e.from !== undefined && (typeof e.from !== 'string' || !/^[0-9A-F]{16}$/.test(e.from))) return null;
+  if (e.sig !== undefined && !b64(e.sig, 200)) return null;
+  return JSON.stringify({ v: 1, eph: e.eph, iv: e.iv, ct: e.ct, keys, ...(e.from ? { from: e.from, sig: e.sig } : {}) });
 }
 
-/** Every DM key of every member of a DM: { devices: [{ userId, spki }], missing: [userIds with none] }. */
+/**
+ * A device registers its two public keys: one to lock message keys to (ECDH), one to check its
+ * signatures (ECDSA). Both are kept for good. Returns an error message, or null.
+ */
+export function registerDevice(userId, spki, signSpki, ua) {
+  const key = checkPublicKey(spki);
+  const sign = checkPublicKey(signSpki);
+  if (!key || !sign) return 'Bad key';
+  const row = sql('SELECT user_id, sign FROM device_keys WHERE spki = ?').get(key);
+  if (row) return row.user_id === userId && row.sign === sign ? null : 'That key belongs to another device';
+  sql('INSERT INTO device_keys (kid, user_id, spki, sign, ua, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(keyFingerprint(key).replace(/ /g, ''), userId, key, sign, String(ua ?? '').slice(0, 300), Date.now());
+  return null;
+}
+
+/**
+ * The device keys of a DM's members.
+ *   devices: the signed-in ones, which a sender locks the message key to;
+ *   history: every device each member ever registered (signed out too), which signatures are
+ *            checked against and the safety code is made from;
+ *   missing: members with no signed-in device.
+ * Only registered devices are listed, so every device a message can be locked to is in the
+ * history, and so in the safety code.
+ */
 export function dmKeys(channelId) {
   const members = sql('SELECT user_id FROM dm_members WHERE channel_id = ?').all(channelId).map((r) => r.user_id);
-  const devices = sql('SELECT s.user_id, s.pubkey FROM sessions s JOIN dm_members d ON d.user_id = s.user_id WHERE d.channel_id = ? AND s.pubkey IS NOT NULL').all(channelId)
-    .map((r) => ({ userId: r.user_id, spki: r.pubkey, id: keyFingerprint(r.pubkey).replace(/ /g, '') }));
-  return { devices, missing: members.filter((u) => !devices.some((d) => d.userId === u)) };
+  const history = sql('SELECT k.kid, k.user_id, k.spki, k.sign, k.ua, k.created_at FROM device_keys k JOIN dm_members d ON d.user_id = k.user_id WHERE d.channel_id = ? ORDER BY k.created_at').all(channelId);
+  const active = new Set(sql('SELECT s.pubkey FROM sessions s JOIN dm_members d ON d.user_id = s.user_id WHERE d.channel_id = ? AND s.pubkey IS NOT NULL').all(channelId).map((r) => r.pubkey));
+  const devices = history.filter((k) => active.has(k.spki)).map((k) => ({ userId: k.user_id, spki: k.spki }));
+  return {
+    devices,
+    history: history.map((k) => ({ kid: k.kid, userId: k.user_id, spki: k.spki, sign: k.sign, ua: k.ua ?? '', createdAt: k.created_at, active: active.has(k.spki) })),
+    missing: members.filter((u) => !devices.some((d) => d.userId === u)),
+  };
 }
 
 // ---------------- linking a new device ----------------

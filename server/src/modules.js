@@ -9,7 +9,7 @@ import { steamType } from './modules/steam.js';
 import { lootType } from './modules/loot.js';
 import { campType, CHARACTERS } from './modules/camp.js';
 import { gemsType } from './modules/gems.js';
-import { netwatchType, netlog, sources, nameOf } from './netwatch.js';
+import { netwatchType, netlog, sources, nameOf, cleanIp } from './netwatch.js';
 
 /**
  * Activities ("modules"): shared interactive things like a whiteboard or the Game of Life.
@@ -190,7 +190,7 @@ export function attachModules(io) {
         const inst = live.get(id);
         if (!inst || !inst.members.has(socket.id)) modFail('Open the activity first');
         if (!op || typeof op !== 'object') modFail('Bad operation');
-        const out = inst.type.applyOp(inst, op, { id: userId, isAdmin: !!me().is_admin });
+        const out = inst.type.applyOp(inst, op, { id: userId, isAdmin: !!me().is_admin, ip: cleanIp(socket.handshake.address) });
         if (out) socket.to(inst.room).emit('mod:op', { id, from: userId, op: out });
         return { ok: true };
       });

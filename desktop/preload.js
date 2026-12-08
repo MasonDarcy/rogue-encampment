@@ -25,6 +25,9 @@ contextBridge.exposeInMainWorld('desktop', {
     return () => ipcRenderer.removeListener('loopback:data', listener);
   },
 
+  // Security check-up for NET//WATCH (1.4+): read-only facts about this PC's protection.
+  healthCheck: () => ipcRenderer.invoke('health:check'),
+
   hotkeysMulti: true, // several keybinds per action (1.2+)
   setBindings: (bindings) => ipcRenderer.invoke('hotkeys:set', bindings),
   recordBinding: () => ipcRenderer.invoke('hotkeys:record'),

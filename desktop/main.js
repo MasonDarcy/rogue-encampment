@@ -4,7 +4,7 @@ const os = require('node:os');
 const path = require('node:path');
 const fs = require('node:fs');
 const hotkeys = require('./hotkeys');
-const { spawn } = require('node:child_process');
+const { spawn, execFile } = require('node:child_process');
 
 // Over ZeroTier, peers reach each other by their real virtual-LAN IPs; Chromium's default mDNS
 // obfuscation of local IPs can stop them from connecting, so turn it off.
@@ -258,6 +258,36 @@ function setupIpc() {
   });
 
   ipcMain.handle('loopback:stop', (event) => { if (trusted(event)) stopLoopback(event.sender.id); });
+
+  /*
+   * Security check-up (NET//WATCH): read-only facts about this PC's protection: firewall,
+   * which network profile ZeroTier is on, antivirus, Remote Desktop, shared folders, last
+   * update. A fixed script (the page can't pass anything into it), no admin rights needed.
+   * The page explains the results; nothing is sent anywhere.
+   */
+  const HEALTH_PS = String.raw`
+$ErrorActionPreference = 'SilentlyContinue'
+$o = [ordered]@{}
+$o.firewall = @(Get-NetFirewallProfile | ForEach-Object { @{ name = "$($_.Name)"; enabled = [bool]$_.Enabled } })
+$o.zt = @(Get-NetConnectionProfile | Where-Object { $_.InterfaceAlias -like 'ZeroTier*' } | ForEach-Object { @{ alias = $_.InterfaceAlias; category = "$($_.NetworkCategory)" } })
+$mp = Get-MpComputerStatus
+$o.defender = if ($mp) { @{ rt = [bool]$mp.RealTimeProtectionEnabled; av = [bool]$mp.AntivirusEnabled; sigAgeDays = $mp.AntivirusSignatureAge } } else { $null }
+$o.av = @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct | ForEach-Object { @{ name = $_.displayName; state = $_.productState } })
+$o.rdpDenied = (Get-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server').fDenyTSConnections
+$o.shares = @(Get-CimInstance Win32_Share | Where-Object { $_.Name -notlike '*$' } | ForEach-Object { $_.Name })
+$o.smbRunning = "$((Get-Service LanmanServer).Status)"
+$hf = Get-HotFix | Sort-Object InstalledOn -Descending | Select-Object -First 1
+$o.lastUpdate = if ($hf.InstalledOn) { $hf.InstalledOn.ToString('yyyy-MM-dd') } else { $null }
+$os = Get-CimInstance Win32_OperatingSystem
+$o.os = "$($os.Caption) $($os.BuildNumber)"
+$o | ConvertTo-Json -Depth 4 -Compress
+`;
+  handle('health:check', () => new Promise((resolve) => {
+    if (process.platform !== 'win32') return resolve({ unsupported: process.platform });
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', HEALTH_PS], { windowsHide: true, timeout: 45000, maxBuffer: 1 << 20 }, (err, out) => {
+      try { resolve({ ...JSON.parse(String(out).trim()), at: Date.now() }); } catch { resolve({ error: err?.message || 'The check-up could not run' }); }
+    });
+  }));
 
   handle('screen:sources', async () => {
     const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 180 }, fetchWindowIcons: true });

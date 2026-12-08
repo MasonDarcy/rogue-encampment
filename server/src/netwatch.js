@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile, spawn } from 'node:child_process';
@@ -193,6 +194,7 @@ export const netwatchType = {
   onActive(inst) { active.add(inst); updateWatch(); },
   onIdle(inst) { active.delete(inst); updateWatch(); },
   applyOp(_inst, op, user) {
+    if (op.t === 'expose') { requestExposure(user); return null; }
     if (op.t === 'ack') {
       const ip = typeof op.ip === 'string' && IPV4.test(op.ip) ? op.ip : null;
       if (!ip || !alerts.has(ip)) return null;
@@ -343,11 +345,17 @@ function activeAlerts(ip) {
   return list;
 }
 
-/** "[UFW BLOCK] IN=zt.. SRC=.. DST=.. PROTO=TCP SPT=.. DPT=.." -> its fields, or null. */
+/**
+ * "[UFW BLOCK] IN=zt.. SRC=.. DST=.. PROTO=TCP SPT=.. DPT=.." -> its fields, or null.
+ * Two logs can say it: ufw's own (about 3 a minute for everything, shared) and, on the Pi, a
+ * rule of Campfire's own for the ZeroTier interface ("[NW BLOCK]", 30 a minute per device; see
+ * deploy/README.md). `log` says which.
+ */
 export function parseFirewall(line) {
-  if (!line.includes('UFW BLOCK')) return null;
+  const log = line.includes('[NW BLOCK]') ? 'nw' : line.includes('UFW BLOCK') ? 'ufw' : null;
+  if (!log) return null;
   const f = (k) => new RegExp(`\\b${k}=(\\S*)`).exec(line)?.[1] ?? null;
-  return { iface: f('IN'), src: f('SRC'), dst: f('DST'), proto: f('PROTO'), port: Number(f('DPT')) || null };
+  return { log, iface: f('IN'), src: f('SRC'), dst: f('DST'), proto: f('PROTO'), port: Number(f('DPT')) || null };
 }
 function noteRefused(ip, port, proto) {
   const list = recentOnly(push(refused, ip, { at: Date.now(), port, proto }), DAY);
@@ -389,9 +397,13 @@ function onSshLine(line) {
     noteFailure(s.ip, 'SSH login');
   }
 }
+let nwLogAt = 0; // when Campfire's own firewall log was last heard from
 function onFirewallLine(line) {
   const r = parseFirewall(line);
   if (!r || !r.src || r.dst !== config.host || (iface && r.iface !== iface.name)) return;
+  // Both logs can record the same packet: while ours is working, ufw's is left out.
+  if (r.log === 'nw') nwLogAt = Date.now();
+  else if (Date.now() - nwLogAt < 3600_000) return;
   noteRefused(r.src, r.port, r.proto);
 }
 
@@ -426,6 +438,81 @@ function userIps() {
   }
   return m;
 }
+// ---------------- exposure check ("check my computer") ----------------
+//
+// Someone asks the Pi to knock on the doors of the computer they're using, over ZeroTier: the
+// ports worms and attackers try first. It's the view anyone else on the network has of it. Only
+// your own computer can be checked (the address your app connects from), and only you see the
+// answer: a list of what's open is a map for an attacker.
+
+const EXPOSE_PORTS = [
+  [21, 'FTP file transfer', 'high', 'Sends passwords in the clear, and old FTP servers are easy to break into.'],
+  [22, 'SSH remote login', 'medium', 'Lets someone log in to this computer remotely. Fine if you set it up on purpose and use keys or a strong password.'],
+  [23, 'Telnet', 'high', 'An ancient remote login with no encryption at all. Nothing should have it open.'],
+  [80, 'Web server', 'medium', 'Something on this computer serves web pages. Fine if you meant to; otherwise find out what it is.'],
+  [135, 'Windows RPC', 'high', 'A Windows service worms have used for years. It should only be reachable on a trusted home network.'],
+  [139, 'Windows file sharing (NetBIOS)', 'high', 'Old Windows file and printer sharing. Worms spread through it.'],
+  [443, 'Web server (HTTPS)', 'medium', 'Something on this computer serves secure web pages. Fine if you meant to.'],
+  [445, 'Windows file sharing (SMB)', 'high', 'Shared folders. WannaCry and other worms spread through exactly this port.'],
+  [1433, 'SQL Server database', 'high', 'A database reachable from the network. Databases should only listen on the computer itself.'],
+  [3000, 'Developer web server', 'medium', 'Often a programming project left running. Usually harmless, but it may show things you don\'t mean to share.'],
+  [3306, 'MySQL database', 'high', 'A database reachable from the network. Databases should only listen on the computer itself.'],
+  [3389, 'Remote Desktop', 'high', 'Full remote control of this computer, and one of the most attacked services there is.'],
+  [5000, 'Developer web server', 'medium', 'Often a programming project left running.'],
+  [5432, 'PostgreSQL database', 'high', 'A database reachable from the network. Databases should only listen on the computer itself.'],
+  [5900, 'VNC screen sharing', 'high', 'Remote control of the screen, often with a weak password or none.'],
+  [5985, 'Windows Remote Management', 'high', 'Lets someone run commands on this computer remotely.'],
+  [6379, 'Redis database', 'high', 'A database that often has no password at all.'],
+  [8000, 'Developer web server', 'medium', 'Often a programming project left running.'],
+  [8080, 'Web server (alternate)', 'medium', 'Something serves web pages here. Fine if you meant to.'],
+  [8888, 'Jupyter notebook', 'medium', 'If it\'s a Jupyter notebook without a password, anyone who reaches it can run code on this computer.'],
+  [9100, 'Printer', 'low', 'A printer port. Usually harmless.'],
+  [11434, 'Local AI model server (Ollama)', 'medium', 'Lets anyone who reaches it use (and download models onto) this computer.'],
+  [25565, 'Minecraft server', 'low', 'A game server. Fine if you\'re hosting on purpose.'],
+  [27017, 'MongoDB database', 'high', 'A database that often has no password at all.'],
+];
+const exposure = new Map(); // ip -> { at, running }
+
+function probe(ip, port, ms = 1500) {
+  return new Promise((resolve) => {
+    const s = net.connect({ host: ip, port });
+    const done = (r) => { s.destroy(); resolve(r); };
+    s.setTimeout(ms, () => done('quiet'));
+    s.once('connect', () => done('open'));
+    s.once('error', (e) => done(e.code === 'ECONNREFUSED' ? 'closed' : 'quiet'));
+  });
+}
+
+async function checkExposure(ip, uid) {
+  const results = new Array(EXPOSE_PORTS.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    while (next < EXPOSE_PORTS.length) { const i = next++; results[i] = await probe(ip, EXPOSE_PORTS[i][0]); }
+  }));
+  const open = EXPOSE_PORTS.filter((_, i) => results[i] === 'open').map(([port, name, risk, why]) => ({ port, name, risk, why }));
+  const closed = results.filter((r) => r === 'closed').length;
+  const quiet = results.filter((r) => r === 'quiet').length;
+  const verdict = open.some((o) => o.risk === 'high') ? 'risky' : open.length ? 'open' : quiet === results.length ? 'stealth' : 'closed';
+  netlog('exposure', `${nameOf(uid)} checked how their computer ${ip} looks from the network: ${open.length ? `${open.length} service${open.length === 1 ? '' : 's'} open` : 'nothing open'}`, { lvl: 'security', ips: [ip], uid });
+  return { ip, at: Date.now(), verdict, open, closed, quiet, checked: EXPOSE_PORTS.length };
+}
+
+function requestExposure(user) {
+  const ip = user.ip;
+  const fail = (m) => { const e = new Error(m); e.expose = true; throw e; };
+  if (!IPV4.test(ip ?? '') || ip === config.host) fail('This only works from a computer');
+  // On the Pi: ZeroTier addresses only (that's the network the check is about).
+  if (iface && !inSubnet(ip, iface)) fail('Open Campfire from a computer on ZeroTier to check it');
+  const e = exposure.get(ip);
+  if (e?.running) fail('Already checking');
+  if (e && Date.now() - e.at < 60_000) fail('Checked a moment ago: try again in a minute');
+  exposure.set(ip, { at: Date.now(), running: true });
+  checkExposure(ip, user.id).then((r) => {
+    exposure.set(ip, { at: Date.now(), running: false });
+    ioRef?.to(`user:${user.id}`).emit('net:exposure', r); // only to the person who asked
+  }, () => exposure.set(ip, { at: Date.now(), running: false }));
+}
+
 function deviceName(ip) {
   if (known.devices[ip]?.label) return `${known.devices[ip].label} (${ip})`;
   const uids = [...new Set([...ioRef?.sockets.sockets.values() ?? []].filter((s) => cleanIp(s.handshake.address) === ip).map((s) => s.data.userId))];

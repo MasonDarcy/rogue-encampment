@@ -15,6 +15,12 @@ service, bound to the Pi's ZeroTier address only: **https://10.62.26.175:9443**.
   line there**, or the write fails with "read-only file system". Install or update it with
   `sudo cp deploy/campfire.service.d/sandbox.conf /etc/systemd/system/campfire.service.d/ &&
   sudo systemctl daemon-reload && sudo systemctl restart campfire`.
+- **Firewall log for NET//WATCH:** ufw's own log records only about 3 refused connections a minute
+  for the whole Pi (and skips ports 139/445), too little to spot a port scan. So
+  `/etc/ufw/after.rules` on the Pi has one extra line, right after `# End required lines`, that logs
+  refused connections on the ZeroTier interface, per device (it only logs, never blocks):
+  `-A ufw-after-input -i ztsjsib42k -m addrtype --dst-type LOCAL -m conntrack --ctstate NEW -m hashlimit --hashlimit-upto 30/min --hashlimit-burst 40 --hashlimit-mode srcip --hashlimit-name netwatch -j LOG --log-prefix "[NW BLOCK] "`
+  then `sudo ufw reload`. Without it, NET//WATCH falls back to ufw's log.
 - **Switch over from the PC:** `sh deploy/cutover.sh` (stops the PC server, copies `server/data`
   including the TLS certificate, so the fingerprint stays the same, then starts the service).
 - **Ship code changes:** `sh deploy/deploy.sh`.

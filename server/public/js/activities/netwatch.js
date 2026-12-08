@@ -1,6 +1,8 @@
 import { h, add } from '../util.js';
 import { skinPicker } from './termSkins.js';
 import { HEROES, heroOf, loadHero } from '../heroes.js';
+import { state } from '../state.js';
+import { assess } from './netwatchHealth.js';
 
 /**
  * NET//WATCH: a live map of the ZeroTier network and what Campfire is sending across it, with a
@@ -12,6 +14,18 @@ import { HEROES, heroOf, loadHero } from '../heroes.js';
  * means more data. Nothing here shows *what* is sent, only that it is and how much.
  * Server side: src/netwatch.js.
  */
+
+// ---------------- "check my computer" ----------------
+// The last result is kept while the app is open (only you ever receive it).
+let myCheck = null;
+let myHealth = null; // the desktop app's security check-up of this PC (never leaves it)
+const VERDICT = {
+  stealth: { title: 'STEALTHY', cls: 'good', text: `Your computer didn't answer on any of the doors the Pi knocked on. Its firewall ignores knocks from the network, which is exactly what you want.` },
+  closed: { title: 'CLOSED', cls: 'good', text: `Nothing is open. Your computer answers "nobody here" instead of staying silent, which is fine: some firewalls do that.` },
+  open: { title: 'OPEN, LOW RISK', cls: 'warn', text: `A few things are open, but nothing attackers usually go for. Make sure you meant them to be.` },
+  risky: { title: 'EXPOSED', cls: 'hot', text: `Services that attackers and worms try first can be reached by every device on the ZeroTier network. If any friend's computer ever got infected, it could try these on yours.` },
+};
+const FIX = `How to fix it on Windows: Settings → Network & internet → Advanced network settings, find the ZeroTier adapter, open its network and set it to "Public network". Windows Firewall then shields file sharing, Remote Desktop and the like from ZeroTier. Or switch the service off if you don't use it. On a Mac: System Settings → Network → Firewall → on.`;
 
 // ---------------- what each kind of link is ----------------
 const FLOW = {
@@ -82,6 +96,7 @@ const EXPLAIN = {
   'device-link-ask': `A device that was signed in after some DMs were sent asked the same person's other devices to unlock them. Nothing happens until one of those devices approves it, after checking that both screens show the same key code.`,
   'device-link': `Someone approved their own new device: their older device locked a copy of each DM's key to the new one, so it can read their history. Private keys never left either device, and the Pi still can't read the messages.`,
   'device-link-declined': `Someone turned down a request to unlock their DMs on another device. That's right if the request wasn't theirs. If they didn't sign in there, that device should be signed out (Settings → My Account) and the password changed.`,
+  exposure: `Someone asked the Pi to check how their own computer looks from the network: it knocks on the ports attackers try first and tells them what's open. Only they see the result. It's a good habit: run it after changing firewall or sharing settings.`,
   'alert-ack': `Someone looked into the alerts on a device and cleared them. If it happens again, it'll alert again.`,
   'ssh-login': `Someone logged in to the Pi's command line over SSH. That gives full control of the Pi, so every login is recorded with where it came from. Deploying a Campfire update does this; a login nobody expected is worth asking about.`,
   'ssh-fail': `The Pi refused an SSH login. Only one key is accepted (no passwords), so this is either a misconfigured computer or someone trying their luck. Five within 10 minutes raises an alert.`,
@@ -418,6 +433,8 @@ export function mount(container, ctx) {
     if (sel?.t === 'dev' && devByIp(sel.ip)) return renderDevice(devByIp(sel.ip));
     if (sel?.t === 'flow') { const e = edges.find((x) => x.id === sel.id); if (e) return renderFlow(e.f); }
     if (sel?.t === 'pi') return renderPi();
+    if (sel?.t === 'expose') return renderExposure();
+    if (sel?.t === 'health' && myHealth) return renderHealth();
     sel = null;
     renderPrimer();
   }
@@ -431,6 +448,16 @@ export function mount(container, ctx) {
         h('li', null, h('b', null, 'Only that data moves, and how much'), ' is shown here, never what\'s in it. Every person sees the same map and log.')),
       sec('LEGEND'),
       ...Object.values(FLOW).map((f) => h('div', { class: `nw-legend c-${f.c}` }, h('span', null, f.label.includes('DIRECT') ? '◜◝' : '──'), f.label)),
+      sec('IS MY COMPUTER EXPOSED?'),
+      h('p', { class: 'nw-p' }, `The Pi knocks on the doors of the computer you're using right now: the ports worms and attackers try first (file sharing, Remote Desktop, databases…). That's exactly how your computer looks to everyone else on the network. Only you see the answer.`),
+      checkButton(),
+      myCheck ? h('button', { class: 'nw-btn nw-gap', onclick: () => select({ t: 'expose' }) }, 'SEE LAST RESULT') : null,
+      sec('IS THIS COMPUTER SET UP SAFELY?'),
+      h('p', { class: 'nw-p' }, `A check-up of this computer's own protection: firewall, how Windows treats the ZeroTier network, antivirus, Remote Desktop, shared folders and updates. It runs on your computer and nothing from it is sent anywhere.`),
+      window.desktop?.healthCheck
+        ? healthButton()
+        : h('div', { class: 'nw-dim' }, 'Needs the Campfire desktop app (version 1.4 or newer) on Windows.'),
+      myHealth ? h('button', { class: 'nw-btn nw-gap', onclick: () => select({ t: 'health' }) }, 'SEE LAST CHECK-UP') : null,
       h('div', { class: 'nw-dim nw-pad' }, 'Dots are data: each one moving towards a box is data arriving there. Busier links carry more dots. A blinking yellow box is a device nobody has named yet. A blinking red ALERT box is a device doing something suspicious: a port scan, a run of failed passwords, or a flood of connections. Click it to see what and why.'));
   }
   function renderPi() {
@@ -446,6 +473,53 @@ export function mount(container, ctx) {
       sec(`LINKS TO THE PI · ${flows.length}`),
       ...flows.map(flowRow));
   }
+  let checking = false;
+  function checkButton() {
+    return h('button', { class: 'nw-btn', disabled: checking, onclick: async () => {
+      checking = true; renderSide();
+      try { await ctx.send({ t: 'expose' }); } catch (e) { checking = false; renderSide(); side.prepend(h('div', { class: 'nw-warnbox' }, e.message)); }
+    } }, checking ? 'KNOCKING ON DOORS…' : 'CHECK MY COMPUTER');
+  }
+  let healthRunning = false;
+  function healthButton() {
+    return h('button', { class: 'nw-btn', disabled: healthRunning, onclick: async () => {
+      healthRunning = true; renderSide();
+      try { myHealth = assess(await window.desktop.healthCheck()); } catch (e) { myHealth = assess({ error: e.message }); }
+      healthRunning = false;
+      select({ t: 'health' });
+    } }, healthRunning ? 'CHECKING…' : 'RUN CHECK-UP');
+  }
+  function renderHealth() {
+    const r = myHealth;
+    const head = r.verdict === 'bad' ? ['alert', `${r.bad} THING${r.bad === 1 ? '' : 'S'} TO FIX`] : r.verdict === 'warn' ? ['warn', `${r.warn} THING${r.warn === 1 ? '' : 'S'} WORTH A LOOK`] : r.verdict === 'good' ? ['', 'ALL GOOD'] : ['', 'CHECK-UP'];
+    const mark = { good: '✓', warn: '!', bad: '✗', info: '·' };
+    add(side,
+      h('h2', { class: `nw-h2 ${head[0]}` }, `THIS COMPUTER: ${head[1]}`),
+      r.os ? kv('SYSTEM', r.os) : null,
+      r.at ? kv('CHECKED', new Date(r.at).toLocaleString()) : null,
+      ...r.items.map((i) => h('div', { class: `nw-health lvl-${i.lvl}` },
+        h('b', null, `${mark[i.lvl]} ${i.title}`),
+        h('div', null, i.text),
+        i.fix ? h('div', { class: 'nw-fix' }, `Fix: ${i.fix}`) : null)),
+      h('div', { class: 'nw-dim nw-pad' }, 'This looked at your computer\'s settings from the inside. To see how it looks from the outside, use CHECK MY COMPUTER: the Pi knocks on its doors over ZeroTier. Nothing from this check-up was sent anywhere.'),
+      h('div', { class: 'nw-row' }, healthButton(), h('button', { class: 'nw-btn', onclick: () => select(null) }, 'BACK')));
+  }
+
+  function renderExposure() {
+    const r = myCheck;
+    const v = VERDICT[r.verdict];
+    add(side,
+      h('h2', { class: `nw-h2 ${v.cls === 'hot' ? 'alert' : v.cls === 'warn' ? 'warn' : ''}` }, `YOUR COMPUTER: ${v.title}`),
+      h('p', { class: 'nw-p' }, v.text),
+      kv('ADDRESS', r.ip), kv('CHECKED', new Date(r.at).toLocaleString()),
+      kv('DOORS KNOCKED ON', String(r.checked)), kv('OPEN', String(r.open.length)), kv('SAID "NOBODY HERE"', String(r.closed)), kv('NO ANSWER (FIREWALL)', String(r.quiet)),
+      r.open.length ? sec(`WHAT'S OPEN`) : null,
+      ...r.open.map((o) => h('div', { class: `nw-open risk-${o.risk}` }, h('b', null, `${o.port} · ${o.name}`), h('i', null, o.risk === 'high' ? ' · risky' : o.risk === 'medium' ? ' · check it' : ' · usually fine'), h('div', null, o.why))),
+      r.verdict === 'risky' || r.verdict === 'open' ? h('div', { class: 'nw-dim nw-pad' }, FIX) : null,
+      h('div', { class: 'nw-dim nw-pad' }, 'Only you can see this result. Everyone sees a line in the log saying you checked, not what was found.'),
+      h('div', { class: 'nw-row' }, checkButton(), h('button', { class: 'nw-btn', onclick: () => select(null) }, 'BACK')));
+  }
+
   function renderDevice(d) {
     const unknown = isUnknown(d);
     const flows = tick.flows.filter((f) => f.a === d.ip || f.b === d.ip);
@@ -532,6 +606,9 @@ export function mount(container, ctx) {
   }
 
   // ---------------- live updates ----------------
+  const onExposure = (r) => { myCheck = r; checking = false; select({ t: 'expose' }); };
+  state.socket?.on('net:exposure', onExposure);
+
   ctx.onOp((op) => {
     if (op.t === 'tick') {
       const { t, ...rest } = op;
@@ -557,6 +634,7 @@ export function mount(container, ctx) {
   return {
     destroy() {
       destroyed = true;
+      state.socket?.off('net:exposure', onExposure);
       cancelAnimationFrame(raf);
       clearInterval(clock);
       ro.disconnect();

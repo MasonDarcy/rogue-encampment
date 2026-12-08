@@ -267,6 +267,10 @@ export function attachShowdownUpgrade(server) {
   if (!showdownAvailable()) return;
   server.on('upgrade', (req, socket, head) => {
     if (!req.url?.startsWith('/showdown/')) return;
+    // Only Campfire's own pages may open this (like the app's own connection): stops another site,
+    // or another app on the same machine, from using your login to play as you.
+    const origin = req.headers.origin;
+    if (origin) { let ok = false; try { ok = new URL(origin).host === req.headers.host; } catch { /* bad */ } if (!ok) { socket.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; } }
     const user = userFromToken(parseCookies(req.headers.cookie).sid);
     if (!user) { socket.end('HTTP/1.1 401 Unauthorized\r\n\r\n'); return; }
     const up = net.connect(PS_PORT, '127.0.0.1', () => {

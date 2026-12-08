@@ -38,7 +38,10 @@ A private, self-hosted Discord-style chat app for a small group of friends on a 
 | **Desktop app** | Context isolation and sandboxing are on. Only the configured server's pages can use the app bridge. Raw keystrokes never leave the native process: the page only learns "PTT down/up". |
 
 Things to know:
-- Anyone with the invite code **and** ZeroTier access can register. Change the code in `server/data/config.json` after everyone has joined, then restart.
+- **Joining** needs ZeroTier access and an invite: either the permanent invite code or a single-use invite (works once, for 7 days). Admins manage both in **Settings → Invites**: make single-use invites, show/change the permanent code, or switch it off. The code is printed in the server's console only while nobody has an account yet.
+- **Signed-in devices**: **Settings → My Account** lists everywhere you're signed in, and you can sign any of them out (it's disconnected straight away). Changing your password signs out every other device. A device unused for 60 days is signed out by itself.
+- **On disk**, Campfire's data folder and files are readable only by the account it runs as (it sets a 077 umask and tightens `data/` on start).
+- Showdown's connection, like the app's own, refuses to be opened by any page that isn't Campfire's.
 - The first person to register becomes the admin, who can delete channels and anyone's messages.
 - Back up `server/data/`. It holds the database, uploads and the TLS key.
 

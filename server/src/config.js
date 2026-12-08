@@ -39,10 +39,26 @@ export function detectZeroTierIPv4() {
   return null;
 }
 
+// Everything Campfire writes (chat database, invite code, keys, uploads) is readable only by the
+// account it runs as, not by the other programs and accounts on the machine.
+process.umask(0o077);
+fs.mkdirSync(DATA_DIR, { recursive: true });
+if (process.platform !== 'win32') {
+  try { fs.chmodSync(DATA_DIR, 0o700); } catch { /* not ours */ }
+  for (const f of ['config.json', 'campfire.db', 'campfire.db-wal', 'campfire.db-shm']) {
+    try { fs.chmodSync(path.join(DATA_DIR, f), 0o600); } catch { /* not there yet */ }
+  }
+}
+
 // data/config.json holds persistent settings; it is created on first run.
 const cfgPath = path.join(DATA_DIR, 'config.json');
 let stored = {};
 try { stored = JSON.parse(fs.readFileSync(cfgPath, 'utf8')); } catch { /* first run */ }
+/** Change saved settings (e.g. the invite code) and write them back. */
+export function setStored(patch) {
+  Object.assign(stored, patch);
+  fs.writeFileSync(cfgPath, JSON.stringify(stored, null, 2));
+}
 if (!stored.joinCode) {
   stored.joinCode = crypto.randomBytes(9).toString('base64url');
   stored.serverName ??= 'The Campfire';
@@ -56,7 +72,8 @@ export const config = {
   // Default: bind ONLY to the ZeroTier interface, so the server is unreachable from other networks.
   host: process.env.HOST || stored.host || zt || '127.0.0.1',
   zeroTierIp: zt,
-  joinCode: process.env.JOIN_CODE || stored.joinCode,
+  /** The permanent invite code, or null when an admin has switched it off. */
+  get joinCode() { return process.env.JOIN_CODE || (stored.joinCodeOff ? null : stored.joinCode); },
   serverName: process.env.SERVER_NAME || stored.serverName || 'The Campfire',
   maxUploadBytes: Number(process.env.MAX_UPLOAD_MB || stored.maxUploadMB || 2048) * 1024 * 1024,
   // Shared Files tab: plain folders on disk (point this at a big drive, e.g. /srv/media/campfire on a Pi).

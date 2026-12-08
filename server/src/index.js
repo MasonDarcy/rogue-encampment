@@ -16,6 +16,8 @@ import { wikiRoutes } from './modules/wiki.js';
 import { steamRoutes } from './modules/steam.js';
 import { patchNotesRoutes } from './patchnotes.js';
 import { attachNetwatch, netlog, cleanIp } from './netwatch.js';
+import { accountRoutes, findInvite, useInvite } from './account.js';
+import { revokeSessions } from './auth.js';
 import { showdownRoutes, attachShowdownUpgrade } from './showdown.js';
 import { attachRealtime, randomColor } from './realtime.js';
 
@@ -69,7 +71,11 @@ app.post('/api/register', async (req, res) => {
   const ip = req.socket.remoteAddress;
   if (rateLimited(ip)) { netlog('rate-limit', `${cleanIp(ip)} is locked out for a few minutes after too many wrong attempts`, { lvl: 'warn', ips: [ip] }); return res.status(429).json({ error: 'Too many attempts, try again in a few minutes' }); }
   const { username, password, joinCode } = req.body ?? {};
-  if (typeof joinCode !== 'string' || !safeEqual(joinCode.trim(), config.joinCode)) {
+  // Either the permanent invite code (unless an admin switched it off) or a single-use invite.
+  const code = typeof joinCode === 'string' ? joinCode.trim() : '';
+  const mainOk = !!code && !!config.joinCode && safeEqual(code, config.joinCode);
+  const invite = mainOk ? null : findInvite(code);
+  if (!mainOk && !invite) {
     noteFailure(ip);
     netlog('register-fail', `${cleanIp(ip)} tried to create an account with a wrong invite code`, { lvl: 'warn', ips: [ip] });
     return res.status(403).json({ error: 'Wrong invite code' });
@@ -88,10 +94,11 @@ app.post('/api/register', async (req, res) => {
   const r = sql('INSERT INTO users (username, display_name, pass_hash, color, is_admin, created_at) VALUES (?, ?, ?, ?, ?, ?)')
     .run(username, username, hash, randomColor(), isFirst ? 1 : 0, Date.now());
   const user = sql('SELECT * FROM users WHERE id = ?').get(Number(r.lastInsertRowid));
+  if (invite) useInvite(invite, user.id);
   realtime.onUserCreated(user);
   noteSuccess(ip);
-  netlog('register', `New account "${user.username}" created from ${cleanIp(ip)}`, { lvl: 'security', ips: [ip], uid: user.id });
-  setSessionCookie(res, createSession(user.id));
+  netlog('register', `New account "${user.username}" created from ${cleanIp(ip)}${invite ? ' with a single-use invite' : ''}`, { lvl: 'security', ips: [ip], uid: user.id });
+  setSessionCookie(res, createSession(user.id, { ua: req.headers['user-agent'], ip }));
   res.json({ user: publicUser(user) });
 });
 
@@ -108,7 +115,7 @@ app.post('/api/login', async (req, res) => {
   }
   noteSuccess(ip);
   netlog('login', `${user.display_name} signed in from ${cleanIp(ip)} (${req.headers['user-agent']?.includes('Electron') ? 'desktop app' : 'browser'})`, { lvl: 'security', ips: [ip], uid: user.id });
-  setSessionCookie(res, createSession(user.id));
+  setSessionCookie(res, createSession(user.id, { ua: req.headers['user-agent'], ip }));
   res.json({ user: publicUser(user) });
 });
 
@@ -129,6 +136,9 @@ app.post('/api/password', requireAuth, async (req, res) => {
     return res.status(400).json({ error: 'New password must be at least 8 characters' });
   }
   sql('UPDATE users SET pass_hash = ? WHERE id = ?').run(await hashPassword(next), req.user.id);
+  // A new password signs out every other device: if someone else had your old one, they're out.
+  const n = revokeSessions(req.user.id, { keepToken: parseCookies(req.headers.cookie).sid });
+  netlog('password', `${req.user.display_name} changed their password${n ? ` and was signed out on ${n} other device${n === 1 ? '' : 's'}` : ''}`, { lvl: 'security', uid: req.user.id, ips: [req.socket.remoteAddress] });
   res.json({ ok: true });
 });
 
@@ -141,6 +151,7 @@ unfurlRoutes(app);
 wikiRoutes(app);
 steamRoutes(app);
 patchNotesRoutes(app, requireAuth);
+accountRoutes(app);
 showdownRoutes(app);
 
 // ---------- static client ----------
@@ -168,7 +179,10 @@ server.listen(config.port, config.host, () => {
   console.log('\n  Campfire server running');
   console.log(`  ───────────────────────────────────────────────`);
   console.log(`  URL:          ${url}`);
-  console.log(`  Invite code:  ${config.joinCode}`);
+  // The invite code is only printed while nobody has an account yet (so the first person can join);
+  // after that it's in Settings -> Invites for admins, and stays out of the system log.
+  if (sql('SELECT COUNT(*) AS n FROM users').get().n === 0) console.log(`  Invite code:  ${config.joinCode}`);
+  else console.log('  Invite code:  admins see it in Settings → Invites');
   console.log(`  Cert:         ${tls.fingerprint}`);
   if (phoneCert.names.length) console.log(`  Phones:       https://${phoneCert.names[0]}:${config.port}`);
   console.log(`  Data:         ${config.configPath.replace(/config\.json$/, '')}`);

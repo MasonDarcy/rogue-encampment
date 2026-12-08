@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import { sql } from './db.js';
 
 const scrypt = (pw, salt, len) =>
@@ -24,14 +25,44 @@ export function safeEqual(a, b) {
   return crypto.timingSafeEqual(ha, hb);
 }
 
-const hashToken = (t) => crypto.createHash('sha256').update(t).digest('hex');
+export const hashToken = (t) => crypto.createHash('sha256').update(String(t)).digest('hex');
+/** A session's public id (for the devices list): a prefix of its hash, never the token. */
+const sessionId = (h) => h.slice(0, 16);
+/** A device unused this long is signed out. */
+const IDLE_MS = 60 * 24 * 3600_000;
+/** 'revoked' (hashes): realtime.js disconnects those sessions' live connections. */
+export const sessionEvents = new EventEmitter();
 
-export function createSession(userId) {
+export function createSession(userId, { ua = '', ip = '' } = {}) {
   const token = crypto.randomBytes(32).toString('base64url');
   const now = Date.now();
-  sql('INSERT INTO sessions (token_hash, user_id, created_at, last_seen) VALUES (?, ?, ?, ?)').run(hashToken(token), userId, now, now);
+  sql('INSERT INTO sessions (token_hash, user_id, created_at, last_seen, ua, ip) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(hashToken(token), userId, now, now, String(ua ?? '').slice(0, 300), String(ip ?? '').replace(/^::ffff:/, '').slice(0, 64));
   return token;
 }
+
+/** Someone's signed-in devices, newest use first; `current` marks the one asking. */
+export function listSessions(userId, currentToken) {
+  const cur = currentToken ? hashToken(currentToken) : null;
+  return sql('SELECT * FROM sessions WHERE user_id = ? ORDER BY last_seen DESC').all(userId).map((s) => ({
+    id: sessionId(s.token_hash), ua: s.ua ?? '', ip: s.ip ?? '', createdAt: s.created_at, lastSeen: s.last_seen, current: s.token_hash === cur,
+  }));
+}
+
+/** Sign out one of someone's devices ({ id }) or all but the current one ({ keepToken }). */
+export function revokeSessions(userId, { id = null, keepToken = null } = {}) {
+  const keep = keepToken ? hashToken(keepToken) : '';
+  const rows = sql('SELECT token_hash FROM sessions WHERE user_id = ?').all(userId)
+    .filter((s) => s.token_hash !== keep && (!id || sessionId(s.token_hash) === id));
+  for (const s of rows) sql('DELETE FROM sessions WHERE token_hash = ?').run(s.token_hash);
+  if (rows.length) sessionEvents.emit('revoked', rows.map((s) => s.token_hash));
+  return rows.length;
+}
+
+// Forget devices nobody has used in a long time.
+const prune = () => sql('DELETE FROM sessions WHERE last_seen < ?').run(Date.now() - IDLE_MS);
+prune();
+setInterval(prune, 6 * 3600_000).unref();
 
 export function destroySession(token) {
   if (token) sql('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
@@ -42,6 +73,7 @@ export function userFromToken(token) {
   const h = hashToken(token);
   const row = sql('SELECT u.*, s.last_seen AS s_last_seen FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?').get(h);
   if (!row) return null;
+  if (Date.now() - row.s_last_seen > IDLE_MS) { sql('DELETE FROM sessions WHERE token_hash = ?').run(h); return null; }
   if (Date.now() - row.s_last_seen > 3600_000) sql('UPDATE sessions SET last_seen = ? WHERE token_hash = ?').run(Date.now(), h);
   return row;
 }

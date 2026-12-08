@@ -35,6 +35,8 @@ export function startApp() {
   const socket = io({ transports: ['websocket'], reconnectionDelayMax: 5000 });
   state.socket = socket;
   initNetReport(socket);
+  // Signed out from another device (Settings, or a password change): back to the sign-in screen.
+  socket.on('session:revoked', () => location.reload());
 
   const engine = new VoiceEngine({
     socket,

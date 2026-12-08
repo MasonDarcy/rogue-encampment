@@ -26,6 +26,7 @@ export function openSettings(initial = 'account') {
     notifications: ['Notifications', notificationsPage],
     sounds: ['Sounds', soundsPage],
     ...(isDesktop() ? { app: ['Desktop App', appPage] } : {}),
+    ...(state.me?.isAdmin ? { invites: ['Invites', invitesPage] } : {}),
   };
 
   function show(p) {
@@ -109,6 +110,7 @@ function accountPage(el) {
     } catch (e) { toast(e.message, 'error'); }
   });
 
+  const devices = h('div', { class: 'dev-list' });
   const cur = h('input', { class: 'input', type: 'password', autocomplete: 'current-password' });
   const next = h('input', { class: 'input', type: 'password', autocomplete: 'new-password' });
 
@@ -143,9 +145,92 @@ function accountPage(el) {
     h('button', {
       class: 'btn',
       onclick: async () => {
-        try { await api.post('/api/password', { current: cur.value, next: next.value }); cur.value = ''; next.value = ''; toast('Password changed', 'success'); } catch (e) { toast(e.message, 'error'); }
+        try { await api.post('/api/password', { current: cur.value, next: next.value }); cur.value = ''; next.value = ''; toast('Password changed: your other devices were signed out', 'success'); loadDevices(); } catch (e) { toast(e.message, 'error'); }
       },
-    }, 'Change Password'));
+    }, 'Change Password'),
+    h('div', { class: 'hint' }, 'Changing your password signs you out everywhere else.'),
+    h('hr', { class: 'sep' }),
+    h('h3', null, 'Signed-in Devices'),
+    h('div', { class: 'hint', style: { marginTop: 0, marginBottom: '8px' } }, 'Everywhere you\'re signed in to Campfire. A device you don\'t use for 60 days is signed out by itself. Don\'t recognise one? Sign it out and change your password.'),
+    devices);
+  async function loadDevices() {
+    try {
+      const { sessions } = await api.get('/api/sessions');
+      devices.innerHTML = '';
+      for (const s of sessions) {
+        devices.appendChild(h('div', { class: 'dev-row' },
+          h('div', { class: 'dev-main' },
+            h('b', null, deviceName(s.ua), s.current ? h('span', { class: 'dev-this' }, 'THIS DEVICE') : null),
+            h('div', { class: 'hint', style: { marginTop: '2px' } }, `${s.ip || 'unknown address'} · signed in ${new Date(s.createdAt).toLocaleDateString()} · last used ${s.current ? 'now' : new Date(s.lastSeen).toLocaleDateString()}`)),
+          s.current ? null : h('button', { class: 'btn btn-danger', onclick: async () => {
+            try { await api.post('/api/sessions/revoke', { id: s.id }); toast('Signed out', 'success'); loadDevices(); } catch (e) { toast(e.message, 'error'); }
+          } }, 'Sign out')));
+      }
+      if (sessions.filter((s) => !s.current).length > 1) {
+        devices.appendChild(h('button', { class: 'btn', style: { marginTop: '8px' }, onclick: async () => {
+          try { const r = await api.post('/api/sessions/revoke', { others: true }); toast(`Signed out ${r.revoked} device${r.revoked === 1 ? '' : 's'}`, 'success'); loadDevices(); } catch (e) { toast(e.message, 'error'); }
+        } }, 'Sign out all other devices'));
+      }
+    } catch (e) { devices.textContent = e.message; }
+  }
+  loadDevices();
+}
+
+/** "Campfire desktop app on Windows", "Chrome on Mac", "Safari on iPhone"... from a browser's user agent. */
+function deviceName(ua = '') {
+  const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'unknown system';
+  const app = /Electron/.test(ua) ? 'Campfire desktop app' : /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'A browser';
+  return ua ? `${app} on ${os}` : 'A device (signed in before this list existed)';
+}
+
+// ---------------- invites (admins) ----------------
+function invitesPage(el) {
+  const main = h('div');
+  const list = h('div');
+  const fresh = h('div');
+  add(el,
+    h('h2', null, 'Invites'),
+    h('div', { class: 'hint', style: { marginTop: 0 } }, 'Joining Campfire needs the device to be on your ZeroTier network and an invite code. Everything here is logged in NET//WATCH.'),
+    h('h3', null, 'Single-use invites'),
+    h('div', { class: 'hint', style: { marginTop: 0, marginBottom: '8px' } }, 'The safest way to bring someone in: a code that works once, for 7 days. You see it only now, so send it straight to them.'),
+    h('button', { class: 'btn btn-primary', onclick: async () => {
+      try {
+        const r = await api.post('/api/admin/invites');
+        fresh.innerHTML = '';
+        fresh.appendChild(h('div', { class: 'invite-new' }, h('code', null, r.code), h('button', { class: 'btn', onclick: () => navigator.clipboard.writeText(r.code).then(() => toast('Copied', 'success')) }, 'Copy'),
+          h('div', { class: 'hint' }, `Works once, until ${new Date(r.expiresAt).toLocaleString()}.`)));
+        load();
+      } catch (e) { toast(e.message, 'error'); }
+    } }, 'Make an invite'),
+    fresh, list,
+    h('hr', { class: 'sep' }),
+    h('h3', null, 'Permanent invite code'),
+    main);
+  async function load() {
+    try {
+      const r = await api.get('/api/admin/invites');
+      list.innerHTML = '';
+      const open = r.invites.filter((i) => !i.usedBy && i.expiresAt > Date.now());
+      const used = r.invites.filter((i) => i.usedBy);
+      for (const i of open) list.appendChild(h('div', { class: 'dev-row' }, h('div', { class: 'dev-main' }, h('b', null, `${i.hint}…`), h('div', { class: 'hint', style: { marginTop: '2px' } }, `unused · expires ${new Date(i.expiresAt).toLocaleDateString()}`)),
+        h('button', { class: 'btn btn-danger', onclick: async () => { try { await api.post('/api/admin/invites/revoke', { id: i.id }); load(); } catch (e) { toast(e.message, 'error'); } } }, 'Cancel')));
+      for (const i of used) list.appendChild(h('div', { class: 'dev-row' }, h('div', { class: 'dev-main' }, h('b', null, `${i.hint}…`), h('div', { class: 'hint', style: { marginTop: '2px' } }, `used by ${state.users.get(i.usedBy)?.displayName ?? 'someone'} on ${new Date(i.usedAt).toLocaleDateString()}`))));
+      main.innerHTML = '';
+      const code = h('code', { class: 'invite-code' }, '••••••••••••');
+      add(main,
+        h('div', { class: 'hint', style: { marginTop: 0, marginBottom: '8px' } }, r.joinCode ? 'Anyone with this code (and ZeroTier access) can make an account, as many times as they like. Change it once everyone is in, or switch it off and use single-use invites.' : 'Switched off: new people need a single-use invite.'),
+        r.joinCode ? h('div', { class: 'invite-new' }, code,
+          h('button', { class: 'btn', onclick: () => { code.textContent = code.textContent.startsWith('•') ? r.joinCode : '••••••••••••'; } }, 'Show'),
+          h('button', { class: 'btn', onclick: () => navigator.clipboard.writeText(r.joinCode).then(() => toast('Copied', 'success')) }, 'Copy')) : null,
+        r.fromEnv ? h('div', { class: 'hint' }, 'Set by the server\'s JOIN_CODE setting, so it can\'t be changed here.') : h('div', { style: { display: 'flex', gap: '8px', marginTop: '8px' } },
+          h('button', { class: 'btn', onclick: () => joincode('rotate') }, r.joinCode ? 'Change it' : 'Switch on with a new code'),
+          r.joinCode ? h('button', { class: 'btn btn-danger', onclick: () => joincode('off') }, 'Switch it off') : null));
+    } catch (e) { list.textContent = e.message; }
+  }
+  async function joincode(action) {
+    try { await api.post('/api/admin/joincode', { action }); toast(action === 'off' ? 'Permanent code switched off' : 'New code made: the old one no longer works', 'success'); load(); } catch (e) { toast(e.message, 'error'); }
+  }
+  load();
 }
 
 function clear(el) { el.innerHTML = ''; return el; }

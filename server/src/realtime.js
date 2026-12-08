@@ -1,7 +1,7 @@
 import { Server } from 'socket.io';
 import { config, BUILD_ID } from './config.js';
 import { db, sql, publicUser, publicChannel, hydrateMessages, isDmChannel, canSeeChannel, dmMembers, publicDm, dmsOf } from './db.js';
-import { parseCookies, userFromToken } from './auth.js';
+import { parseCookies, userFromToken, hashToken, sessionEvents } from './auth.js';
 import { deleteAttachmentFiles } from './files.js';
 import { sharedEvents } from './shared.js';
 import { attachModules } from './modules.js';
@@ -58,14 +58,22 @@ export function attachRealtime(httpServer) {
     broadcastVoice();
   }
 
+  // A device was signed out (from Settings, or by a password change): close its live connection.
+  sessionEvents.on('revoked', (hashes) => {
+    const gone = new Set(hashes);
+    for (const s of io.sockets.sockets.values()) if (gone.has(s.data.sid)) { s.emit('session:revoked'); s.disconnect(true); }
+  });
+
   sharedEvents.on('changed', (d) => io.emit('shared:changed', d));
   const modules = attachModules(io);
   const feeds = attachFeeds(io);
 
   io.use((socket, next) => {
-    const user = userFromToken(parseCookies(socket.handshake.headers.cookie).sid);
+    const token = parseCookies(socket.handshake.headers.cookie).sid;
+    const user = userFromToken(token);
     if (!user) return next(new Error('unauthorized'));
     socket.data.userId = user.id;
+    socket.data.sid = hashToken(token);
     next();
   });
 

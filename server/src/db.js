@@ -82,6 +82,19 @@ CREATE TABLE IF NOT EXISTS shared_meta (
 );
 `);
 
+// Signed-in devices: what browser, from where (shown in Settings so people can sign them out).
+for (const col of ['ua', 'ip']) if (!db.prepare('PRAGMA table_info(sessions)').all().some((c) => c.name === col)) db.exec(`ALTER TABLE sessions ADD COLUMN ${col} TEXT`);
+// Single-use invites (src/account.js). Stored hashed; hint is the first 3 characters.
+db.exec(`CREATE TABLE IF NOT EXISTS invites (
+  code_hash TEXT PRIMARY KEY,
+  hint TEXT,
+  created_by INTEGER,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  used_by INTEGER,
+  used_at INTEGER
+)`);
+
 // Each person's character: the Campsite and the member list show it.
 if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'hero')) db.exec('ALTER TABLE users ADD COLUMN hero TEXT');
 

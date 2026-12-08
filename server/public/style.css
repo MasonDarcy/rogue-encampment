@@ -1730,3 +1730,12 @@ input[type=range] { accent-color: var(--brand); width: 100%; }
   .nw-explain { margin-left: 14px; }
   .nw-line { flex-wrap: wrap; gap: 0 8px; }
 }
+
+/* ---------- settings: signed-in devices, invites ---------- */
+.dev-list { display: flex; flex-direction: column; gap: 6px; }
+.dev-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: var(--bg-secondary, rgba(0,0,0,.15)); border-radius: 6px; }
+.dev-main { flex: 1; min-width: 0; }
+.dev-this { margin-left: 8px; font-size: 10px; letter-spacing: .08em; padding: 1px 6px; border-radius: 3px; background: var(--green, #3ba55c); color: #fff; vertical-align: 2px; }
+.invite-new { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
+.invite-new code, .invite-code { font-size: 18px; padding: 6px 12px; border-radius: 4px; background: rgba(0,0,0,.3); letter-spacing: .06em; user-select: all; }
+.invite-new .hint { flex-basis: 100%; margin-top: 0; }

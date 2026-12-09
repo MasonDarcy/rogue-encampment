@@ -82,6 +82,12 @@ export const ACTIVITY_TYPES = {
     blurb: "A level 19 free-for-all arena in vanilla WoW, in the browser: everyone starts in the Gurubashi pit with a twink kit, kills are scored. On a realm on Mason's PC; no install or copy of the game needed.",
     load: () => import('./activities/wow.js'),
   },
+  ttc: {
+    label: 'TTC Platform',
+    icon: 'train',
+    blurb: "A Toronto subway platform: the time, the weather and how Lines 1 and 2 are running right now, from the TTC's own alerts, with a little pixel train that runs late when the real one does.",
+    load: () => import('./activities/ttc.js'),
+  },
   hyrule: {
     label: 'Hyrule Tracker',
     icon: 'shield',

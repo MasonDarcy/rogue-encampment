@@ -115,7 +115,7 @@ export const ACTIVITY_TYPES = {
   w40k: {
     label: '40,000',
     icon: 'skull',
-    blurb: 'Warhammer 40,000 rules for every faction (datasheets, detachments, stratagems, points) and an army builder that checks your list. Everyone here sees each other\'s lists.',
+    blurb: 'Warhammer 40,000 (11th, 10th, 9th and 8th edition) and Age of Sigmar rules for every faction, the core rules, and an army builder that checks your list. Everyone here sees each other\'s lists.',
     load: () => import('./activities/w40k.js'),
   },
   music: {

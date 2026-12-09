@@ -1,31 +1,29 @@
 import { h, add, avatar, toast } from '../util.js';
 import { confirmDialog } from '../ui.js';
+import { rich, plain, oneLine, coreRules } from './w40kHtml.js';
+import { BUILDERS, newId, newUnit, fixUnit, sizesOf, tierLabel, oldModels, regimentSlot, listText } from './w40kBuild.js';
 
 /**
- * 40,000: Warhammer 40,000 (11th edition) rules for every faction, and army lists.
+ * 40,000: Warhammer 40,000 and Age of Sigmar rules for every faction, and army lists.
  *
- * The rules come from Wahapedia's data export through the server (src/w40k.js), one pack per
- * faction. Tabs:
- *   UNITS        every datasheet: points, stats, weapons, abilities, options, who can lead it
- *   DETACHMENTS  detachment rules, enhancements and stratagems, with their Detachment Points
- *   ARMY RULES   the faction's own rules and stratagems, and the core stratagems
+ * Pick a game and edition at the top (40k 11th, 10th, 9th, 8th; Age of Sigmar 4th: every one
+ * Wahapedia publishes data for). The rules come from Wahapedia through the server
+ * (src/wahapedia/), one pack per faction. Tabs:
+ *   UNITS        every datasheet or warscroll: points, stats, weapons, abilities, options
+ *   DETACHMENTS  (40k 10th/11th) detachment rules, enhancements and stratagems
+ *   ARMY RULES   the faction's own rules (traits, relics, lores, formations...) and stratagems
+ *   CORE RULES   the edition's core rules, from Wahapedia's page, with a contents list
  *   ARMY LISTS   everyone's lists (server: src/modules/w40k.js); yours you can edit
  *
- * Browsing is personal. The army builder works the list out here: points (tiered by how many of a
- * unit you take, plus wargear add-ons and enhancements), Detachment Points, unit limits, the
- * Warlord, enhancements and leaders, and shows what breaks the Muster Armies rules as warnings.
- * Wahapedia's text fields are HTML: rich() rebuilds them from scratch, keeping only plain
- * formatting (no links, pictures, attributes or scripts).
+ * Browsing is personal. The army builder works a list out with the edition's rules
+ * (w40kBuild.js): points, limits, enhancements, leaders or regiments, shown as warnings. Each unit's
+ * wargear, options and enhancements are checkboxes. Wahapedia's text is HTML: w40kHtml.js rebuilds
+ * it with plain formatting only.
  */
 
-const SIZES = {
-  incursion: { label: 'Incursion', pts: 1000, dp: 2, enh: 2, units: 2 },
-  strike: { label: 'Strike Force', pts: 2000, dp: 3, enh: 4, units: 3 },
-};
-const BUCKETS = ['Epic Heroes', 'Characters', 'Battleline', 'Infantry', 'Mounted', 'Monsters', 'Vehicles', 'Dedicated Transports', 'Fortifications', 'Other'];
-const FACTION_KEY = 'campfire.w40k.faction';
+const ED_KEY = 'campfire.w40k.edition';
+const FACTION_KEY = 'campfire.w40k.faction'; // + edition id
 const LEGENDS_KEY = 'campfire.w40k.legends';
-const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 // ---------- data ----------
 async function getJson(url) {
@@ -34,253 +32,103 @@ async function getJson(url) {
   if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
   return j;
 }
-let indexP = null;
-const packP = new Map(); // faction id -> promise of its pack
-const ready = new Map(); // faction id -> its pack, once loaded
-const loadIndex = () => (indexP ??= getJson('/api/w40k/index').catch((e) => { indexP = null; throw e; }));
-function loadPack(id) {
-  if (!packP.has(id)) {
-    packP.set(id, getJson(`/api/w40k/faction/${encodeURIComponent(id)}`).then(prep).catch((e) => { packP.delete(id); throw e; }));
-  }
-  return packP.get(id);
+const cached = new Map(); // url -> promise
+function load(url, then = (x) => x) {
+  if (!cached.has(url)) cached.set(url, getJson(url).then(then).catch((e) => { cached.delete(url); throw e; }));
+  return cached.get(url);
 }
-/** Lookups the page needs, added to a faction pack once. */
-function prep(P) {
-  P.unit = new Map(P.units.map((u) => [u.id, u]));
-  P.det = new Map(P.detachments.map((d) => [d.id, d]));
-  P.enh = new Map();
-  for (const d of P.detachments) for (const e of d.enh) P.enh.set(e.id, { ...e, det: d });
-  P.mappedEnh = new Set(P.units.flatMap((u) => u.enh));
-  for (const u of P.units) {
-    u.bucket = bucket(u);
-    u.from = Math.min(...(u.price.ctx[0]?.tiers[0]?.sizes ?? []).map((s) => s.cost), Infinity);
-    u.sub = u.fkeywords.find((k) => P.subs.includes(k)) ?? null;
-    u.search = `${u.name} ${u.keywords.join(' ')} ${u.fkeywords.join(' ')}`.toLowerCase();
-  }
-  ready.set(P.id, P);
-  return P;
+let EDS = []; // the games and editions
+const edOf = (id) => EDS.find((e) => e.id === id) ?? null;
+const builderOf = (ed) => BUILDERS[edOf(ed)?.builder] ?? BUILDERS.forty11;
+const edLabel = (ed) => { const e = edOf(ed); return e ? `${e.game} · ${e.edition}` : ed; };
+const edShort = (ed) => { const e = edOf(ed); return e ? `${e.game.includes('Sigmar') ? 'AoS' : '40k'} ${e.edition.replace(' edition', '')}` : ed; };
+const loadIndex = (ed) => load(`/api/wh/${ed}/index`);
+const ready = new Map(); // "ed/faction" -> its prepared pack
+function loadPack(ed, id) {
+  return load(`/api/wh/${ed}/faction/${encodeURIComponent(id)}`, (P) => {
+    P.ed = ed;
+    P.unit = new Map(P.units.map((u) => [u.id, u]));
+    builderOf(ed).prep(P);
+    for (const u of P.units) u.search = `${u.name} ${u.keywords.join(' ')} ${u.fkeywords.join(' ')}`.toLowerCase();
+    ready.set(`${ed}/${id}`, P);
+    return P;
+  });
 }
-function bucket(u) {
-  const r = u.role.toLowerCase();
-  if (u.epic) return 'Epic Heroes';
-  if (u.character) return 'Characters';
-  if (u.battleline) return 'Battleline';
-  if (u.dedicated) return 'Dedicated Transports';
-  if (r.includes('fortification')) return 'Fortifications';
-  if (/vehicle|walker|aircraft|titanic|transport/.test(r)) return 'Vehicles';
-  if (r.includes('monster')) return 'Monsters';
-  if (r.includes('mounted')) return 'Mounted';
-  if (/infantry|swarm|beast/.test(r)) return 'Infantry';
-  return 'Other';
-}
-
-// ---------- Wahapedia's HTML, made safe ----------
-const KEEP = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'BR', 'P', 'UL', 'OL', 'LI', 'SPAN', 'DIV', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TD', 'TH', 'H4', 'SUP', 'SUB']);
-const DROP = new Set(['SCRIPT', 'STYLE', 'IMG', 'IFRAME', 'OBJECT', 'EMBED', 'SVG', 'MATH', 'TEMPLATE', 'LINK', 'META', 'FORM', 'INPUT', 'BUTTON', 'TEXTAREA', 'SELECT', 'VIDEO', 'AUDIO', 'SOURCE', 'NOSCRIPT']);
-function copyNodes(from, to) {
-  for (const n of from.childNodes) {
-    if (n.nodeType === Node.TEXT_NODE) { to.appendChild(document.createTextNode(n.nodeValue)); continue; }
-    if (n.nodeType !== Node.ELEMENT_NODE || DROP.has(n.tagName)) continue;
-    if (!KEEP.has(n.tagName)) { copyNodes(n, to); continue; } // a link or an unknown wrapper: keep its text
-    const el = document.createElement(n.tagName.toLowerCase());
-    const c = n.getAttribute('class') ?? '';
-    if (/\bkwb\b/.test(c)) el.className = 'wk-k';
-    else if (/ShowFluff|legend/.test(c)) el.className = 'wk-fluff';
-    else if (/dsHeader|HeadBlock|str11Name/.test(c)) el.className = 'wk-sub';
-    copyNodes(n, el);
-    to.appendChild(el);
-  }
-}
-function rich(html, cls = '') {
-  const out = h('div', { class: `wk-rich ${cls}` });
-  if (html) copyNodes(new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html').body, out);
-  return out;
-}
-const plain = (html) => (html ? new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html').body.textContent.replace(/\s+/g, ' ').trim() : '');
-
-// ---------- army list maths ----------
-function sizesOf(ds, ctxIdx = 0) { return (ds.price.ctx[ctxIdx] ?? ds.price.ctx[0])?.tiers[0]?.sizes ?? []; }
-function unitCost(ds, u, ordinal) {
-  const ctx = ds.price.ctx[u.ctx] ?? ds.price.ctx[0];
-  if (!ctx) return 0;
-  const tier = ctx.tiers.find((t) => ordinal >= t.from && (t.to === null || ordinal <= t.to)) ?? ctx.tiers.at(-1);
-  const size = tier.sizes[u.size] ?? tier.sizes.at(-1);
-  let c = size?.cost ?? 0;
-  for (const g of ds.price.gear) c += (u.gear?.[g.name] ?? 0) * g.cost;
-  return c;
-}
-const ordinalWord = (n) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
-const tierLabel = (t) => (t.from === 1 && t.to === null ? 'Each unit' : t.to === null ? `${ordinalWord(t.from)}+ unit` : t.from === t.to ? `${ordinalWord(t.from)} unit` : `${ordinalWord(t.from)}–${ordinalWord(t.to)} units`);
-
-/** Everything the builder shows about a list: costs, totals and what breaks the rules. */
-function assess(list, P) {
-  const S = SIZES[list.size] ?? SIZES.strike;
-  const res = { cost: new Map(), total: 0, dp: 0, enhCount: 0, problems: [], notes: [], names: new Map() };
-  const seen = new Map();
-  const units = list.units.filter((u) => P.unit.has(u.ds));
-  if (units.length < list.units.length) res.notes.push(`${list.units.length - units.length} unit(s) aren't in the current rules any more and are left out.`);
-  for (const u of units) {
-    const ds = P.unit.get(u.ds);
-    const n = (seen.get(u.ds) ?? 0) + 1;
-    seen.set(u.ds, n);
-    res.names.set(u.k, n > 1 || list.units.filter((x) => x.ds === u.ds).length > 1 ? `${ds.name} #${n}` : ds.name);
-    let c = unitCost(ds, u, n);
-    const e = u.enh && P.enh.get(u.enh);
-    if (e) c += e.cost;
-    res.cost.set(u.k, c);
-    res.total += c;
-  }
-  const P_ = (m) => res.problems.push(m);
-  if (res.total > S.pts) P_(`${res.total - S.pts} points over the ${S.pts} limit.`);
-
-  // Detachments
-  const dets = list.dets.map((id) => P.det.get(id)).filter(Boolean);
-  res.dp = dets.reduce((s, d) => s + (d.dp ?? 0), 0);
-  const soloBig = list.size === 'incursion' && dets.length === 1 && dets[0].dp === 3;
-  if (!dets.length) P_('Pick at least one detachment.');
-  else if (res.dp > S.dp && !soloBig) P_(`Detachments cost ${res.dp} DP: ${S.label} allows ${S.dp}${list.size === 'incursion' ? ' (or a single 3 DP detachment)' : ''}.`);
-
-  // Unit limits
-  for (const [id, n] of seen) {
-    const ds = P.unit.get(id);
-    const lim = ds.epic ? 1 : (ds.battleline || ds.dedicated ? 2 : 1) * S.units;
-    if (n > lim) P_(`${ds.name}: ${n} taken, the limit is ${lim}${ds.epic ? ' (Epic Hero)' : ''}.`);
-  }
-
-  // Warlord
-  const lords = units.filter((u) => u.warlord);
-  if (!lords.length && units.some((u) => P.unit.get(u.ds).character)) P_('Choose a Warlord (one CHARACTER unit).');
-  if (lords.length > 1) P_('Only one unit can be the Warlord.');
-  for (const u of lords) {
-    const ds = P.unit.get(u.ds);
-    if (!ds.character) P_(`${res.names.get(u.k)} can't be the Warlord: it isn't a CHARACTER.`);
-    else if (!ds.fkeywords.includes(P.keyword)) P_(`${res.names.get(u.k)} can't be the Warlord: it doesn't have the ${P.keyword} keyword.`);
-  }
-
-  // Enhancements
-  const enhUses = new Map();
-  for (const u of units) {
-    if (!u.enh) continue;
-    const ds = P.unit.get(u.ds);
-    const e = P.enh.get(u.enh);
-    const who = res.names.get(u.k);
-    if (!e) { P_(`${who}: its enhancement isn't in the current rules.`); continue; }
-    enhUses.set(e.id, (enhUses.get(e.id) ?? 0) + 1);
-    if (!list.dets.includes(e.det.id)) P_(`${e.name} comes from ${e.det.name}, which isn't one of the list's detachments.`);
-    if (ds.epic) P_(`${who}: Epic Heroes can't take enhancements.`);
-    else if (!e.upgrade && !ds.character) P_(`${who}: only CHARACTER units can take ${e.name} (it isn't an Upgrade).`);
-    if (P.mappedEnh.has(e.id) && !ds.enh.includes(e.id)) P_(`${who} can't take ${e.name}.`);
-  }
-  for (const [id, n] of enhUses) {
-    const e = P.enh.get(id);
-    if (!e.upgrade && n > 1) P_(`${e.name} is in the list ${n} times: each enhancement only once.`);
-    if (e.upgrade && n > 3) P_(`${e.name} is in the list ${n} times: an Upgrade at most 3 times.`);
-    res.enhCount += 1 + (e.upgrade ? 0 : n - 1);
-  }
-  if (res.enhCount > S.enh) P_(`${res.enhCount} enhancements: ${S.label} allows ${S.enh} (repeats of an Upgrade don't count).`);
-
-  // Leaders and support units
-  const byKey = new Map(units.map((u) => [u.k, u]));
-  for (const u of units) {
-    const ds = P.unit.get(u.ds);
-    const who = res.names.get(u.k);
-    if (u.lead) {
-      const body = byKey.get(u.lead);
-      if (!body) continue;
-      if (!ds.leads.includes(body.ds)) P_(`${who} can't lead ${res.names.get(body.k)}.`);
-    } else if (ds.support) P_(`${who} is a support unit: it must be attached to a unit it can lead.`);
-  }
-  for (const b of units) {
-    const attached = units.filter((u) => u.lead === b.k);
-    if (!attached.length) continue;
-    const leaders = attached.filter((u) => !P.unit.get(u.ds).support).length;
-    const supports = attached.length - leaders;
-    const name = res.names.get(b.k);
-    if (leaders > 1) P_(`${name} has ${leaders} leaders attached: one at most.`);
-    if (supports > 1) P_(`${name} has ${supports} support units attached: one at most.`);
-    if ([b, ...attached].filter((u) => u.enh).length > 1) P_(`${name} and the units leading it have more than one enhancement between them: one per attached unit.`);
-  }
-
-  // Chapters and other sub-factions
-  const subs = [...new Set(units.map((u) => P.unit.get(u.ds).sub).filter(Boolean))];
-  if (list.sub) {
-    for (const s of subs) if (s !== list.sub) P_(`The list is ${list.sub}, but has ${s} units.`);
-  } else if (subs.length > 1) {
-    // Space Marines' army rules forbid mixing Chapters; other factions' sub-keywords (e.g. Chaos gods) can mix.
-    if (P.keyword === 'Adeptus Astartes') P_(`Units from ${subs.join(' and ')}: you cannot include units from more than one Chapter.`);
-    else res.notes.push(`Units from ${subs.join(' and ')}: check your army rules allow mixing them.`);
-  }
-  if (units.some((u) => P.unit.get(u.ds).legends)) res.notes.push('Legends units are usually not allowed in matched play.');
-  if (units.some((u) => !P.unit.get(u.ds).price.ctx.length)) res.notes.push('Some units have no points in the data: they count as 0.');
-  return res;
-}
-
-function listText(list, P, A) {
-  const S = SIZES[list.size] ?? SIZES.strike;
-  const dets = list.dets.map((id) => P.det.get(id)).filter(Boolean);
-  const lines = [`${list.name}: ${A.total} / ${S.pts} pts`, `${P.name}${list.sub ? ` (${list.sub})` : ''} · ${S.label} · ${dets.map((d) => `${d.name} (${d.dp} DP)`).join(', ') || 'no detachment'}`];
-  for (const b of BUCKETS) {
-    const us = list.units.filter((u) => P.unit.get(u.ds)?.bucket === b);
-    if (!us.length) continue;
-    lines.push('', b.toUpperCase());
-    for (const u of us) {
-      const ds = P.unit.get(u.ds);
-      const size = sizesOf(ds, u.ctx)[u.size];
-      const bits = [`• ${A.names.get(u.k)}${size && sizesOf(ds, u.ctx).length > 1 ? ` (${size.label})` : ''}: ${A.cost.get(u.k)} pts`];
-      if (u.warlord) bits.push('Warlord');
-      const e = u.enh && P.enh.get(u.enh);
-      if (e) bits.push(`${e.name} (+${e.cost})`);
-      for (const [g, n] of Object.entries(u.gear ?? {})) if (n) bits.push(`${n}× ${g}`);
-      if (u.lead && A.names.has(u.lead)) bits.push(`leading ${A.names.get(u.lead)}`);
-      lines.push(bits.join(' · '));
-    }
-  }
-  if (list.notes) lines.push('', list.notes);
-  lines.push('', `Built with 40,000 in Campfire · rules data: Wahapedia (${P.updated})`);
-  return lines.join('\n');
-}
+const loadRules = (ed) => load(`/api/wh/${ed}/rules`, (r) => coreRules(r.html));
 
 // ---------- the activity ----------
 export function mount(container, ctx) {
   const me = ctx.me.id;
   let S = { lists: ctx.snapshot?.lists ?? {} };
+  let ed = localStorage.getItem(ED_KEY) || '40k-11';
+  let B = BUILDERS.forty11;
   let IDX = null;
   let P = null; // the faction being browsed
   let tab = 'units';
-  let query = '', addQuery = '';
+  let query = '', addQuery = '', tocQuery = '';
   let selUnit = null, selDet = null, selList = null;
   let draft = null; // your list being edited (saved shortly after each change)
   let saveTimer = 0;
   let showLegends = localStorage.getItem(LEGENDS_KEY) === '1';
   let destroyed = false;
+  const openUnits = new Set(); // list units whose options are showing
   const fail = (e) => toast(e?.message ?? String(e), 'error');
   const name = (uid) => ctx.user(uid)?.displayName ?? 'someone';
 
-  const factionSel = h('select', { class: 'wk-select', onchange: () => openFaction(factionSel.value) });
+  const edSel = h('select', { class: 'wk-select', title: 'Game and edition', onchange: () => openEdition(edSel.value) });
+  const factionSel = h('select', { class: 'wk-select', title: 'Faction', onchange: () => openFaction(factionSel.value) });
+  const brandSmall = h('small', null, '');
   const tabsEl = h('div', { class: 'wk-tabs' });
   const stamp = h('div', { class: 'wk-stamp' });
   const body = h('div', { class: 'wk-body' });
   const root = h('div', { class: 'wk-root' },
-    h('div', { class: 'wk-top' },
-      h('div', { class: 'wk-brand' }, '40,000', h('small', null, 'Warhammer 40,000 · 11th edition')),
-      factionSel, tabsEl, stamp),
+    h('div', { class: 'wk-top' }, h('div', { class: 'wk-brand' }, '40,000', brandSmall), edSel, factionSel, tabsEl, stamp),
     body);
   container.appendChild(root);
   const say = (text) => { body.textContent = ''; body.appendChild(h('div', { class: 'wk-empty' }, text)); };
-  say('Loading the rules… (the very first time, the server fetches them from Wahapedia: about half a minute)');
+  say('Loading…');
 
-  const TABS = [['units', 'Units'], ['dets', 'Detachments'], ['rules', 'Army rules'], ['lists', 'Army lists']];
+  const tabs = () => [['units', B.family === 'aos' ? 'Warscrolls' : 'Units'], B.family === 'forty' ? ['dets', 'Detachments'] : null,
+    ['rules', B.family === 'aos' ? 'Faction rules' : 'Army rules'], ['core', 'Core rules'], ['lists', 'Army lists']].filter(Boolean);
   function renderTabs() {
+    if (!tabs().some(([k]) => k === tab)) tab = 'units';
     tabsEl.textContent = '';
-    for (const [k, label] of TABS) tabsEl.appendChild(h('button', { class: `wk-tab${tab === k ? ' on' : ''}`, onclick: () => { tab = k; renderTabs(); render(); } }, label));
+    for (const [k, label] of tabs()) tabsEl.appendChild(h('button', { class: `wk-tab${tab === k ? ' on' : ''}`, onclick: () => { tab = k; renderTabs(); render(); } }, label));
+  }
+
+  async function openEdition(id) {
+    flushSave();
+    try {
+      if (!edOf(id)) id = EDS[0].id;
+      ed = id;
+      B = builderOf(ed);
+      localStorage.setItem(ED_KEY, ed);
+      edSel.value = ed;
+      brandSmall.textContent = edLabel(ed);
+      renderTabs();
+      P = null;
+      IDX = null;
+      factionSel.textContent = '';
+      say(`Loading ${edLabel(ed)}… (the first time, the server fetches it from Wahapedia: up to a minute)`);
+      const idx = await loadIndex(id);
+      if (destroyed || ed !== id) return;
+      IDX = idx;
+      for (const f of IDX.factions) factionSel.appendChild(h('option', { value: f.id }, f.name));
+      stamp.textContent = '';
+      add(stamp, IDX.updated ? `Rules updated ${IDX.updated.slice(0, 10)} · ` : 'Archived edition · ', h('a', { href: edOf(ed).site, target: '_blank', rel: 'noopener noreferrer' }, 'powered by Wahapedia'));
+      const saved = localStorage.getItem(FACTION_KEY + ed);
+      await openFaction(IDX.factions.some((f) => f.id === saved) ? saved : IDX.factions[0].id);
+    } catch (e) { say(`Couldn't get the rules: ${e.message}`); }
   }
 
   async function openFaction(id) {
+    const want = ed;
     try {
-      say('Loading the faction…');
-      P = await loadPack(id);
-      if (destroyed) return;
-      localStorage.setItem(FACTION_KEY, id);
+      if (tab !== 'core' && tab !== 'lists') say('Loading the faction…');
+      const pack = await loadPack(want, id);
+      if (destroyed || ed !== want) return;
+      P = pack;
+      localStorage.setItem(FACTION_KEY + ed, id);
       factionSel.value = id;
       if (!P.unit.has(selUnit)) selUnit = null;
       if (!P.det.has(selDet)) selDet = null;
@@ -296,6 +144,7 @@ export function mount(container, ctx) {
     if (tab === 'units') renderUnits();
     else if (tab === 'dets') renderDets();
     else if (tab === 'rules') renderRules();
+    else if (tab === 'core') renderCore();
     else renderLists();
     if (scroll) restoreScroll(scroll);
   }
@@ -305,6 +154,8 @@ export function mount(container, ctx) {
     if (n) n.scrollTop = nav;
     if (m) m.scrollTop = main;
   }
+  const sizeLabel = (s) => (/points/.test(s.label) ? s.label : `${s.label} (${s.pts} pts)`);
+  const pts = (n) => (Number.isFinite(n) ? `${n}` : '—');
 
   // ---------- UNITS ----------
   function unitNav(onPick, isSel) {
@@ -314,14 +165,14 @@ export function mount(container, ctx) {
       listEl.textContent = '';
       const q = query.trim().toLowerCase();
       const pool = P.units.filter((u) => (showLegends || !u.legends) && (!q || u.search.includes(q)));
-      for (const b of BUCKETS) {
+      for (const b of B.buckets) {
         const us = pool.filter((u) => u.bucket === b);
         if (!us.length) continue;
         listEl.appendChild(h('div', { class: 'wk-navhead' }, b));
         for (const u of us) {
           listEl.appendChild(h('button', { class: `wk-navitem${isSel(u) ? ' on' : ''}`, onclick: () => onPick(u) },
             h('span', null, u.name, u.legends ? h('em', { class: 'wk-tag' }, 'Legends') : null),
-            h('span', { class: 'wk-pts' }, Number.isFinite(u.from) ? `${u.from}` : '—')));
+            h('span', { class: 'wk-pts' }, pts(u.from))));
         }
       }
       if (!listEl.childNodes.length) listEl.appendChild(h('div', { class: 'wk-dim' }, 'Nothing matches.'));
@@ -340,7 +191,7 @@ export function mount(container, ctx) {
     if (!u) {
       main.appendChild(h('div', { class: 'wk-card' },
         h('h2', null, P.name),
-        h('p', { class: 'wk-dim' }, `${P.units.length} units, ${P.detachments.length} detachments. Pick a unit on the left. Points are shown as “from” the smallest unit.`),
+        h('p', { class: 'wk-dim' }, `${edLabel(ed)}. ${P.units.length} ${B.family === 'aos' ? 'warscrolls' : 'units'}${P.detachments.length ? `, ${P.detachments.length} detachments` : ''}. Pick one on the left; the number beside it is its points${B.family === 'forty' ? ' (“from” the smallest unit)' : B.family === 'old' ? ' at its smallest, before wargear' : ''}.`),
         P.subs.length ? h('p', { class: 'wk-dim' }, `Sub-factions in the data: ${P.subs.join(', ')}.`) : null));
       return;
     }
@@ -350,11 +201,12 @@ export function mount(container, ctx) {
   const stat = (label, v) => h('div', { class: 'wk-stat' }, h('span', null, label), h('b', null, v || '–'));
   function weaponTable(ws, melee) {
     if (!ws.length) return null;
+    const cols = P.weaponCols.filter(([k]) => !(melee && k === 'range' && ws.every((w) => !w[k] || /melee/i.test(w[k]))));
     return h('table', { class: 'wk-weapons' },
-      h('thead', null, h('tr', null, h('th', null, melee ? 'Melee weapons' : 'Ranged weapons'), h('th', null, 'Range'), h('th', null, 'A'), h('th', null, melee ? 'WS' : 'BS'), h('th', null, 'S'), h('th', null, 'AP'), h('th', null, 'D'))),
+      h('thead', null, h('tr', null, h('th', null, melee ? 'Melee weapons' : 'Ranged weapons'), cols.map(([, label]) => h('th', null, label)))),
       h('tbody', null, ws.map((w) => h('tr', null,
         h('td', null, h('b', null, w.name), w.kw ? rich(w.kw, 'wk-wkw') : null),
-        h('td', null, w.range), h('td', null, w.A), h('td', null, w.BS), h('td', null, w.S), h('td', null, w.AP), h('td', null, w.D)))));
+        cols.map(([k]) => h('td', null, w[k] ?? ''))))));
   }
   const section = (title, ...kids) => h('section', { class: 'wk-sec' }, h('h3', null, title), ...kids);
   const fold = (summary, content, open = false) => h('details', { class: 'wk-fold', open }, h('summary', null, summary), content);
@@ -364,6 +216,20 @@ export function mount(container, ctx) {
   };
 
   function pointsBlock(u) {
+    if (B.family === 'aos') {
+      return h('div', { class: 'wk-points' }, h('div', { class: 'wk-ptier' },
+        h('span', { class: 'wk-psize' }, `Unit of ${u.size}`, h('b', null, u.cost !== null ? `${u.cost} pts` : 'no points')),
+        u.reinforce ? h('span', { class: 'wk-psize' }, `Reinforced: ${u.size * 2}`, h('b', null, u.cost !== null ? `${u.cost * 2} pts` : '')) : null,
+        u.unique ? h('span', { class: 'wk-psize' }, 'Unique') : null));
+    }
+    if (B.family === 'old') {
+      return h('div', { class: 'wk-points' },
+        u.unitCost !== null ? h('div', { class: 'wk-ptier' }, h('span', { class: 'wk-psize' }, 'Unit', h('b', null, `${u.unitCost} pts`))) : null,
+        h('div', { class: 'wk-ptier' },
+          u.unitCost === null ? u.models.map((m) => h('span', { class: 'wk-psize', title: m.costNote }, `${m.name} (${m.min === m.max ? m.min : `${m.min}–${m.max}`})`, h('b', null, `${m.cost} pts each`))) : null,
+          u.power ? h('span', { class: 'wk-psize' }, 'Power', h('b', null, u.power)) : null),
+        u.gear.length ? h('div', { class: 'wk-ptier' }, h('span', { class: 'wk-dim' }, 'Wargear'), u.gear.map((g) => h('span', { class: 'wk-psize' }, g.name, h('b', null, `+${g.cost}`)))) : null);
+    }
     if (!u.price.ctx.length) return h('p', { class: 'wk-dim' }, 'No points in the data.');
     return h('div', { class: 'wk-points' },
       u.price.ctx.map((c) => h('div', { class: 'wk-pctx' },
@@ -375,6 +241,7 @@ export function mount(container, ctx) {
   }
 
   function abilityList(u) {
+    if (B.family === 'aos') return u.abilities.map(aosAbility);
     const groups = new Map();
     for (const a of u.abilities) {
       const type = /^Core/.test(a.type) ? 'Core' : /^Faction/.test(a.type) ? 'Faction' : /^Wargear/.test(a.type) ? 'Wargear' : 'Datasheet';
@@ -396,40 +263,63 @@ export function mount(container, ctx) {
     }
     return out;
   }
+  /** An Age of Sigmar ability: when it's used, what it does. */
+  function aosAbility(a) {
+    return h('div', { class: 'wk-strat wk-aosab' },
+      h('div', { class: 'wk-strathead' }, h('b', null, a.name), a.points ? h('span', { class: 'wk-cp' }, a.points) : null),
+      h('div', { class: 'wk-dim' }, [plain(a.cond) || a.phase, a.type, a.reaction ? 'Reaction' : ''].filter(Boolean).join(' · ')),
+      rich(a.desc),
+      a.kw ? h('div', { class: 'wk-wkw' }, `Keywords: ${plain(a.kw)}`) : null);
+  }
+
+  function statlines(u) {
+    return u.models.map((m) => h('div', { class: 'wk-statline' },
+      u.models.length > 1 && m.name ? h('div', { class: 'wk-mname' }, m.name) : null,
+      P.statCols.filter(([k]) => B.family !== 'aos' || k !== 'Ward' || m[k]).map(([k, label]) => stat(label, m[k])),
+      m.inv ? h('div', { class: 'wk-stat wk-inv', title: plain(m.invNote) }, h('span', null, 'Invuln'), h('b', null, m.inv)) : null,
+      m.base ? h('div', { class: 'wk-base wk-dim' }, `Base: ${m.base}${m.baseNote ? ` (${plain(m.baseNote)})` : ''}`) : null));
+  }
 
   function datasheet(u) {
-    const ranged = u.weapons.filter((w) => !/melee/i.test(w.type));
-    const melee = u.weapons.filter((w) => /melee/i.test(w.type));
+    const ranged = u.weapons.filter((w) => !w.melee);
+    const melee = u.weapons.filter((w) => w.melee);
+    const aos = B.family === 'aos';
     return h('div', { class: 'wk-card wk-sheet' },
       h('div', { class: 'wk-sheethead' },
         h('div', null, h('h2', null, u.name), h('div', { class: 'wk-dim' }, [u.role, u.source].filter(Boolean).join(' · '), u.legends ? h('em', { class: 'wk-tag' }, 'Legends') : null)),
         u.link ? h('a', { class: 'wk-ext', href: u.link, target: '_blank', rel: 'noopener noreferrer' }, 'On Wahapedia ↗') : null),
       pointsBlock(u),
-      u.models.map((m) => h('div', { class: 'wk-statline' },
-        u.models.length > 1 ? h('div', { class: 'wk-mname' }, m.name) : null,
-        stat('M', m.M), stat('T', m.T), stat('Sv', m.Sv), stat('W', m.W), stat('Ld', m.Ld), stat('OC', m.OC),
-        m.inv ? h('div', { class: 'wk-stat wk-inv', title: plain(m.invNote) }, h('span', null, 'Invuln'), h('b', null, m.inv)) : null,
-        m.base ? h('div', { class: 'wk-base wk-dim' }, `Base: ${m.base}${m.baseNote ? ` (${plain(m.baseNote)})` : ''}`) : null)),
+      statlines(u),
+      u.damage?.length ? h('table', { class: 'wk-weapons wk-damage' },
+        h('thead', null, h('tr', null, u.damage[0].map((c) => h('th', null, c === 'RemainingW' ? 'Wounds left' : c)))),
+        h('tbody', null, u.damage.slice(1).map((r) => h('tr', null, r.map((c) => h('td', null, c)))))) : null,
       weaponTable(ranged, false),
       weaponTable(melee, true),
-      u.abilities.length ? section('Abilities', abilityList(u)) : null,
+      aos && u.desc ? rich(u.desc, 'wk-sec') : null,
+      u.abilities.length ? section('Abilities', aos ? h('div', { class: 'wk-strats' }, abilityList(u)) : abilityList(u)) : null,
       u.damaged ? section(`Damaged: ${u.damagedW} wounds remaining`, rich(u.damaged)) : null,
-      u.options.length ? section('Wargear options', h('ul', { class: 'wk-opts' }, u.options.map((o) => h('li', null, rich(o))))) : null,
-      u.comp.length || u.loadout ? section('Unit composition', u.comp.map((c) => rich(c)), u.loadout ? rich(u.loadout) : null) : null,
+      aos && u.regOpts.length ? section('Regiment options', h('ul', { class: 'wk-opts' }, u.regOpts.map((o) => h('li', null, `${o.max === null ? 'Any' : o.min === o.max ? o.max : `${o.min}–${o.max}`} ${o.name}`)))) : null,
+      aos && u.org?.length ? section('Regiment', h('ul', { class: 'wk-opts' }, u.org.map((o) => h('li', null, `${o.size} × ${o.name}`)))) : null,
+      aos && u.notes ? section('Notes', rich(u.notes)) : null,
+      u.options?.length ? section('Wargear options', h('ul', { class: 'wk-opts' }, u.options.map((o) => h('li', null, rich(o))))) : null,
+      u.comp?.length || u.loadout ? section('Unit composition', (u.comp ?? []).map((c) => rich(c)), u.loadout ? rich(u.loadout) : null) : null,
+      u.psyker ? section('Psyker', rich(u.psyker)) : null,
+      u.priest ? section('Priest', rich(u.priest)) : null,
       u.transport ? section('Transport', rich(u.transport)) : null,
-      u.leads.length ? section(u.support ? 'Support: can be attached to' : 'Leader: can lead',
+      u.leads?.length ? section(u.support ? 'Support: can be attached to' : 'Leader: can lead',
         u.leaderHead ? rich(u.leaderHead) : null, h('div', { class: 'wk-links' }, u.leads.map(unitLink)), u.leaderFoot ? rich(u.leaderFoot) : null) : null,
-      u.ledBy.length ? section('Can be led by', h('div', { class: 'wk-links' }, u.ledBy.map(unitLink))) : null,
+      u.ledBy?.length ? section('Can be led by', h('div', { class: 'wk-links' }, u.ledBy.map(unitLink))) : null,
+      aos && u.bases?.length ? section('Base', h('div', { class: 'wk-dim' }, u.bases.join(' · '))) : null,
       section('Keywords', h('div', { class: 'wk-kws' }, u.keywords.map((k) => h('span', null, k))),
         h('div', { class: 'wk-kws wk-fkws' }, u.fkeywords.map((k) => h('span', null, k)))),
       u.legend ? fold('Background', rich(u.legend, 'wk-fluff')) : null);
   }
 
-  // ---------- DETACHMENTS ----------
+  // ---------- DETACHMENTS (40k 10th/11th) ----------
   function stratCard(s) {
     return h('div', { class: 'wk-strat' },
       h('div', { class: 'wk-strathead' }, h('b', null, s.name), h('span', { class: 'wk-cp' }, `${s.cp} CP`)),
-      h('div', { class: 'wk-dim' }, [s.type, s.turn, s.phase].filter(Boolean).join(' · ')),
+      h('div', { class: 'wk-dim' }, [s.sub, s.type, s.turn, s.phase].filter(Boolean).join(' · ')),
       rich(s.desc));
   }
   function detCard(d) {
@@ -442,8 +332,8 @@ export function mount(container, ctx) {
         h('div', { class: 'wk-strathead' }, h('b', null, e.name, e.upgrade ? h('em', { class: 'wk-tag' }, 'Upgrade') : null), h('span', { class: 'wk-cp' }, `${e.cost} pts`)),
         e.restrict ? rich(e.restrict, 'wk-dim') : null,
         rich(e.desc),
-        weaponTable(e.weapons.filter((w) => !/melee/i.test(w.type)), false),
-        weaponTable(e.weapons.filter((w) => /melee/i.test(w.type)), true)))) : null,
+        weaponTable(e.weapons.filter((w) => !w.melee), false),
+        weaponTable(e.weapons.filter((w) => w.melee), true)))) : null,
       d.strats.length ? section('Stratagems', h('div', { class: 'wk-strats' }, d.strats.map(stratCard))) : null);
   }
   function renderDets() {
@@ -454,33 +344,84 @@ export function mount(container, ctx) {
     const main = h('div', { class: 'wk-main' });
     add(body, h('div', { class: 'wk-cols' }, nav, main));
     const d = P.det.get(selDet);
-    main.appendChild(d ? detCard(d) : h('div', { class: 'wk-card' }, h('h2', null, 'Detachments'),
-      h('p', { class: 'wk-dim' }, `${SIZES.incursion.label} gives ${SIZES.incursion.dp} Detachment Points (or one 3 DP detachment), ${SIZES.strike.label} ${SIZES.strike.dp}. Detachments without points are for other game types, such as Boarding Actions.`)));
+    main.appendChild(d ? detCard(d) : h('div', { class: 'wk-card' }, h('h2', null, 'Detachments'), h('p', { class: 'wk-dim' }, B.detNote)));
   }
 
   // ---------- ARMY RULES ----------
+  /** Items grouped under their sub-heading (e.g. Warlord traits by Chapter), each folded. */
+  function groupedItems(items) {
+    const groups = new Map();
+    for (const it of items) {
+      const g = it.group ?? '';
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push(it);
+    }
+    return [...groups].map(([g, its]) => h('div', { class: 'wk-abgroup' }, g ? h('div', { class: 'wk-sub' }, g) : null,
+      its.map((it) => fold(it.name, h('div', null, it.legend ? rich(it.legend, 'wk-fluff') : null, rich(it.desc))))));
+  }
   function renderRules() {
-    add(body, h('div', { class: 'wk-main wk-solo' },
-      h('div', { class: 'wk-card' }, h('h2', null, `${P.name}: army rules`),
-        P.armyRules.length ? P.armyRules.map((r) => h('div', { class: 'wk-ability' }, h('b', null, r.name), rich(r.desc))) : h('p', { class: 'wk-dim' }, 'No army rules in the data.')),
-      P.strats.length ? h('div', { class: 'wk-card' }, h('h2', null, `${P.name} stratagems`), h('div', { class: 'wk-strats' }, P.strats.map(stratCard))) : null,
-      h('div', { class: 'wk-card' }, h('h2', null, 'Core stratagems'), h('div', { class: 'wk-strats' }, IDX.core.strats.map(stratCard))),
-      h('div', { class: 'wk-card' }, h('h2', null, 'Core rules'),
-        h('p', null, 'The core rules aren\'t in Wahapedia\'s data export: read them on ', h('a', { href: 'https://wahapedia.ru/wh40k11ed/the-rules/core-rules/', target: '_blank', rel: 'noopener noreferrer' }, 'Wahapedia ↗'), '.'))));
+    const main = h('div', { class: 'wk-main wk-solo' });
+    add(body, main);
+    if (B.family === 'aos') {
+      for (const g of P.groups) {
+        const many = g.tables.length > 1 || g.tables[0]?.name !== g.title;
+        add(main, h('div', { class: 'wk-card' }, h('h2', null, g.title),
+          g.kind === 'aor' ? h('p', { class: 'wk-dim' }, 'An Army of Renown: a variant of the army with its own rules.') : null,
+          g.tables.map((t) => (many ? fold(t.name, h('div', { class: 'wk-strats' }, t.items.map(aosAbility)), g.kind === 'battle') : h('div', { class: 'wk-strats' }, t.items.map(aosAbility))))));
+      }
+      if (!P.groups.length) add(main, h('div', { class: 'wk-card' }, h('p', { class: 'wk-dim' }, 'No faction rules in the data.')));
+      return;
+    }
+    for (const r of P.rules) add(main, h('div', { class: 'wk-card' }, h('h2', null, `${P.name}: ${r.title.toLowerCase()}`), B.family === 'forty' ? r.items.map((it) => h('div', { class: 'wk-ability' }, h('b', null, it.name), rich(it.desc))) : groupedItems(r.items)));
+    if (!P.rules.length) add(main, h('div', { class: 'wk-card' }, h('h2', null, P.name), h('p', { class: 'wk-dim' }, 'No army rules in the data.')));
+    if (P.strats.length) add(main, h('div', { class: 'wk-card' }, h('h2', null, `${P.name} stratagems`), h('div', { class: 'wk-strats' }, P.strats.map(stratCard))));
+    if (IDX.core.strats.length) add(main, h('div', { class: 'wk-card' }, h('h2', null, 'Core stratagems'), h('div', { class: 'wk-strats' }, IDX.core.strats.map(stratCard))));
+  }
+
+  // ---------- CORE RULES ----------
+  function renderCore() {
+    const want = ed;
+    const nav = h('div', { class: 'wk-nav' });
+    const main = h('div', { class: 'wk-main wk-coremain' }, h('div', { class: 'wk-dim' }, 'Loading the core rules… (the first time, the server fetches them from Wahapedia)'));
+    add(body, h('div', { class: 'wk-cols' }, nav, main));
+    loadRules(want).then(({ el, toc }) => {
+      if (destroyed || ed !== want || tab !== 'core' || !main.isConnected) return;
+      main.textContent = '';
+      add(main, h('div', { class: 'wk-card' },
+        h('div', { class: 'wk-sheethead' }, h('h2', null, `${edLabel(ed)}: core rules`), h('a', { class: 'wk-ext', href: edOf(ed).rules, target: '_blank', rel: 'noopener noreferrer' }, 'On Wahapedia (with diagrams) ↗')),
+        el));
+      const search = h('input', { class: 'wk-search', type: 'search', placeholder: 'Find a rule…', value: tocQuery });
+      const listEl = h('div', { class: 'wk-navlist' });
+      const fill = () => {
+        listEl.textContent = '';
+        const q = tocQuery.trim().toLowerCase();
+        for (const t of toc) {
+          if (q && !t.text.toLowerCase().includes(q)) continue;
+          listEl.appendChild(h('button', { class: `wk-navitem wk-toc${t.level === 3 ? ' wk-toc3' : ''}`, onclick: () => el.querySelector(`#${t.id}`)?.scrollIntoView({ block: 'start' }) }, h('span', null, t.text)));
+        }
+        if (!listEl.childNodes.length) listEl.appendChild(h('div', { class: 'wk-dim' }, q ? 'No heading matches.' : 'No headings found.'));
+      };
+      search.addEventListener('input', () => { tocQuery = search.value; fill(); });
+      fill();
+      add(nav, search, listEl);
+    }).catch((e) => { main.textContent = ''; main.appendChild(h('div', { class: 'wk-empty' }, `Couldn't get the core rules: ${e.message}`)); });
   }
 
   // ---------- ARMY LISTS ----------
   const allLists = () => Object.values(S.lists).map((l) => (draft?.id === l.id ? draft : l)).sort((a, b) => (b.owner === me) - (a.owner === me) || b.updated - a.updated); // yours first, newest first
   const shown = () => (draft && draft.id === selList ? draft : S.lists[selList] ?? null);
+  const listEd = (l) => l.ed ?? '40k-11';
+  const readyList = (l) => ({ ...l, ed: listEd(l), units: l.units.map(fixUnit), lores: l.lores ?? {} });
 
   function renderLists() {
     const nav = h('div', { class: 'wk-nav' },
       h('button', { class: 'wk-btn wk-primary', onclick: newListForm }, '+ New army list'),
       h('div', { class: 'wk-navlist' }, allLists().map((l) => {
-        const f = IDX.factions.find((x) => x.id === l.faction);
+        const LP = ready.get(`${listEd(l)}/${l.faction}`);
+        const LB = builderOf(listEd(l));
         return h('button', { class: `wk-navitem wk-listitem${l.id === selList ? ' on' : ''}`, onclick: () => openList(l.id) },
           avatar(ctx.user(l.owner), 22),
-          h('span', null, l.name, h('small', null, `${name(l.owner)} · ${f?.name ?? l.faction} · ${SIZES[l.size]?.label ?? ''}`)),
+          h('span', null, l.name, h('small', null, `${name(l.owner)} · ${edShort(listEd(l))} · ${LP?.name ?? l.faction} · ${LB.sizes[l.size]?.label ?? ''}`)),
           h('span', { class: 'wk-pts' }, `${l.pts}`));
       }), Object.keys(S.lists).length ? null : h('div', { class: 'wk-dim' }, 'No lists yet.')));
     const main = h('div', { class: 'wk-main' });
@@ -488,15 +429,15 @@ export function mount(container, ctx) {
     const l = shown();
     if (!l) {
       main.appendChild(h('div', { class: 'wk-card' }, h('h2', null, 'Army lists'),
-        h('p', { class: 'wk-dim' }, 'Build a list with the + button: pick a faction, a battle size and detachments, then add units. Points, Detachment Points, unit limits, the Warlord, enhancements and leaders are checked as you go. Everyone in this activity can see everyone\'s lists; only you can change yours.')));
+        h('p', { class: 'wk-dim' }, `Build a list with the + button. It uses the game and edition picked at the top (now ${edLabel(ed)}). ${B.intro} Everyone in this activity can see everyone's lists; only you can change yours.`)));
       return;
     }
     const keep = [listScroll.main, listScroll.nav];
     main.appendChild(h('div', { class: 'wk-dim' }, 'Loading…'));
-    loadPack(l.faction).then((LP) => {
+    loadPack(listEd(l), l.faction).then((LP) => {
       if (destroyed || tab !== 'lists' || shown()?.id !== l.id || !main.isConnected) return;
       main.textContent = '';
-      main.appendChild(editor(l, LP));
+      main.appendChild(editor(readyList(l), LP));
       main.scrollTop = keep[0];
       const n = body.querySelector('.wk-navlist');
       if (n) n.scrollTop = keep[1];
@@ -514,23 +455,25 @@ export function mount(container, ctx) {
   function openList(id) {
     flushSave();
     selList = id;
+    openUnits.clear();
     const l = S.lists[id];
-    draft = l && l.owner === me ? structuredClone(l) : null;
+    draft = l && l.owner === me ? readyList(structuredClone(l)) : null;
     render();
   }
 
   function newListForm() {
     const nameIn = h('input', { class: 'wk-input', placeholder: 'Army name', maxLength: 60, value: '' });
     const facIn = h('select', { class: 'wk-select' }, IDX.factions.map((f) => h('option', { value: f.id, selected: f.id === P.id }, f.name)));
-    const sizeIn = h('select', { class: 'wk-select' }, Object.entries(SIZES).map(([k, s]) => h('option', { value: k, selected: k === 'strike' }, `${s.label} (${s.pts} pts)`)));
+    const sizeIn = h('select', { class: 'wk-select' }, Object.entries(B.sizes).map(([k, s]) => h('option', { value: k, selected: k === B.defSize }, sizeLabel(s))));
     const create = () => {
-      const l = { id: newId(), owner: me, name: nameIn.value.trim() || 'New army', faction: facIn.value, size: sizeIn.value, dets: [], sub: null, units: [], notes: '', pts: 0, updated: Date.now() };
+      const l = { id: newId(), owner: me, name: nameIn.value.trim() || 'New army', ed, faction: facIn.value, size: sizeIn.value, dets: [], sub: null, form: null, lores: {}, units: [], notes: '', pts: 0, updated: Date.now() };
       ctx.send({ t: 'save', list: l }).then(() => openList(l.id)).catch(fail);
     };
     const main = body.querySelector('.wk-main');
     main.textContent = '';
     main.appendChild(h('div', { class: 'wk-card wk-form' }, h('h2', null, 'New army list'),
-      h('label', null, 'Name', nameIn), h('label', null, 'Faction', facIn), h('label', null, 'Battle size', sizeIn),
+      h('div', { class: 'wk-dim' }, edLabel(ed)),
+      h('label', null, 'Name', nameIn), h('label', null, 'Faction', facIn), h('label', null, B.family === 'forty' || ed === '40k-9' ? 'Battle size' : 'Points limit', sizeIn),
       h('div', { class: 'wk-row' }, h('button', { class: 'wk-btn wk-primary', onclick: create }, 'Create'), h('button', { class: 'wk-btn', onclick: () => render() }, 'Cancel'))));
     nameIn.focus();
   }
@@ -539,8 +482,8 @@ export function mount(container, ctx) {
   let dirty = false;
   function change(fn) {
     fn(draft);
-    const LP = ready.get(draft.faction);
-    if (LP) draft.pts = assess(draft, LP).total;
+    const LP = ready.get(`${draft.ed}/${draft.faction}`);
+    if (LP) draft.pts = builderOf(draft.ed).assess(draft, LP).total;
     redrawList();
     scheduleSave();
   }
@@ -554,122 +497,244 @@ export function mount(container, ctx) {
     if (!draft || !dirty) return;
     dirty = false;
     const l = structuredClone(draft);
-    loadPack(l.faction).then((LP) => { l.pts = assess(l, LP).total; return ctx.send({ t: 'save', list: l }); }).catch(fail);
+    loadPack(l.ed, l.faction).then((LP) => { l.pts = builderOf(l.ed).assess(l, LP).total; return ctx.send({ t: 'save', list: l }); }).catch(fail);
   }
 
   function editor(l, LP) {
     const mine = l.owner === me && draft?.id === l.id;
-    const A = assess(l, LP);
-    const SZ = SIZES[l.size] ?? SIZES.strike;
-    const meter = (label, v, max, over) => h('div', { class: `wk-meter${over ? ' over' : ''}` }, h('span', null, label), h('b', null, `${v} / ${max}`));
-    const soloBig = l.size === 'incursion' && l.dets.length === 1 && A.dp === 3; // Incursion allows one 3 DP detachment
-    const dpMax = soloBig ? 3 : SZ.dp;
-    const dpOver = A.dp > dpMax;
+    const LB = builderOf(l.ed);
+    const A = LB.assess(l, LP);
+    const SZ = LB.sizes[l.size] ?? LB.sizes[LB.defSize];
+    const meter = (m) => h('div', { class: `wk-meter${m.max !== null && m.v > m.max ? ' over' : ''}` }, h('span', null, m.label), h('b', null, m.max === null ? `${m.v}` : `${m.v} / ${m.max}`));
+    const ro = (text) => h('span', { class: 'wk-chip on' }, text);
+    const sel = (title, value, options, onPick, none) => h('select', { class: 'wk-select', title, onchange: (e) => change((d) => onPick(d, e.target.value || null)) },
+      none ? h('option', { value: '' }, none) : null, options.map((o) => h('option', { value: o.id, selected: o.id === value }, o.name)));
+
+    const extras = [];
+    if (LP.subs.length) {
+      extras.push(mine ? sel('Chapter or sub-faction', l.sub, LP.subs.map((s) => ({ id: s, name: s })), (d, v) => { d.sub = v; }, 'Any sub-faction') : l.sub ? ro(l.sub) : null);
+    }
+    if (LB.family === 'aos') {
+      if (LP.formations.length) {
+        const f = LP.formations.find((x) => x.id === l.form);
+        extras.push(mine ? sel('Battle formation', l.form, LP.formations, (d, v) => { d.form = v; }, 'No battle formation') : f ? ro(f.name) : null);
+      }
+      for (const [k, label] of [['spell', 'spell lore'], ['prayer', 'prayer lore'], ['manif', 'manifestation lore']]) {
+        if (!LP.lores[k].length) continue;
+        const cur = LP.lores[k].find((x) => x.id === l.lores[k]);
+        extras.push(mine ? sel(label, l.lores[k], LP.lores[k], (d, v) => { d.lores = { ...d.lores, [k]: v }; }, `No ${label}`) : cur ? ro(cur.name) : null);
+      }
+    }
 
     const head = h('div', { class: 'wk-card wk-listhead' },
       mine ? h('input', { class: 'wk-input wk-title', value: l.name, maxLength: 60, oninput: (e) => { draft.name = e.target.value; scheduleSave(); } }) : h('h2', null, l.name),
-      h('div', { class: 'wk-dim' }, `${LP.name} · by ${name(l.owner)}`),
+      h('div', { class: 'wk-dim' }, `${edLabel(l.ed)} · ${LP.name} · by ${name(l.owner)}`),
       h('div', { class: 'wk-row' },
-        mine ? h('select', { class: 'wk-select', onchange: (e) => change((d) => { d.size = e.target.value; }) }, Object.entries(SIZES).map(([k, s]) => h('option', { value: k, selected: k === l.size }, `${s.label} (${s.pts} pts)`))) : h('span', { class: 'wk-chip on' }, SZ.label),
-        LP.subs.length ? (mine
-          ? h('select', { class: 'wk-select', title: 'Chapter or sub-faction', onchange: (e) => change((d) => { d.sub = e.target.value || null; }) },
-            h('option', { value: '' }, 'Any sub-faction'), LP.subs.map((s) => h('option', { value: s, selected: s === l.sub }, s)))
-          : l.sub ? h('span', { class: 'wk-chip on' }, l.sub) : null) : null),
-      h('div', { class: 'wk-meters' },
-        meter('Points', A.total, SZ.pts, A.total > SZ.pts),
-        meter('Detachment Points', A.dp, dpMax, dpOver),
-        meter('Enhancements', A.enhCount, SZ.enh, A.enhCount > SZ.enh)),
+        mine ? h('select', { class: 'wk-select', onchange: (e) => change((d) => { d.size = e.target.value; }) }, Object.entries(LB.sizes).map(([k, s]) => h('option', { value: k, selected: k === l.size }, sizeLabel(s)))) : ro(SZ.label),
+        extras),
+      h('div', { class: 'wk-meters' }, A.meters.map(meter)),
       h('div', { class: 'wk-row' },
-        h('button', { class: 'wk-btn', onclick: () => navigator.clipboard.writeText(listText(l, LP, A)).then(() => toast('Copied the list as text')).catch(fail) }, 'Copy as text'),
+        h('button', { class: 'wk-btn', onclick: () => navigator.clipboard.writeText(listText(l, LP, LB, A, edLabel(l.ed))).then(() => toast('Copied the list as text')).catch(fail) }, 'Copy as text'),
         h('button', { class: 'wk-btn', onclick: () => copyList(l) }, mine ? 'Duplicate' : 'Copy to my lists'),
         l.owner === me || ctx.me.isAdmin ? h('button', { class: 'wk-btn wk-danger', onclick: () => deleteList(l) }, 'Delete') : null));
 
     const issues = h('div', { class: `wk-card wk-issues${A.problems.length ? ' bad' : ' ok'}` },
-      A.problems.length ? [h('b', null, `${A.problems.length} problem${A.problems.length === 1 ? '' : 's'}`), h('ul', null, A.problems.map((p) => h('li', null, p)))] : h('b', null, 'Legal by the Muster Armies rules this builder checks.'),
+      A.problems.length ? [h('b', null, `${A.problems.length} problem${A.problems.length === 1 ? '' : 's'}`), h('ul', null, A.problems.map((p) => h('li', null, p)))] : h('b', null, `Legal by ${LB.rulesName}.`),
       A.notes.length ? h('ul', { class: 'wk-dim' }, A.notes.map((n) => h('li', null, n))) : null);
 
-    const usable = LP.detachments.filter((d) => d.dp !== null);
-    const dets = h('div', { class: 'wk-card' }, h('h3', null, 'Detachments'),
-      h('div', { class: 'wk-chips' }, (mine ? usable : usable.filter((d) => l.dets.includes(d.id))).map((d) => h('button', {
-        class: `wk-chip${l.dets.includes(d.id) ? ' on' : ''}`,
-        disabled: !mine,
-        title: d.disp,
-        onclick: () => change((x) => { x.dets = x.dets.includes(d.id) ? x.dets.filter((i) => i !== d.id) : [...x.dets, d.id]; }),
-      }, d.name, h('small', null, ` ${d.dp} DP`)))),
-      !l.dets.length && !mine ? h('div', { class: 'wk-dim' }, 'None picked.') : null);
+    let dets = null;
+    if (LB.family === 'forty') {
+      const usable = LP.detachments.filter((d) => d.usable);
+      const one = LB.id === 'forty10';
+      dets = h('div', { class: 'wk-card' }, h('h3', null, one ? 'Detachment' : 'Detachments'),
+        h('div', { class: 'wk-chips' }, (mine ? usable : usable.filter((d) => l.dets.includes(d.id))).map((d) => h('button', {
+          class: `wk-chip${l.dets.includes(d.id) ? ' on' : ''}`,
+          disabled: !mine,
+          title: d.disp,
+          onclick: () => change((x) => { x.dets = x.dets.includes(d.id) ? x.dets.filter((i) => i !== d.id) : one ? [d.id] : [...x.dets, d.id]; }),
+        }, d.name, d.dp !== null ? h('small', null, ` ${d.dp} DP`) : null))),
+        !l.dets.length && !mine ? h('div', { class: 'wk-dim' }, 'None picked.') : null);
+    }
 
     const roster = h('div', { class: 'wk-card' }, h('h3', null, `Units (${l.units.length})`));
-    for (const b of BUCKETS) {
-      const us = l.units.filter((u) => LP.unit.get(u.ds)?.bucket === b);
-      if (!us.length) continue;
-      roster.appendChild(h('div', { class: 'wk-navhead' }, b));
-      for (const u of us) roster.appendChild(unitRow(l, LP, A, u, mine));
+    const known = l.units.filter((u) => LP.unit.has(u.ds));
+    const row = (u) => unitRow(l, LP, LB, A, u, mine);
+    if (LB.family === 'aos') {
+      const leaders = known.filter((u) => { const ds = LP.unit.get(u.ds); return ds.hero && !ds.ror && !ds.manif && !u.aux && !u.lead; });
+      const placed = new Set();
+      leaders.forEach((hh, i) => {
+        const members = known.filter((u) => u.lead === hh.k);
+        roster.appendChild(h('div', { class: 'wk-regiment' },
+          h('div', { class: 'wk-navhead' }, `Regiment ${i + 1}${hh.warlord ? ' · General' : ''}`),
+          row(hh), members.map(row)));
+        placed.add(hh.k);
+        for (const m of members) placed.add(m.k);
+      });
+      for (const [title, test] of [['Auxiliary units', (u) => u.aux], ['Regiment of Renown', (u) => LP.unit.get(u.ds).ror], ['Faction terrain', (u) => LP.unit.get(u.ds).terrain], ['Manifestations', (u) => LP.unit.get(u.ds).manif], ['Not in a regiment', () => true]]) {
+        const us = known.filter((u) => !placed.has(u.k) && test(u));
+        if (!us.length) continue;
+        roster.appendChild(h('div', { class: 'wk-navhead' }, title));
+        for (const u of us) { roster.appendChild(row(u)); placed.add(u.k); }
+      }
+    } else {
+      for (const b of LB.buckets) {
+        const us = known.filter((u) => LP.unit.get(u.ds).bucket === b);
+        if (!us.length) continue;
+        roster.appendChild(h('div', { class: 'wk-navhead' }, b));
+        for (const u of us) roster.appendChild(row(u));
+      }
     }
-    const lost = l.units.filter((u) => !LP.unit.has(u.ds));
-    for (const u of lost) roster.appendChild(h('div', { class: 'wk-unit wk-dim' }, 'A unit that isn\'t in the rules any more', mine ? h('button', { class: 'wk-mini', onclick: () => change((d) => { d.units = d.units.filter((x) => x.k !== u.k); }) }, 'Remove') : null));
+    for (const u of l.units.filter((x) => !LP.unit.has(x.ds))) roster.appendChild(h('div', { class: 'wk-unit wk-dim' }, 'A unit that isn\'t in the rules any more', mine ? h('button', { class: 'wk-mini', onclick: () => change((d) => { d.units = d.units.filter((x) => x.k !== u.k); }) }, 'Remove') : null));
     if (!l.units.length) roster.appendChild(h('div', { class: 'wk-dim' }, mine ? 'Add units from the list below.' : 'No units yet.'));
 
     const notes = mine
       ? h('div', { class: 'wk-card' }, h('h3', null, 'Notes'), h('textarea', { class: 'wk-input wk-notes', maxLength: 2000, placeholder: 'Plans, wargear choices, anything…', oninput: (e) => { draft.notes = e.target.value; scheduleSave(); } }, l.notes))
       : l.notes ? h('div', { class: 'wk-card' }, h('h3', null, 'Notes'), h('p', { class: 'wk-pre' }, l.notes)) : null;
 
-    return h('div', { class: 'wk-editor' }, head, issues, dets, roster, mine ? addPanel(LP) : null, notes);
+    return h('div', { class: 'wk-editor' }, head, issues, dets, roster, mine ? addPanel(LP, LB) : null, notes);
   }
 
-  function unitRow(l, LP, A, u, mine) {
+  /** A checkbox; `count` adds a number box beside it while it's ticked (how many). */
+  function checkRow(label, checked, onToggle, { cost = '', count = null, max = 1, onCount = null, title = '', disabled = false } = {}) {
+    return h('div', { class: `wk-checkrow${checked ? ' on' : ''}` },
+      h('label', { class: 'wk-check', title }, h('input', { type: 'checkbox', checked, disabled, onchange: (e) => onToggle(e.target.checked) }), h('span', null, label)),
+      cost ? h('span', { class: 'wk-pts' }, cost) : null,
+      checked && count !== null && max > 1 ? h('input', { class: 'wk-input wk-num', type: 'number', min: 1, max, value: count, title: 'How many', disabled, onchange: (e) => onCount(Math.max(1, Math.min(max, Math.round(Number(e.target.value)) || 1))) }) : null);
+  }
+
+  function unitRow(l, LP, LB, A, u, mine) {
     const ds = LP.unit.get(u.ds);
-    const sizes = sizesOf(ds, u.ctx);
     const set = (fn) => change((d) => { const x = d.units.find((y) => y.k === u.k); if (x) fn(x, d); });
-    const enhOpts = l.dets.flatMap((id) => LP.det.get(id)?.enh ?? []).filter((e) => !ds.epic && (e.upgrade || ds.character) && (!LP.mappedEnh.has(e.id) || ds.enh.includes(e.id)));
-    const bodyguards = l.units.filter((x) => x.k !== u.k && ds.leads.includes(x.ds));
-    const e = u.enh && LP.enh.get(u.enh);
-    const lead = u.lead && A.names.get(u.lead);
     const ro = (text) => h('span', { class: 'wk-chip on' }, text);
-    const controls = [];
-    if (sizes.length > 1) controls.push(mine ? h('select', { class: 'wk-select', onchange: (ev) => set((x) => { x.size = Number(ev.target.value); }) }, sizes.map((s, i) => h('option', { value: i, selected: i === u.size }, s.label))) : ro(sizes[u.size]?.label ?? ''));
-    if (ds.price.ctx.length > 1) controls.push(mine ? h('select', { class: 'wk-select', title: 'Which price list', onchange: (ev) => set((x) => { x.ctx = Number(ev.target.value); x.size = 0; }) }, ds.price.ctx.map((c, i) => h('option', { value: i, selected: i === u.ctx }, c.label || `Price ${i + 1}`))) : ro(ds.price.ctx[u.ctx]?.label ?? ''));
-    for (const g of ds.price.gear) {
-      const n = u.gear?.[g.name] ?? 0;
-      if (!mine && !n) continue;
-      controls.push(h('span', { class: 'wk-stepper', title: `+${g.cost} pts each` }, mine ? h('button', { class: 'wk-mini', onclick: () => set((x) => { x.gear = { ...x.gear, [g.name]: Math.max(0, n - 1) }; if (!x.gear[g.name]) delete x.gear[g.name]; }) }, '−') : null,
-        `${n}× ${g.name}`, mine ? h('button', { class: 'wk-mini', onclick: () => set((x) => { x.gear = { ...x.gear, [g.name]: Math.min(30, n + 1) }; }) }, '+') : null));
+    const controls = []; // always shown
+    const picks = []; // checkboxes, in the options panel
+    const chips = []; // what's ticked, shown when the panel is closed
+    const modelsMax = LB.family === 'old' ? oldModels(ds, u) : LB.family === 'forty' ? (sizesOf(ds, u.ctx)[u.size]?.models ?? 1) : ds.size * (u.reinf ? 2 : 1);
+
+    // Unit size and price list
+    if (LB.family === 'forty') {
+      const sizes = sizesOf(ds, u.ctx);
+      if (sizes.length > 1) controls.push(mine ? h('select', { class: 'wk-select', onchange: (ev) => set((x) => { x.size = Number(ev.target.value); }) }, sizes.map((s, i) => h('option', { value: i, selected: i === u.size }, s.label))) : ro(sizes[u.size]?.label ?? ''));
+      if (ds.price.ctx.length > 1) controls.push(mine ? h('select', { class: 'wk-select', title: 'Which price list', onchange: (ev) => set((x) => { x.ctx = Number(ev.target.value); x.size = 0; }) }, ds.price.ctx.map((c, i) => h('option', { value: i, selected: i === u.ctx }, c.label || 'Usual price'))) : ro(ds.price.ctx[u.ctx]?.label || 'Usual price'));
+    } else if (LB.family === 'old' && ds.unitCost === null) {
+      ds.models.forEach((m, i) => {
+        if (m.max <= m.min) return;
+        const n = Math.min(m.max, Math.max(m.min, u.mc[i] ?? m.min));
+        controls.push(mine
+          ? h('label', { class: 'wk-stepper', title: `${m.min}–${m.max}, ${m.cost} pts each` }, h('input', { class: 'wk-input wk-num', type: 'number', min: m.min, max: m.max, value: n, onchange: (ev) => set((x) => { x.mc = { ...x.mc, [i]: Math.max(m.min, Math.min(m.max, Math.round(Number(ev.target.value)) || m.min)) }; }) }), m.name)
+          : ro(`${n} ${m.name}`));
+      });
+    } else if (LB.family === 'aos' && ds.reinforce) {
+      controls.push(mine ? h('label', { class: 'wk-check', title: `Twice the models (${ds.size * 2}) for twice the points` }, h('input', { type: 'checkbox', checked: u.reinf, onchange: (ev) => set((x) => { x.reinf = ev.target.checked; }) }), 'Reinforced') : u.reinf ? ro('Reinforced') : null);
     }
-    if (enhOpts.length || e) controls.push(mine ? h('select', { class: 'wk-select', onchange: (ev) => set((x) => { x.enh = ev.target.value || null; }) },
-      h('option', { value: '' }, 'No enhancement'), enhOpts.map((o) => h('option', { value: o.id, selected: o.id === u.enh }, `${o.name}${o.upgrade ? ' (Upgrade)' : ''} +${o.cost}`)),
-      e && !enhOpts.includes(e) ? h('option', { value: e.id, selected: true }, `${e.name} +${e.cost}`) : null) : e ? ro(`${e.name} +${e.cost}`) : null);
-    if (ds.leads.length) controls.push(mine ? h('select', { class: 'wk-select', onchange: (ev) => set((x) => { x.lead = ev.target.value || null; }) },
-      h('option', { value: '' }, ds.support ? 'Not attached (must be)' : 'Not leading a unit'),
-      bodyguards.map((b) => h('option', { value: b.k, selected: b.k === u.lead }, `${ds.support ? 'Supporting' : 'Leading'} ${A.names.get(b.k)}`))) : lead ? ro(`${ds.support ? 'Supporting' : 'Leading'} ${lead}`) : null);
-    if (ds.character) controls.push(mine
-      ? h('label', { class: 'wk-check' }, h('input', { type: 'checkbox', checked: !!u.warlord, onchange: (ev) => set((x, d) => { for (const y of d.units) y.warlord = false; x.warlord = ev.target.checked; }) }), 'Warlord')
-      : u.warlord ? ro('Warlord') : null);
+
+    // Who it leads / which regiment it's in
+    if (LB.family === 'forty' && ds.leads.length) {
+      const bodyguards = l.units.filter((x) => x.k !== u.k && ds.leads.includes(x.ds));
+      const lead = u.lead && A.names.get(u.lead);
+      controls.push(mine ? h('select', { class: 'wk-select', onchange: (ev) => set((x) => { x.lead = ev.target.value || null; }) },
+        h('option', { value: '' }, ds.support ? 'Not attached (must be)' : 'Not leading a unit'),
+        bodyguards.map((b) => h('option', { value: b.k, selected: b.k === u.lead }, `${ds.support ? 'Supporting' : 'Leading'} ${A.names.get(b.k)}`))) : lead ? ro(`${ds.support ? 'Supporting' : 'Leading'} ${lead}`) : null);
+    }
+    if (LB.family === 'aos' && !ds.ror && !ds.terrain && !ds.manif) {
+      const heroes = l.units.filter((x) => x.k !== u.k && LP.unit.get(x.ds)?.hero && !LP.unit.get(x.ds).ror && !x.lead && !x.aux && (x.k === u.lead || regimentSlot(LP.unit.get(x.ds), ds)));
+      const label = (x) => `In ${A.names.get(x.k)}'s regiment`;
+      if (!u.aux) {
+        const cur = l.units.find((x) => x.k === u.lead);
+        controls.push(mine ? h('select', { class: 'wk-select', title: 'Regiment', onchange: (ev) => set((x) => { x.lead = ev.target.value || null; if (x.lead) x.warlord = false; }) },
+          h('option', { value: '' }, ds.hero ? 'Leads a regiment' : 'Not in a regiment'),
+          heroes.map((x) => h('option', { value: x.k, selected: x.k === u.lead }, label(x)))) : cur ? ro(label(cur)) : ds.hero ? ro('Leads a regiment') : null);
+      }
+      controls.push(mine ? h('label', { class: 'wk-check', title: 'Not in a regiment. Each auxiliary unit after the first costs +20, +40, +60… points' }, h('input', { type: 'checkbox', checked: u.aux, onchange: (ev) => set((x) => { x.aux = ev.target.checked; if (x.aux) { x.lead = null; x.warlord = false; } }) }), 'Auxiliary') : u.aux ? ro('Auxiliary') : null);
+    }
+
+    // Warlord / general
+    const canLead = LB.family === 'aos' ? ds.hero && !ds.ror && !u.lead && !u.aux : ds.character;
+    if (canLead || u.warlord) {
+      const word = LB.family === 'aos' ? 'General' : 'Warlord';
+      controls.push(mine
+        ? h('label', { class: 'wk-check' }, h('input', { type: 'checkbox', checked: !!u.warlord, onchange: (ev) => set((x, d) => { for (const y of d.units) y.warlord = false; x.warlord = ev.target.checked; if (!x.warlord) x.enh = x.enh.filter((id) => LP.enh.get(id)?.kind !== 'trait' || LB.family !== 'old'); }) }), word)
+        : u.warlord ? ro(word) : null);
+    }
+
+    // Checkboxes: wargear with points
+    const costed = LB.family === 'forty' ? ds.price.gear.map((g) => ({ key: g.name, name: g.name, cost: g.cost })) : LB.family === 'old' ? ds.gear.map((g) => ({ key: g.id, name: g.name, cost: g.cost })) : [];
+    if (costed.length) {
+      picks.push(h('div', { class: 'wk-sub' }, 'Wargear (points)'));
+      for (const g of costed) {
+        const n = u.gear[g.key] ?? 0;
+        if (n) chips.push(`${n > 1 ? `${n}× ` : ''}${g.name}`);
+        picks.push(checkRow(g.name, n > 0, (on) => set((x) => { const gear = { ...x.gear }; if (on) gear[g.key] = 1; else delete gear[g.key]; x.gear = gear; }),
+          { cost: `+${g.cost}${modelsMax > 1 ? ' each' : ''}`, count: n || 1, max: Math.max(1, modelsMax), onCount: (c) => set((x) => { x.gear = { ...x.gear, [g.key]: c }; }), disabled: !mine }));
+      }
+    }
+    // Checkboxes: the datasheet's wargear options (a record of what the unit takes)
+    if (ds.options?.length) {
+      picks.push(h('div', { class: 'wk-sub' }, 'Wargear options'));
+      ds.options.forEach((o, i) => {
+        const on = u.opts.includes(i);
+        const text = oneLine(o);
+        if (!text) return;
+        if (on) chips.push(text.length > 48 ? `${text.slice(0, 46)}…` : text);
+        picks.push(checkRow(text, on, (v) => set((x) => { x.opts = v ? [...x.opts, i] : x.opts.filter((j) => j !== i); }), { disabled: !mine }));
+      });
+    }
+    // Checkboxes: enhancements (one per group)
+    const groups = LB.enhChoices(l, LP, ds, u);
+    const enhIds = new Set(groups.flatMap((g) => g.items.map((e) => e.id)));
+    for (const g of groups) {
+      picks.push(h('div', { class: 'wk-sub' }, g.title));
+      for (const e of g.items) {
+        const on = u.enh.includes(e.id);
+        picks.push(checkRow(e.name, on, (v) => set((x) => { const others = x.enh.filter((id) => !g.items.some((it) => it.id === id)); x.enh = v ? [...others, e.id] : others; }),
+          { cost: e.cost ? `+${e.cost}` : e.tag, title: plain(e.desc).slice(0, 400), disabled: !mine }));
+      }
+    }
+    for (const id of u.enh) {
+      const e = LP.enh.get(id);
+      chips.push(e ? `${e.name}${e.cost ? ` +${e.cost}` : ''}` : 'Unknown enhancement');
+      if (!enhIds.has(id) && mine) picks.push(checkRow(`${e?.name ?? 'Unknown enhancement'} (not available here)`, true, () => set((x) => { x.enh = x.enh.filter((j) => j !== id); })));
+    }
+
+    const open = openUnits.has(u.k);
+    const hasPicks = picks.length > 0;
     return h('div', { class: 'wk-unit' },
       h('div', { class: 'wk-unithead' },
-        h('button', { class: 'wk-link', title: 'Show the datasheet', onclick: () => showSheet(l.faction, ds.id) }, A.names.get(u.k)),
+        h('button', { class: 'wk-link', title: 'Show the datasheet', onclick: () => showSheet(l.ed, l.faction, ds.id) }, A.names.get(u.k)),
         h('span', { class: 'wk-pts' }, `${A.cost.get(u.k)} pts`),
-        mine ? h('button', { class: 'wk-mini', title: 'Add another', onclick: () => change((d) => { d.units.splice(d.units.findIndex((x) => x.k === u.k) + 1, 0, { ...structuredClone(u), k: newId(), enh: null, lead: null, warlord: false }); }) }, '+1') : null,
+        hasPicks && (mine || chips.length) ? h('button', { class: `wk-mini${open ? ' on' : ''}`, title: 'Wargear and enhancements', onclick: () => { if (open) openUnits.delete(u.k); else openUnits.add(u.k); redrawList(); } }, `Options${chips.length ? ` (${chips.length})` : ''} ${open ? '▴' : '▾'}`) : null,
+        mine ? h('button', { class: 'wk-mini', title: 'Add another', onclick: () => change((d) => { d.units.splice(d.units.findIndex((x) => x.k === u.k) + 1, 0, { ...structuredClone(u), k: newId(), enh: [], warlord: false, lead: LB.family === 'aos' ? u.lead : null }); }) }, '+1') : null,
         mine ? h('button', { class: 'wk-mini wk-danger', title: 'Remove', onclick: () => change((d) => { d.units = d.units.filter((x) => x.k !== u.k); for (const y of d.units) if (y.lead === u.k) y.lead = null; }) }, '×') : null),
-      controls.length ? h('div', { class: 'wk-row' }, controls) : null);
+      controls.filter(Boolean).length ? h('div', { class: 'wk-row' }, controls) : null,
+      open && hasPicks ? h('div', { class: 'wk-optpanel' }, picks) : chips.length ? h('div', { class: 'wk-row wk-picked' }, chips.map((c) => h('span', { class: 'wk-chip' }, c))) : null);
   }
 
-  function addPanel(LP) {
+  function addPanel(LP, LB) {
     const box = h('div', { class: 'wk-card' }, h('h3', null, 'Add units'));
     const search = h('input', { class: 'wk-search', type: 'search', placeholder: 'Search units…', value: addQuery });
     const out = h('div', { class: 'wk-addlist' });
+    const addUnit = (ds) => change((d) => {
+      const u = newUnit(ds);
+      if (LB.family === 'aos' && !ds.hero && !ds.ror && !ds.terrain && !ds.manif) {
+        // Into the first regiment it fits that has room.
+        const heroes = d.units.filter((x) => { const h_ = LP.unit.get(x.ds); return h_?.hero && !h_.ror && !x.lead && !x.aux; });
+        const room = heroes.find((x) => regimentSlot(LP.unit.get(x.ds), ds) && d.units.filter((y) => y.lead === x.k && !LP.unit.get(y.ds)?.hero).length < (x.warlord ? 4 : 3));
+        if (room) u.lead = room.k;
+      }
+      if (LB.family === 'aos' && ds.hero && !ds.ror && !d.units.some((x) => x.warlord)) u.warlord = true;
+      d.units.push(u);
+    });
     const fill = () => {
       out.textContent = '';
       addQuery = search.value;
       const q = addQuery.trim().toLowerCase();
       const sub = draft.sub;
       const pool = LP.units.filter((u) => (showLegends || !u.legends) && (!q || u.search.includes(q)) && (!sub || !u.sub || u.sub === sub));
-      for (const b of BUCKETS) {
+      for (const b of LB.buckets) {
         const us = pool.filter((u) => u.bucket === b);
         if (!us.length) continue;
         out.appendChild(h('div', { class: 'wk-navhead' }, b));
-        for (const u of us) {
-          out.appendChild(h('button', { class: 'wk-additem', onclick: () => change((d) => { d.units.push({ k: newId(), ds: u.id, size: 0, ctx: 0, gear: {}, enh: null, lead: null, warlord: false }); }) },
-            h('span', null, '+ ', u.name), h('span', { class: 'wk-pts' }, Number.isFinite(u.from) ? `${u.from}` : '—')));
-        }
+        for (const u of us) out.appendChild(h('button', { class: 'wk-additem', onclick: () => addUnit(u) }, h('span', null, '+ ', u.name), h('span', { class: 'wk-pts' }, pts(u.from))));
       }
     };
     search.addEventListener('input', fill);
@@ -677,10 +742,17 @@ export function mount(container, ctx) {
     return add(box, search, out);
   }
 
-  function showSheet(factionId, id) {
+  async function showSheet(listEdId, factionId, id) {
     flushSave();
     tab = 'units';
     selUnit = id;
+    if (ed !== listEdId) {
+      localStorage.setItem(FACTION_KEY + listEdId, factionId);
+      await openEdition(listEdId);
+      selUnit = id;
+      render();
+      return;
+    }
     renderTabs();
     if (P?.id === factionId) render(); else openFaction(factionId);
   }
@@ -710,15 +782,12 @@ export function mount(container, ctx) {
   });
 
   // ---------- start ----------
-  renderTabs();
-  loadIndex().then((idx) => {
+  load('/api/wh/editions').then((eds) => {
     if (destroyed) return;
-    IDX = idx;
-    for (const f of IDX.factions) factionSel.appendChild(h('option', { value: f.id }, f.name));
-    stamp.textContent = '';
-    add(stamp, `Rules updated ${IDX.updated.slice(0, 10)} · `, h('a', { href: 'https://wahapedia.ru/', target: '_blank', rel: 'noopener noreferrer' }, 'powered by Wahapedia'));
-    const saved = localStorage.getItem(FACTION_KEY);
-    openFaction(IDX.factions.some((f) => f.id === saved) ? saved : IDX.factions[0].id);
+    EDS = eds;
+    const games = [...new Set(EDS.map((e) => e.game))];
+    for (const g of games) edSel.appendChild(h('optgroup', { label: g }, EDS.filter((e) => e.game === g).map((e) => h('option', { value: e.id }, `${e.game.includes('Sigmar') ? 'Age of Sigmar' : '40k'} · ${e.edition}`))));
+    openEdition(ed);
   }).catch((e) => say(`Couldn't get the rules: ${e.message}`));
 
   return {

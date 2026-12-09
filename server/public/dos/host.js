@@ -521,8 +521,24 @@ function showBanner(text, offerQuit) {
   b.textContent = '';
   b.append(h('div', {}, text));
   if (offerQuit) b.append(h('div', { class: 'row' }, h('button', { class: 'btn', onclick: quit }, 'Back to the menu'), h('button', { class: 'btn', onclick: () => { b.hidden = true; } }, 'Keep playing')));
+  else b.append(h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => { b.hidden = true; } }, 'OK')));
   b.hidden = false;
 }
+
+/*
+ * Mouse capture. Games whose DOSBox config says autolock=true make js-dos show "Click to capture
+ * mouse" until the pointer is locked. If locking is refused (Campfire desktop apps before 1.4.1
+ * don't allow it), that sign would stay over the game for good: switch capture off instead, so
+ * the mouse works as a normal pointer. js-dos's sidebar still has the Mouse lock switch.
+ */
+let lockRefusedTold = false;
+document.addEventListener('pointerlockerror', () => {
+  if (!game?.dos) return;
+  game.dos.setMouseCapture(false);
+  if (lockRefusedTold) return;
+  lockRefusedTold = true;
+  showBanner('This window can\'t capture the mouse, so the game uses it as a normal pointer. Update the Campfire app (Shared Files › Get the app) for mouse capture.', false);
+});
 
 // ---------- Campfire ----------
 function tell() {

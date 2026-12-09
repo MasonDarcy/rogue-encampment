@@ -170,7 +170,8 @@ function setupCertificatePinning() {
 
 // ---------- permissions ----------
 function setupPermissions() {
-  const allowed = new Set(['media', 'display-capture', 'notifications', 'fullscreen', 'clipboard-sanitized-write', 'clipboard-read', 'speaker-selection']);
+  // pointerLock: DOS Games and Diablo capture the mouse (click the game, Esc gives it back).
+  const allowed = new Set(['media', 'display-capture', 'notifications', 'fullscreen', 'pointerLock', 'clipboard-sanitized-write', 'clipboard-read', 'speaker-selection']);
   const ok = (url) => {
     const origin = serverOrigin();
     try { return !!origin && new URL(url).origin === origin; } catch { return false; }

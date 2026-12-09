@@ -83,10 +83,16 @@ export const ACTIVITY_TYPES = {
     load: () => import('./activities/wow.js'),
   },
   ttc: {
-    label: 'TTC Platform',
+    label: 'The TTC',
     icon: 'train',
-    blurb: "A Toronto subway platform: the time, the weather and how Lines 1 and 2 are running right now, from the TTC's own alerts, with a little pixel train that runs late when the real one does.",
+    blurb: "Toronto's whole subway and LRT network as a little model railway, live: delays glow red, slow zones get amber signs and trains turn back where a line is closed. Drag around, zoom, click a sign for the TTC's own alert.",
     load: () => import('./activities/ttc.js'),
+  },
+  season: {
+    label: 'In Season',
+    icon: 'leaf',
+    blurb: "The season wheel: what's in season in Ontario month by month, what's imported and from where, and this week's flyer prices at the stores. Turn it to any month.",
+    load: () => import('./activities/season.js'),
   },
   hyrule: {
     label: 'Hyrule Tracker',

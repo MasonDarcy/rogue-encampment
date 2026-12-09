@@ -1,0 +1,30 @@
+/*
+ * Fitting the season page's views into a Campfire activity pane. These rules start with
+ * .toronto-mount or .season-root already, so the build's scoping leaves them as they are.
+ * Everything here is inside the activity's shadow root (server/public/js/activities/toronto.js).
+ */
+.toronto-mount {
+  height: 100%;
+}
+.season-root.cf-toronto {
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+}
+.season-root.cf-ttc {
+  padding: 16px 20px;
+}
+.season-root.cf-season .app {
+  max-width: none;
+  outline: none;
+}
+/* The page's three columns are quote, wheel and pane; here there's no quote column. */
+.season-root .main.cf-season-main {
+  grid-template-columns: minmax(0, 1fr) 380px;
+}
+@media (max-width: 1000px) {
+  .season-root .main.cf-season-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

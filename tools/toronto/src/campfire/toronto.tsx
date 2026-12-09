@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { TtcDiorama } from '../components/TtcDiorama';
 import { WeatherStreet } from '../components/WeatherStreet';
+import { TorontoFeed } from './TorontoFeed';
 import { LangProvider, makeLang } from '../i18n/LangContext';
 import { SeasonWheel, initialTheme, saveTheme, type Theme } from './SeasonWheel';
 import '../styles.css';
@@ -59,6 +60,7 @@ function Toronto({ root, start }: { root: HTMLElement; start: Tab }) {
       {tab === 'weather' && (
         <div className="model-wrap library-wrap">
           <WeatherStreet nobody rundown />
+          <TorontoFeed />
         </div>
       )}
     </LangProvider>

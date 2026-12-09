@@ -97,3 +97,36 @@
     display: none;
   }
 }
+
+/* Toronto's news under the street (TorontoFeed.tsx) */
+.season-root .cf-feed .news-head {
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.season-root .cf-feed-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.season-root .cf-feed-sources .headlines-more {
+  margin-left: 0;
+}
+
+.season-root .cf-feed-sources .headlines-more.is-on {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.season-root .cf-feed-summary {
+  color: var(--ink-soft);
+  font: 400 13.5px/1.45 var(--sans);
+}
+
+.season-root .cf-feed-more {
+  display: block;
+  margin: 10px auto 0;
+}

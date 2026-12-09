@@ -131,7 +131,8 @@ async function saveAccount({ owner, name, password }) {
 let statusCache = { at: 0, val: null };
 async function status() {
   if (Date.now() - statusCache.at < 4000 && statusCache.val) return statusCache.val;
-  const rows = await query('select name, level, race, class, zone from characters.characters where online = 1 order by level desc, name');
+  // Not the arena master (the invisible GM that runs the bots).
+  const rows = await query("select name, level, race, class, zone from characters.characters where online = 1 and name <> 'Arenamaster' order by level desc, name");
   const val = {
     arena: arenaSummary(),
     online: rows.map(([name, level, race, cls, zone]) => ({

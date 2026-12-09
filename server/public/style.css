@@ -2077,3 +2077,45 @@ input[type=range] { accent-color: var(--brand); width: 100%; }
   .wk-nav { border-right: 0; border-bottom: 1px solid var(--line); }
   .wk-stamp { margin-left: 0; width: 100%; }
 }
+
+/* ---------- World of Warcraft (js/activities/wow.js) ---------- */
+.wow-root { --gold: #f8d26a; --ink: #eadfc4; --mut: #a8997a; --line: rgba(248,210,106,.2); --card: rgba(18,14,10,.85);
+  flex: 1; min-width: 0; display: flex; flex-direction: column; color: var(--ink); overflow: hidden;
+  background: radial-gradient(ellipse at 50% 0%, #2a1e12 0%, #120d08 60%, #080605 100%); }
+.wow-bar { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.wow-logo { font: 700 16px/1 Georgia, serif; color: var(--gold); letter-spacing: .04em; text-shadow: 0 1px 0 #000, 0 0 10px rgba(248,210,106,.35); }
+.wow-dot { width: 9px; height: 9px; border-radius: 50%; background: #666; }
+.wow-dot.up { background: #3ecf5a; box-shadow: 0 0 6px #3ecf5a; }
+.wow-dot.down { background: #c0392b; }
+.wow-summary { color: var(--mut); }
+.wow-gap { flex: 1; }
+.wow-btn { background: #2b2116; color: var(--ink); border: 1px solid #5a4528; border-radius: 4px; padding: 6px 14px; cursor: pointer; font-weight: 600; }
+.wow-btn:hover:not(:disabled) { border-color: var(--gold); }
+.wow-btn:disabled { opacity: .45; cursor: default; }
+.wow-play { background: linear-gradient(#8c1c13, #5c0f0a); border-color: #b8860b; color: #ffd76a; }
+.wow-lobby { flex: 1; overflow: auto; padding: 18px; display: flex; flex-wrap: wrap; gap: 16px; align-content: flex-start; }
+.wow-card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; flex: 1 1 320px; max-width: 560px; }
+.wow-card h3 { margin: 0 0 8px; font: 700 15px Georgia, serif; color: var(--gold); }
+.wow-card p { margin: 6px 0; }
+.wow-mut { color: var(--mut); font-size: 12px; }
+.wow-off { color: #e07b6b; }
+.wow-list { display: flex; flex-direction: column; gap: 2px; margin: 8px 0; }
+.wow-player { display: grid; grid-template-columns: 28px minmax(80px, auto) 1fr auto; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 4px; background: rgba(255,255,255,.03); border-left: 3px solid #2f5fb3; }
+.wow-player.horde { border-left-color: #b3302f; }
+.wow-lvl { color: var(--gold); text-align: right; font-variant-numeric: tabular-nums; }
+.wow-name { font-weight: 700; }
+.wow-what, .wow-zone { color: var(--mut); font-size: 12px; }
+.wow-form { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; max-width: 280px; }
+.wow-in { background: #0d0a07; color: var(--ink); border: 1px solid #4a3a22; border-radius: 4px; padding: 7px 9px; }
+.wow-msg { color: #e07b6b; min-height: 1em; font-size: 12px; }
+.wow-stage { flex: 1; min-height: 0; background: #000; }
+.wow-dock { position: fixed; z-index: 3; background: #000; }
+.wow-dock.parked { opacity: 0; pointer-events: none; }
+.wow-frame { width: 100%; height: 100%; border: 0; display: block; }
+.wow-root [hidden] { display: none !important; }
+.wow-board { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.wow-board th { color: var(--mut); font-weight: 400; font-size: 12px; text-align: right; padding: 2px 6px; }
+.wow-board td { text-align: right; padding: 3px 6px; border-top: 1px solid rgba(255,255,255,.05); }
+.wow-board td.wow-name, .wow-board th:first-child { text-align: left; }
+.wow-feed { margin-top: 10px; display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--mut); }
+.wow-feed b { color: var(--ink); }

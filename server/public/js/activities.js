@@ -76,6 +76,12 @@ export const ACTIVITY_TYPES = {
     blurb: 'The 1996 original, right in the app. Point it at your own DIABDAT.MPQ once; your heroes are saved on your computer. Single player for now.',
     load: () => import('./activities/diablo.js'),
   },
+  wow: {
+    label: 'World of Warcraft',
+    icon: 'sword',
+    blurb: "A level 19 free-for-all arena in vanilla WoW, in the browser: everyone starts in the Gurubashi pit with a twink kit, kills are scored. On a realm on Mason's PC; no install or copy of the game needed.",
+    load: () => import('./activities/wow.js'),
+  },
   hyrule: {
     label: 'Hyrule Tracker',
     icon: 'shield',

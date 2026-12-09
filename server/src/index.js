@@ -15,6 +15,7 @@ import { unfurlRoutes } from './unfurl.js';
 import { wikiRoutes } from './modules/wiki.js';
 import { steamRoutes } from './modules/steam.js';
 import { wahapediaRoutes } from './wahapedia/index.js';
+import { wowRoutes } from './wow.js';
 import { patchNotesRoutes } from './patchnotes.js';
 import { attachNetwatch, netlog, cleanIp } from './netwatch.js';
 import { accountRoutes, findInvite, useInvite } from './account.js';
@@ -42,6 +43,8 @@ const APP_CSP = [
   "img-src 'self' data: blob:",
   "media-src 'self' blob:",
   "connect-src 'self' wss: https:",
+  // World of Warcraft: the game page comes from the WoW gate on Mason's PC (src/wow.js).
+  "frame-src 'self' https://wow.m450n.lol:9447",
   "frame-ancestors 'none'",
   "object-src 'none'",
   "base-uri 'none'",
@@ -153,6 +156,7 @@ unfurlRoutes(app);
 wikiRoutes(app);
 steamRoutes(app);
 wahapediaRoutes(app);
+wowRoutes(app);
 patchNotesRoutes(app, requireAuth);
 accountRoutes(app);
 showdownRoutes(app);

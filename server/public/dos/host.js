@@ -532,8 +532,11 @@ function showBanner(text, offerQuit) {
  * the mouse works as a normal pointer. js-dos's sidebar still has the Mouse lock switch.
  */
 let lockRefusedTold = false;
+// Once a lock has worked, a later error is Chromium's short cooldown after Esc, not a refusal.
+let lockWorked = false;
+document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) lockWorked = true; });
 document.addEventListener('pointerlockerror', () => {
-  if (!game?.dos) return;
+  if (!game?.dos || lockWorked) return;
   game.dos.setMouseCapture(false);
   if (lockRefusedTold) return;
   lockRefusedTold = true;

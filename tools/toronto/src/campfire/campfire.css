@@ -30,3 +30,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* The rundown street (WeatherStreet's rundown): its colour washed out and browned. */
+.season-root .street-scene.is-rundown .street-art {
+  filter: saturate(0.55) sepia(0.18) contrast(1.06) brightness(0.92);
+}

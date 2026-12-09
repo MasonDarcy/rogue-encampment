@@ -58,7 +58,7 @@ function Toronto({ root, start }: { root: HTMLElement; start: Tab }) {
       {tab === 'season' && <SeasonWheel theme={theme} onTheme={setTheme} />}
       {tab === 'weather' && (
         <div className="model-wrap library-wrap">
-          <WeatherStreet nobody />
+          <WeatherStreet nobody rundown />
         </div>
       )}
     </LangProvider>

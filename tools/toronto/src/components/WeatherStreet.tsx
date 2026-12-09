@@ -59,9 +59,10 @@ const torontoMinutes = () => {
 
 /**
  * `nobody`: the street on its own, with no one walking it (no Jane, no hedgehog, no notes, no
- * weather tag following her); the bus still comes by. Campfire's Weather activity uses this.
+ * weather tag following her); the bus still comes by. `rundown`: the street gone to seed
+ * (street/rundown.tsx). Campfire's Weather tab uses both.
  */
-export function WeatherStreet({ nobody = false }: { nobody?: boolean } = {}) {
+export function WeatherStreet({ nobody = false, rundown = false }: { nobody?: boolean; rundown?: boolean } = {}) {
   const L = useLang();
   const t = L.t.street;
   const locale = L.lang === 'de' ? 'de-DE' : 'en-CA';
@@ -139,7 +140,7 @@ export function WeatherStreet({ nobody = false }: { nobody?: boolean } = {}) {
     if (!day || narrow) return;
     let alive = true;
     const month = Number(day.date.slice(5, 7)) - 1;
-    void crunch(<StreetArt day={day} month={month} />, {
+    void crunch(<StreetArt day={day} month={month} rundown={rundown} />, {
       width: W / ART,
       height: H / ART,
       alpha: 'binary',
@@ -147,7 +148,7 @@ export function WeatherStreet({ nobody = false }: { nobody?: boolean } = {}) {
     return () => {
       alive = false;
     };
-  }, [day, narrow]);
+  }, [day, narrow, rundown]);
 
   // Jane's four walking frames in the outfit she has on, crunched as she changes.
   type Dress = { outfit: Outfit; shades: boolean; hat: boolean; mask: boolean };
@@ -469,7 +470,7 @@ export function WeatherStreet({ nobody = false }: { nobody?: boolean } = {}) {
         <div className="street-frame" ref={frameRef}>
           <div className="street-strip">
             <div
-              className="street-scene"
+              className={`street-scene${rundown ? ' is-rundown' : ''}`}
               ref={sceneRef}
               style={{ aspectRatio: `${W} / ${H}` }}
               onMouseMove={onMove}
@@ -478,7 +479,7 @@ export function WeatherStreet({ nobody = false }: { nobody?: boolean } = {}) {
               aria-label={day && nowHour ? `${t.title}: ${line(nowHour)}` : t.title}
             >
               {art && <img className="street-art" src={art} alt="" draggable={false} />}
-              {art && day && <StreetLabels month={Number(day.date.slice(5, 7)) - 1} />}
+              {art && day && <StreetLabels month={Number(day.date.slice(5, 7)) - 1} rundown={rundown} />}
               <canvas className="street-fall" ref={canvasRef} aria-hidden />
 
               {/* the street clock at the present moment */}

@@ -1,5 +1,6 @@
 import { rng } from '../../lib/rng';
 import { at, hourAt, type Day } from '../../lib/weatherDay';
+import { RundownBuildings, RundownGlow, RundownStreet, Smog, boarded } from './rundown';
 
 /*
  * The Weather tab's street: a stretch of Eglinton Avenue by Yonge, side on, looking south
@@ -318,8 +319,10 @@ function ShopFronts({ buildings }: { buildings: Building[] }) {
 
 /* ── the drawing ─────────────────────────────────────────────────── */
 
-export function StreetArt({ day, month }: { day: Day; month: number }) {
+/** `rundown`: the street gone to seed (rundown.tsx), for Campfire's Weather tab. */
+export function StreetArt({ day, month, rundown = false }: { day: Day; month: number; rundown?: boolean }) {
   const { buildings, corners } = layout();
+  const closed = rundown ? boarded(buildings) : new Set<number>();
   const r = rng(99);
   const strips = Array.from({ length: W / STRIP }, (_, i) => {
     const x = i * STRIP;
@@ -498,10 +501,13 @@ export function StreetArt({ day, month }: { day: Day; month: number }) {
         <rect key={c.street} x={c.x} y={GROUND - 120} width={c.w} height={120} fill="#56606a" opacity={0.6} />
       ))}
 
+      {rundown && <Smog />}
+
       {/* the buildings */}
       {buildings.map((b) => (
         <BuildingArt key={b.x} b={b} />
       ))}
+      {rundown && <RundownBuildings buildings={buildings} closed={closed} />}
 
       {/* the pavement, the cross streets' crossings, the curb and the road */}
       <rect x={0} y={GROUND} width={W} height={CURB - GROUND} fill="#a9a59c" />
@@ -530,6 +536,7 @@ export function StreetArt({ day, month }: { day: Day; month: number }) {
       <PostBox x={POSTBOX} />
       <TtcStop x={TTC_STOP} />
       <BikeDock x={BIKES} />
+      {rundown && <RundownStreet corners={corners} />}
 
       <rect x={0} y={0} width={W} height={GROUND} fill="url(#glare)" />
       {/* night puts everything in shadow before the lights go on over it; cloud and rain dim the day */}
@@ -555,15 +562,17 @@ export function StreetArt({ day, month }: { day: Day; month: number }) {
 
       {/* the lights: lit shop windows and upper windows in the dark, and the streetlights */}
       {buildings.map((b) => (
-        <Lights key={`w${b.x}`} b={b} at={stripAt} />
+        <Lights key={`w${b.x}`} b={b} at={stripAt} closed={closed.has(b.x)} />
       ))}
       {/* in front of the windows: the trees, streetlights and street signs, in the same light */}
       <use href="#fgArt" />
       <rect x={0} y={0} width={W} height={H} fill="url(#night)" mask="url(#fgMask)" />
       <rect x={0} y={0} width={W} height={H} fill="url(#dim)" mask="url(#fgMask)" />
-      {lamps.map((x) => {
+      {lamps.map((x, i) => {
         const s = stripAt(x + 40);
         if (s.L > 0.45) return null;
+        // on the rundown street two lamps in three are dead
+        if (rundown && i % 3 !== 0) return null;
         return (
           <g key={`g${x}`} opacity={1 - s.L * 2}>
             <ellipse cx={x + 41} cy={GROUND + 40} rx={110} ry={34} fill="url(#glow)" />
@@ -572,6 +581,8 @@ export function StreetArt({ day, month }: { day: Day; month: number }) {
           </g>
         );
       })}
+
+      {rundown && <RundownGlow dark={1 - stripAt(2242).L} />}
 
       {/* the pavement's weather: wet and shining, frosted, or under snow */}
       <rect x={0} y={GROUND} width={W} height={H - GROUND} fill="url(#wet)" />
@@ -734,7 +745,7 @@ function BuildingArt({ b }: { b: Building }) {
 }
 
 /** Lit windows and shopfronts once it's dark: shops open from 7 a.m. to 10 p.m., homes upstairs any time. */
-function Lights({ b, at: stripAt }: { b: Building; at: (x: number) => { L: number; m: number; frost: number } }) {
+function Lights({ b, at: stripAt, closed = false }: { b: Building; at: (x: number) => { L: number; m: number; frost: number }; closed?: boolean }) {
   const r = rng(b.seed + 1);
   const s = stripAt(b.x + b.w / 2);
   const dark = 1 - s.L;
@@ -753,7 +764,7 @@ function Lights({ b, at: stripAt }: { b: Building; at: (x: number) => { L: numbe
     }
     return <g>{out}</g>;
   }
-  if (dark > 0.25 && open) {
+  if (dark > 0.25 && open && !closed) {
     out.push(<rect key="sf" x={b.x + 12} y={GROUND - 126} width={b.w - 58} height={112} fill="#ffd88a" opacity={0.75 * dark} />);
     out.push(<rect key="sg" x={b.x + 6} y={GROUND - 192} width={b.w - 12} height={38} fill="#ffe7a8" opacity={0.2 * dark} />);
   }
@@ -765,7 +776,7 @@ function Lights({ b, at: stripAt }: { b: Building; at: (x: number) => { L: numbe
       const wx = b.x + 12 + col * gap + (gap - 24) / 2;
       const wy = top + 34 + row * 74;
       // fewer lights on in the small hours
-      const on = r() < (hour >= 1 && hour < 6 ? 0.12 : 0.55);
+      const on = r() < (hour >= 1 && hour < 6 ? 0.12 : 0.55) * (closed ? 0.15 : 1);
       if (dark > 0.3 && on) out.push(<rect key={`${row}-${col}`} x={wx} y={wy} width={24} height={44} fill="#ffcf7a" opacity={0.85 * dark} />);
       // frost creeping in from the corners on a freezing morning
       if (s.frost > 0) out.push(<path key={`f${row}-${col}`} d={`M${wx},${wy + 44} l0,-14 q6,8 14,14 Z M${wx + 24},${wy} l0,12 q-6,-6 -12,-12 Z`} fill="#f2f8ff" opacity={s.frost} />);
@@ -824,8 +835,9 @@ const BLADES = [{ text: 'EGLINTON AVE', y: GROUND - 300, w: 172 }];
  * sharp and readable: the shop signs, the street signs, Eglinton station and the TTC stop.
  * It shares the scene's coordinates, so it lines up with the boards it sits on.
  */
-export function StreetLabels({ month }: { month: number }) {
+export function StreetLabels({ month, rundown = false }: { month: number; rundown?: boolean }) {
   const { buildings, corners } = layout();
+  const closed = rundown ? boarded(buildings) : new Set<number>();
   const trees = inLeaf(month) ? treeXs(buildings, corners) : [];
   const sans = 'Arial, Helvetica, sans-serif';
   /** Squeeze a name onto its board if it would run over the edges. */
@@ -879,6 +891,17 @@ export function StreetLabels({ month }: { month: number }) {
             <text key={b.x} x={b.x + b.w / 2} y={GROUND - b.h - 13} textAnchor="middle" fill="#fff" fontFamily={sans} fontWeight={700} fontSize={19} {...fit('EGLINTON STATION', 19, b.w - 36)}>
               EGLINTON STATION
             </text>
+          );
+        }
+        // a closed shop's sign is painted out, a to-let board stuck over it
+        if (closed.has(b.x)) {
+          return (
+            <g key={b.x}>
+              <rect x={b.x + b.w / 2 - 54} y={GROUND - 186} width={108} height={26} fill="#f2efe6" />
+              <text x={b.x + b.w / 2} y={GROUND - 167} textAnchor="middle" fill="#c0302a" fontFamily={sans} fontWeight={700} fontSize={15} letterSpacing={1}>
+                FOR LEASE
+              </text>
+            </g>
           );
         }
         const gouter = b.fav === 'gouter';

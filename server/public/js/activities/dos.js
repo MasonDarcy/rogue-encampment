@@ -1,11 +1,13 @@
 import { h } from '../util.js';
 import { registerChannel } from '../audioHub.js';
 import { setView } from '../app.js';
+import { gamecast } from './gamecast.js';
 
 /**
  * DOS Games: DOS games in the app (js-dos, public/dos/), from Shared Files or your own computer,
  * and LAN games with everyone in the activity: the page passes the games' IPX network packets
- * through Campfire (server/src/dosnet.js).
+ * through Campfire (server/src/dosnet.js). Whoever plays streams it to everyone else in the activity,
+ * who can ask for the mouse and keyboard (gamecast.js, like the Arcade).
  *
  * Like Diablo, the game lives in an iframe in a page-level dock laid over the activity (moving an
  * iframe reloads it). Look at another channel and a solo game pauses; a LAN game keeps running,
@@ -31,6 +33,7 @@ function makeDock(moduleId, name) {
     if (e.origin !== location.origin || e.source !== frame.contentWindow || e.data?.dos !== 'state') return;
     d.playing = !!e.data.playing;
     d.lan = !!e.data.lan;
+    d.cast?.onPlaying();
     // Quit while looking elsewhere (can't happen today, but cheap to handle): tidy up.
     if (!d.playing && !d.stage) removeDock(moduleId);
   };
@@ -53,26 +56,35 @@ const post = (d, msg) => d.frame.contentWindow?.postMessage(msg, location.origin
 
 export function mount(container, ctx) {
   const stage = h('div', { class: 'db-stage' });
-  container.appendChild(stage);
+  const bar = h('div', { class: 'gc-bar' });
+  container.appendChild(h('div', { class: 'gc-root' }, bar, stage));
   const id = ctx.module.id;
 
   const d = docks.get(id) ?? makeDock(id, ctx.module.name);
   d.stage = stage;
-  d.el.classList.remove('parked');
   const follow = () => {
     if (d.stage !== stage) return;
     const r = stage.getBoundingClientRect();
     Object.assign(d.el.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
     d.raf = requestAnimationFrame(follow);
   };
-  cancelAnimationFrame(d.raf);
-  follow();
-  post(d, { dos: 'pause', paused: false });
-  setTimeout(() => d.frame.focus(), 50);
+  // Your own game (or the menu) over the stage, unless you're watching someone else's stream.
+  const showDock = (on) => {
+    d.el.classList.toggle('parked', !on);
+    cancelAnimationFrame(d.raf);
+    if (on) {
+      follow();
+      post(d, { dos: 'pause', paused: false });
+      setTimeout(() => d.frame.focus(), 50);
+    }
+  };
+  d.cast = gamecast({ ctx, dock: d, bar, stage, label: 'DOS Games', showDock });
 
   return {
     destroy() {
       if (d.stage !== stage) return;
+      d.cast?.destroy();
+      d.cast = null;
       d.stage = null;
       cancelAnimationFrame(d.raf);
       if (d.playing) {

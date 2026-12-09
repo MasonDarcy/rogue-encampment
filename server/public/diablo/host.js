@@ -12,6 +12,10 @@
  *   in:  {diablo: 'pause', paused}  - freeze the game while the activity is out of sight
  *   window.diabloAudio.set(volume, muted) / .level() - the Campfire mixer's strip for the game
  *   out: {diablo: 'state', playing} - so the activity can warn before closing a running game
+ *   window.gamecast - for streaming the game to friends (public/js/activities/gamecast.js):
+ *     .stream() the picture and sound as a MediaStream, once a game is running
+ *     .input(msg) a friend's mouse or keys: {m: [type 0 move|1 down|2 up, button, x, y, mods]}
+ *                 (x, y from 0 to 1 across the picture) or {k: [type 0 down|1 up, keyCode, key, mods]}
  */
 'use strict';
 
@@ -141,6 +145,9 @@ document.addEventListener('drop', (e) => {
 // ---------- sound ----------
 // The Campfire mixer sets the game's volume through window.diabloAudio (same origin).
 let mixVolume = 1, mixMuted = false, master = null, levelFn = null;
+// Everything the game plays goes through bus: to the speakers (through master, the mixer's
+// volume) and, unaffected by that volume, to castOut for anyone watching the stream.
+let bus = null, castOut = null;
 window.diabloAudio = {
   set(volume, muted) {
     mixVolume = volume;
@@ -156,6 +163,10 @@ function initSound() {
   if (ac) {
     master = new GainNode(ac, { gain: mixMuted ? 0 : mixVolume });
     master.connect(ac.destination);
+    bus = new GainNode(ac, { gain: 1 });
+    bus.connect(master);
+    castOut = ac.createMediaStreamDestination();
+    bus.connect(castOut);
     const an = new AnalyserNode(ac, { fftSize: 256 });
     master.connect(an);
     const buf = new Float32Array(256);
@@ -189,7 +200,7 @@ function initSound() {
         const s = ac.createBufferSource();
         s.buffer = buffer;
         s.loop = !!loop;
-        s.connect(src.gain).connect(src.panner).connect(master);
+        s.connect(src.gain).connect(src.panner).connect(bus);
         s.start();
         return s;
       });
@@ -403,6 +414,45 @@ $('fullscreen').addEventListener('click', () => {
   if (document.fullscreenElement) document.exitFullscreen();
   else document.documentElement.requestFullscreen().catch(() => {});
 });
+
+// ---------- streaming to friends (window.gamecast) ----------
+let castStream = null;
+window.gamecast = {
+  stream() {
+    if (!game) return null;
+    if (!castStream) {
+      castStream = canvas.captureStream(30);
+      const a = castOut?.stream.getAudioTracks()[0];
+      if (a) castStream.addTrack(a);
+    }
+    return castStream;
+  },
+  input(msg) {
+    if (!game) return;
+    if (msg.m) {
+      const [type, button, fx, fy, md] = msg.m;
+      const x = Math.max(0, Math.min(639, Math.round(fx * 640)));
+      const y = Math.max(0, Math.min(479, Math.round(fy * 480)));
+      const r = canvas.getBoundingClientRect();
+      cursor = { x: r.left + (r.width * x) / 640, y: r.top + (r.height * y) / 480 };
+      game('DApi_Mouse', type === 1 ? 1 : type === 2 ? 2 : 0, type ? BUTTONS[button] ?? 1 : 0, md & 7, x, y);
+    } else if (msg.k) {
+      const [type, keyCode, key, md] = msg.k;
+      if (!Number.isInteger(keyCode)) return;
+      if (typing && type === 0 && (keyCode === 8 || (typeof key === 'string' && key.length === 1))) {
+        // naming a hero: type into the same box the host's keys go to
+        kbd.value = keyCode === 8 ? kbd.value.slice(0, -1) : kbd.value + key;
+        syncText(0);
+        return;
+      }
+      game('DApi_Key', type ? 1 : 0, md & 7, keyCode);
+      if (type === 0 && !typing) {
+        if (keyCode >= 32 && typeof key === 'string' && key.length === 1) game('DApi_Char', key.charCodeAt(0));
+        else if (keyCode === 8 || keyCode === 13) game('DApi_Char', keyCode);
+      }
+    }
+  },
+};
 
 // ---------- from the Campfire activity ----------
 window.addEventListener('message', (e) => {

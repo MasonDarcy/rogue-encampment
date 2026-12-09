@@ -75,6 +75,7 @@ const EXPLAIN = {
   'watch-off': 'Stopped watching: that direct video stops.',
   'act-join': 'Opened an activity. The app asks the Pi for its current state and then sends each change (a move, a stroke, a roll) up the app link; the Pi checks it and passes it on to everyone else in the activity.',
   'act-leave': 'Closed the activity.',
+  cast: 'Started streaming a game (Diablo or DOS) to the activity. The picture and sound go straight from their computer to each friend watching (WebRTC, like the Arcade); the Pi only passes on the connection setup, and who holds the controls.',
   'act-create': 'A new activity was created. Its state is saved in the Pi\'s database.',
   'act-delete': 'An activity was deleted, along with its saved state.',
   'feed-on': 'A live audio feed started. Listeners who tune in get a direct link from the broadcaster.',

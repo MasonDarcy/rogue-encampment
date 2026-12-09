@@ -1,16 +1,18 @@
 import { h } from '../util.js';
 import { registerChannel } from '../audioHub.js';
 import { setView } from '../app.js';
+import { gamecast } from './gamecast.js';
 
 /**
  * Diablo: the 1996 original, running in the app as WebAssembly (public/diablo/, adapted from
  * diabloweb). Each person points it at their own DIABDAT.MPQ once; the game data and saves stay
- * on their computer. Single player for now: co-op over Campfire is the next step.
+ * on their computer. Whoever plays streams it to everyone else in the activity, who can ask for the
+ * mouse and keyboard (gamecast.js, like the Arcade).
  *
  * The game lives in an iframe in a page-level dock laid over the activity (moving an iframe
  * reloads it), so looking at another channel pauses the game instead of ending it. The dock is
- * removed only when you leave while no game is running. Nothing is shared, so there's no
- * server-side state.
+ * removed only when you leave while no game is running. The server keeps only who's streaming
+ * and who holds the controls (server/src/modules/gamecast.js).
  */
 
 let dock = null; // { el, frame, playing, raf, stage, moduleId, mix }
@@ -31,6 +33,7 @@ function makeDock() {
   d.onMsg = (e) => {
     if (e.origin !== location.origin || e.source !== frame.contentWindow || e.data?.diablo !== 'state') return;
     d.playing = !!e.data.playing;
+    d.cast?.onPlaying();
   };
   window.addEventListener('message', d.onMsg);
   return d;
@@ -42,28 +45,37 @@ function post(msg) {
 
 export function mount(container, ctx) {
   const stage = h('div', { class: 'db-stage' });
-  container.appendChild(stage);
+  const bar = h('div', { class: 'gc-bar' });
+  container.appendChild(h('div', { class: 'gc-root' }, bar, stage));
 
   if (!dock) dock = makeDock();
   const d = dock;
   d.stage = stage;
   d.moduleId = ctx.module.id;
-  d.el.classList.remove('parked');
   const follow = () => {
     if (d.stage !== stage) return;
     const r = stage.getBoundingClientRect();
     Object.assign(d.el.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
     d.raf = requestAnimationFrame(follow);
   };
-  cancelAnimationFrame(d.raf);
-  follow();
-  post({ diablo: 'pause', paused: false });
-  // Keys go to the game straight away, without a click first.
-  setTimeout(() => d.frame.focus(), 50);
+  // Your own game (or its menu) over the stage, unless you're watching someone else's stream.
+  const showDock = (on) => {
+    d.el.classList.toggle('parked', !on);
+    cancelAnimationFrame(d.raf);
+    if (on) {
+      follow();
+      post({ diablo: 'pause', paused: false });
+      // Keys go to the game straight away, without a click first.
+      setTimeout(() => d.frame.focus(), 50);
+    }
+  };
+  d.cast = gamecast({ ctx, dock: d, bar, stage, label: 'Diablo', showDock });
 
   return {
     destroy() {
       if (d.stage !== stage) return;
+      d.cast?.destroy();
+      d.cast = null;
       d.stage = null;
       cancelAnimationFrame(d.raf);
       if (d.playing) {

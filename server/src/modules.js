@@ -12,6 +12,7 @@ import { gemsType } from './modules/gems.js';
 import { hyruleType } from './modules/hyrule.js';
 import { w40kType } from './modules/w40k.js';
 import { viewType } from './modules/view.js';
+import { gamecastType } from './modules/gamecast.js';
 import { dosNetClose } from './dosnet.js';
 import { netwatchType, netlog, sources, nameOf, cleanIp } from './netwatch.js';
 
@@ -50,7 +51,7 @@ for (const row of db.prepare("SELECT state FROM modules WHERE type = 'camp' ORDE
   for (const [uid, c] of Object.entries(picks)) if (CHARACTERS.includes(c)) db.prepare('UPDATE users SET hero = ? WHERE id = ? AND hero IS NULL').run(c, Number(uid));
 }
 
-const TYPES = { whiteboard: whiteboardType, life: lifeType, music: musicType, scrabble: scrabbleType, arcade: arcadeType, wiki: wikiType, steam: steamType, loot: lootType, patchnotes: viewType, diablo: { snapshot: () => ({}), applyOp: () => null }, dos: { snapshot: () => ({}), applyOp: () => null, onDelete: dosNetClose }, netwatch: netwatchType, showdown: { snapshot: () => ({}), applyOp: () => null }, gems: gemsType, camp: campType, hyrule: hyruleType, w40k: w40kType, wow: { snapshot: () => ({}), applyOp: () => null }, ttc: viewType, season: viewType, weather: viewType };
+const TYPES = { whiteboard: whiteboardType, life: lifeType, music: musicType, scrabble: scrabbleType, arcade: arcadeType, wiki: wikiType, steam: steamType, loot: lootType, patchnotes: viewType, diablo: gamecastType, dos: { ...gamecastType, onDelete: dosNetClose }, netwatch: netwatchType, showdown: { snapshot: () => ({}), applyOp: () => null }, gems: gemsType, camp: campType, hyrule: hyruleType, w40k: w40kType, wow: { snapshot: () => ({}), applyOp: () => null }, ttc: viewType, season: viewType, weather: viewType };
 
 class ModError extends Error { expose = true; }
 export const modFail = (m) => { throw new ModError(m); };

@@ -73,7 +73,7 @@ export const ACTIVITY_TYPES = {
   diablo: {
     label: 'Diablo',
     icon: 'flame',
-    blurb: 'The 1996 original, right in the app. Point it at your own DIABDAT.MPQ once; your heroes are saved on your computer. Single player for now.',
+    blurb: 'The 1996 original, right in the app. Point it at your own DIABDAT.MPQ once; your heroes are saved on your computer. Whoever plays streams it to everyone here, and can hand a friend the mouse and keyboard.',
     load: () => import('./activities/diablo.js'),
   },
   wow: {
@@ -112,7 +112,7 @@ export const ACTIVITY_TYPES = {
   dos: {
     label: 'DOS Games',
     icon: 'floppy',
-    blurb: 'DOS games right in the app, from Shared Files or your own computer, and LAN games: host one and everyone here joins, like a 90s LAN party.',
+    blurb: 'DOS games right in the app, from Shared Files or your own computer. Whoever plays streams it to everyone here and can hand over the controls; or host a LAN game and everyone joins, like a 90s LAN party.',
     load: () => import('./activities/dos.js'),
   },
   loot: {

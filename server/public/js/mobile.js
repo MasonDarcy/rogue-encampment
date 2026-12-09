@@ -26,6 +26,8 @@ export function initMobile(layoutEl) {
   apply();
   if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) document.body.classList.add('standalone');
   layoutEl.appendChild(h('button', { class: 'm-back', 'aria-label': 'Channels', title: 'Channels', onclick: showList }, icon('menu', 24)));
+  // Chose the full site over the simple phone version (/m/, see phone.js): a way back to it.
+  layoutEl.appendChild(h('a', { class: 'm-simple', href: '/?simple=1' }, 'Simple version'));
   // The swipe-back gesture / browser Back goes from a channel to the list.
   window.addEventListener('popstate', () => { if (layout.classList.contains('m-main')) layout.classList.remove('m-main'); });
 }

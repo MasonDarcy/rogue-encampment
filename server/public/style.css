@@ -1243,6 +1243,7 @@ input[type=range] { accent-color: var(--brand); width: 100%; }
 
 /* ===================== Phones (see js/mobile.js) ===================== */
 .m-back { display: none; }
+.m-simple { display: none; }
 @media (max-width: 760px) {
   html, body { height: 100%; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
   /* Anything you type in is at least 16px, or iOS zooms the page in on focus. */
@@ -1268,6 +1269,7 @@ input[type=range] { accent-color: var(--brand); width: 100%; }
   .layout.m-main > .m-back { display: flex; position: fixed; z-index: 20; top: calc(env(safe-area-inset-top) + 4px); left: 4px; width: 40px; height: 40px; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: transparent; color: var(--text); }
   .layout.m-main > .m-back:active { background: var(--bg-active); }
   .layout.m-main > .m-back svg { fill: currentColor; }
+  .layout:not(.m-main) > .m-simple { display: block; position: fixed; z-index: 20; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 76px); padding: 8px 14px; border-radius: 18px; background: var(--brand); color: #fff; font-size: 14px; font-weight: 600; text-decoration: none; box-shadow: 0 4px 14px #0007; }
   .main-header { padding-left: 48px !important; height: 52px; }
   .main-header .topic { display: none; }
   .composer-wrap { padding: 0 8px calc(10px + env(safe-area-inset-bottom)); }

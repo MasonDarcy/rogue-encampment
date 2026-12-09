@@ -112,6 +112,12 @@ export const ACTIVITY_TYPES = {
     blurb: 'The Reliquary: a candlelit cluster of glass crystals you play together. Strike, sing and retune them; six sealed geodes hide new glass.',
     load: () => import('./activities/gems.js'),
   },
+  w40k: {
+    label: '40,000',
+    icon: 'skull',
+    blurb: 'Warhammer 40,000 rules for every faction (datasheets, detachments, stratagems, points) and an army builder that checks your list. Everyone here sees each other\'s lists.',
+    load: () => import('./activities/w40k.js'),
+  },
   music: {
     label: 'Music',
     icon: 'music',

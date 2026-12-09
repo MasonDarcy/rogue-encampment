@@ -265,16 +265,20 @@ export function mountActivity(container, id) {
 export function createActivityDialog(onCreated, initial = 'whiteboard') {
   let selected = initial;
   const name = h('input', { class: 'input', placeholder: ACTIVITY_TYPES[initial]?.label ?? 'Whiteboard', maxLength: 50 });
-  const cards = h('div');
+  // A grid of small cards, since there are a lot of activities now; the chosen one's whole
+  // description shows under the grid.
+  const cards = h('div', { class: 'act-grid', role: 'radiogroup', 'aria-label': 'Activity type' });
+  const about = h('div', { class: 'act-about' });
   const renderCards = () => {
     cards.innerHTML = '';
     for (const [key, t] of Object.entries(ACTIVITY_TYPES)) {
       if (t.hidden) continue;
-      const radio = h('input', { type: 'radio', name: 'acttype', checked: key === selected });
+      const radio = h('input', { type: 'radio', name: 'acttype', checked: key === selected, class: 'act-radio' });
       radio.addEventListener('change', () => { selected = key; name.placeholder = t.label; renderCards(); });
-      cards.appendChild(h('label', { class: `radio-card ${key === selected ? 'selected' : ''}` }, icon(t.icon, 28),
-        h('div', { style: { flex: 1 } }, h('div', { class: 'rc-title' }, t.label), h('div', { class: 'rc-sub' }, t.blurb)), radio));
+      cards.appendChild(h('label', { class: `act-card ${key === selected ? 'selected' : ''}`, title: t.blurb }, radio, icon(t.icon, 22),
+        h('div', { class: 'act-card-title' }, t.label), h('div', { class: 'act-card-sub' }, t.blurb)));
     }
+    about.textContent = ACTIVITY_TYPES[selected]?.blurb ?? '';
   };
   renderCards();
   const err = h('div', { class: 'error-text', hidden: true });
@@ -287,8 +291,9 @@ export function createActivityDialog(onCreated, initial = 'whiteboard') {
   const m = openModal({
     title: 'Start an Activity',
     body: h('div', null,
-      h('div', { class: 'field' }, h('label', null, 'Type'), cards),
+      h('div', { class: 'field' }, h('label', null, 'Type'), cards, about),
       h('div', { class: 'field' }, h('label', null, 'Name'), name, err)),
+    wide: true,
     actions: [{ label: 'Cancel', kind: 'link' }, { label: 'Create', kind: 'primary', onClick: submit }],
   });
   name.addEventListener('keydown', async (e) => { if (e.key === 'Enter' && (await submit()) !== false) m.close(); });

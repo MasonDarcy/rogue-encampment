@@ -12,7 +12,8 @@
   min-height: 0;
   overflow: auto;
 }
-.season-root.cf-ttc {
+.season-root.cf-ttc,
+.season-root.cf-weather {
   padding: 16px 20px;
 }
 .season-root.cf-season .app {

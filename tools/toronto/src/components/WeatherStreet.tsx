@@ -57,7 +57,11 @@ const torontoMinutes = () => {
   return v('hour') * 60 + v('minute');
 };
 
-export function WeatherStreet() {
+/**
+ * `nobody`: the street on its own, with no one walking it (no Jane, no hedgehog, no notes, no
+ * weather tag following her); the bus still comes by. Campfire's Weather activity uses this.
+ */
+export function WeatherStreet({ nobody = false }: { nobody?: boolean } = {}) {
   const L = useLang();
   const t = L.t.street;
   const locale = L.lang === 'de' ? 'de-DE' : 'en-CA';
@@ -150,7 +154,7 @@ export function WeatherStreet() {
   const frameKey = (d: Dress, f: number) => `${d.outfit}-${d.shades}-${d.hat}-${d.mask}-${f}`;
   useEffect(() => {
     const need = [0, 1, 2, 3].map((f) => frameKey(jane, f)).filter((k) => !frames[k]);
-    if (!need.length || narrow) return;
+    if (!need.length || narrow || nobody) return;
     let alive = true;
     const d = jane;
     void Promise.all(
@@ -171,7 +175,7 @@ export function WeatherStreet() {
     return () => {
       alive = false;
     };
-  }, [jane.outfit, jane.shades, jane.hat, jane.mask, frames, narrow]);
+  }, [jane.outfit, jane.shades, jane.hat, jane.mask, frames, narrow, nobody]);
 
   // The 32 Eglinton bus, its windows lit whatever the hour.
   useEffect(() => {
@@ -191,7 +195,7 @@ export function WeatherStreet() {
 
   // The hedgehog's two trotting frames.
   useEffect(() => {
-    if (narrow) return;
+    if (narrow || nobody) return;
     let alive = true;
     void Promise.all(
       [0, 1].map((f) =>
@@ -205,7 +209,7 @@ export function WeatherStreet() {
     return () => {
       alive = false;
     };
-  }, [narrow]);
+  }, [narrow, nobody]);
 
   // What each column of the street is doing, for the falling rain and snow.
   const columns = useMemo(() => {
@@ -495,6 +499,8 @@ export function WeatherStreet() {
               {/* Jane, her hedgehog, and what the weather is where she is */}
               {art && (
                 <>
+                  {!nobody && (
+                  <>
                   <img
                     ref={hogRef}
                     className="street-hog"
@@ -528,6 +534,8 @@ export function WeatherStreet() {
                   >
                     {hourText(jane.min - (jane.min % 60))} · {line(hourAt(day!, jane.min))}
                   </span>
+                  </>
+                  )}
                   {/* the bus, in the near lane, passes in front of her */}
                   {bus && (
                     <img

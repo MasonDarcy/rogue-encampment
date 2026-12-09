@@ -1,1382 +1,175 @@
-import { P as pe, r as v, j as e, f as Bn, i as He, F as hn, c as ue, p as mn, m as Ae, s as Dn, a as qe, A as Pn, b as On, d as En } from "./campfire-BOKAYPht.js";
-const Je = { peak: 3, season: 2, storage: 1, off: 0 };
-function fn(n, s) {
-  var t, a;
-  return (t = n.peak) != null && t.includes(s) ? "peak" : n.months.includes(s) ? "season" : (a = n.storage) != null && a.includes(s) ? "storage" : "off";
+import { j as e, r as k, P as je, c as ks } from "./campfire-C2P1RHvB.js";
+import { m as is, s as $e, u as ee, i as ke, a as Ms, b as ws, c as Ae, d as Ge, e as Cs, L as Is, p as $s } from "./astro-Bg7-w6bt.js";
+import { f as Ns, i as Re, F as os, c as le, p as ls, m as Ne, s as Ls, a as qe, A as As, b as Ss } from "./deals-DGgAEuXh.js";
+function ne(s, i) {
+  const t = i * Math.PI / 180;
+  return [s * Math.sin(t), -s * Math.cos(t)];
 }
-function we(n, s) {
-  let t = { status: "off", source: n.sources[0] };
-  for (const a of n.sources) {
-    const r = fn(a, s);
-    Je[r] > Je[t.status] && (t = { status: r, source: a });
+const Ee = (s) => s * 30 + 15;
+function fe(s, i, t, a) {
+  const r = a - t > 180 ? 1 : 0, [c, o] = ne(i, t), [n, l] = ne(i, a), [f, m] = ne(s, a), [g, p] = ne(s, t);
+  return `M${c},${o} A${i},${i} 0 ${r} 1 ${n},${l} L${f},${m} A${s},${s} 0 ${r} 0 ${g},${p} Z`;
+}
+function Fs(s) {
+  let i = 0, t = 0;
+  for (const r of s) {
+    const c = Ee(r) * Math.PI / 180;
+    i += Math.sin(c), t += Math.cos(c);
   }
-  return n.origin === "yearround" && t.status === "off" && (t.status = "season"), t;
+  return (Math.atan2(i, t) * 180 / Math.PI + 360) % 360;
 }
-function Gn(n, s) {
-  for (let t = 1; t < 12; t++) {
-    const a = we(n, (s + t) % 12).status;
-    if (a === "peak" || a === "season") return t;
-  }
-  return null;
-}
-function $e(n) {
-  return n === 11 || n <= 1 ? "winter" : n <= 4 ? "spring" : n <= 7 ? "summer" : "autumn";
-}
-function Qe(n) {
-  const s = new Set(n);
-  if (s.size === 12) return [[0, 12]];
-  const t = [];
-  for (const a of s) {
-    if (s.has((a + 11) % 12)) continue;
-    let r = 1;
-    for (; s.has((a + r) % 12); ) r++;
-    t.push([a, r]);
-  }
-  return t;
-}
-const j = (n) => [{ region: "Ontario", note: n }], De = (n) => [{ region: "Ontario (Leamington)", note: n }], Rn = {
-  maple: {
-    name: "Ahornsirup",
-    blurb: "Die allererste Ernte des Jahres in Ontario, gezapft, solange die Nächte noch frieren.",
-    pick: "Golden/Delicate zum Beträufeln, Amber für alles, Dark/Robust zum Backen.",
-    keep: "Nach dem Öffnen kühl lagern. Ungeöffnet jahrelang haltbar.",
-    sources: j("Zuckerbusch-Saison: frischer Sirup und Ahornfeste nördlich der Stadt.")
-  },
-  ramps: {
-    name: "Wilder Lauch (Ramps)",
-    blurb: "Würziges, knoblauchiges Frühlingsgrün. Kaum da, schon wieder vorbei.",
-    pick: "Frische Blätter, feste weiße Zwiebelchen, nichts Schleimiges.",
-    keep: "In ein feuchtes Tuch gewickelt in den Kühlschrank. Innerhalb von 3 Tagen verbrauchen.",
-    sources: j("In den Wäldern Ontarios gesammelt, nur wenige Wochen lang.")
-  },
-  rhubarb: {
-    name: "Rhabarber",
-    blurb: "Säuerliche rosa Stangen: Die Kuchensaison beginnt.",
-    pick: "Knackige, glänzende Stangen. Röter ist hübscher, aber nicht unbedingt süßer.",
-    keep: "Eingewickelt bis zu einer Woche im Kühlschrank. Klein geschnitten lässt er sich perfekt einfrieren.",
-    sources: j("Getriebener Rhabarber kommt früher, ab März.")
-  },
-  fiddleheads: {
-    name: "Farnspitzen (Fiddleheads)",
-    blurb: "Fest eingerollte Farntriebe, grasig im Geschmack, ein wenig wie Spargel.",
-    pick: "Fest eingerollte, leuchtend grüne Spiralen mit etwas brauner, papierartiger Hülle.",
-    keep: "Laut Health Canada 15 Minuten kochen oder 10–12 Minuten dämpfen und das Kochwasser wegschütten. Niemals roh essen.",
-    sources: j("Triebe des Straußenfarns, etwa drei Wochen lang gesammelt.")
-  },
-  asparagus: {
-    name: "Spargel",
-    blurb: "Das Aushängeschild des Frühlings in Ontario. Lokaler Spargel ist süßer und knackiger als Importware.",
-    pick: "Geschlossene Spitzen, feuchte Schnittenden, Stangen, die sauber brechen.",
-    keep: "Aufrecht in ein Glas mit etwas Wasser in den Kühlschrank stellen.",
-    sources: j("Spargel aus Ontario wird etwa 6–8 Wochen lang täglich geerntet.")
-  },
-  strawberries: {
-    name: "Erdbeeren",
-    blurb: "Klein, durch und durch rot und kein Vergleich zu den Winterschalen.",
-    pick: "Tiefrot bis zum Kelch, duftend, keine weißen Spitzen.",
-    keep: "Erst kurz vor dem Essen waschen. Innerhalb von 2 Tagen essen.",
-    sources: j("Einmaltragende Sorten haben im Juni Hochsaison. Immertragende Sorten liefern bis in den Oktober.")
-  },
-  peas: {
-    name: "Erbsen",
-    blurb: "Palerbsen, Zuckererbsen und Zuckerschoten: nur ganz frisch richtig süß.",
-    pick: "Glänzende, feste Schoten, die quietschen. Keine gelben.",
-    keep: "Ungepalt 2–3 Tage im Kühlschrank. Der Zucker wird schnell zu Stärke."
-  },
-  lettuce: {
-    name: "Salat & Blattgrün",
-    blurb: "Freilandsalate, Rucola und Mesclun aus dem Holland Marsh und Umgebung.",
-    pick: "Knackige Blätter, keine Bräunung am Strunk.",
-    keep: "Waschen, trocken schleudern und mit einem Küchenpapier in einem Beutel lagern."
-  },
-  cherries: {
-    name: "Kirschen",
-    blurb: "Ein kurzes Fenster im Juli und August. Sauerkirschen sind ein Geheimtipp aus Ontario.",
-    pick: "Glänzend, fest, mit grünen Stielen.",
-    keep: "Ungewaschen bis zu 5 Tage im Kühlschrank. Überschuss entsteinen und einfrieren.",
-    sources: j("Süß- und Sauerkirschen aus Niagara. Sauerkirschen sind die Kuchenkirschen.")
-  },
-  raspberries: {
-    name: "Himbeeren",
-    blurb: "Zart und flüchtig. Die lokalen schmecken wirklich nach Himbeere.",
-    pick: "Trocken, prall, keine Saftflecken am Schalenboden.",
-    keep: "In einer Lage auf einem Tuch, am selben oder nächsten Tag essen.",
-    sources: j("Sommerernte im Juli, Herbsthimbeeren bis in den Oktober.")
-  },
-  blueberries: {
-    name: "Heidelbeeren",
-    blurb: "Wilde Heidelbeeren aus Ontario sind winzig und intensiv. Ideal zum Backen.",
-    pick: "Silbrig bereift, fest, keine rot-grünen dabei.",
-    keep: "Ungewaschen etwa eine Woche im Kühlschrank. Flach auf einem Blech einfrieren.",
-    sources: j("Kulturheidelbeeren und winzige wilde Heidelbeeren aus dem Norden.")
-  },
-  corn: {
-    name: "Zuckermais",
-    blurb: "Zweifarbiger „Peaches and Cream“-Mais ist der Geschmack des Augusts in Ontario.",
-    pick: "Grüne, eng anliegende Hüllblätter, braune klebrige Fäden, pralle Körner an der Spitze.",
-    keep: "Am selben Tag essen. Die Süße verfliegt innerhalb von Stunden."
-  },
-  zucchini: {
-    name: "Zucchini",
-    blurb: "Den ganzen Sommer reichlich und günstig. Blüten gibt es auf Bauernmärkten.",
-    pick: "Klein bis mittelgroß, glänzend und schwer.",
-    keep: "Im Gemüsefach bis zu einer Woche."
-  },
-  tomatoes: {
-    name: "Freilandtomaten",
-    blurb: "Für die Freilandtomaten im Spätsommer lohnt sich das Warten. Für Soße zweite Wahl im Scheffel kaufen.",
-    pick: "Schwer, duftend am Stielansatz, leicht nachgebend.",
-    keep: "Nie in den Kühlschrank. Auf der Arbeitsfläche lagern, Stielansatz nach unten.",
-    sources: j("Freiland- und alte Sorten. Roma-Tomaten im September: Zeit zum Soße-Einkochen.")
-  },
-  peaches: {
-    name: "Pfirsiche",
-    blurb: "Pfirsiche aus Niagara im August sind ein erstklassiger Grund, hier zu leben.",
-    pick: "Goldene Grundfarbe, duftend, an der Schulter leicht nachgebend.",
-    keep: "Bei Zimmertemperatur nachreifen lassen, dann ein bis zwei Tage in den Kühlschrank.",
-    sources: j("Pfirsiche aus Niagara. Zuerst Redhaven, dann steinlösende Sorten.")
-  },
-  plums: {
-    name: "Pflaumen",
-    blurb: "Blaue Zwetschgen ergeben die besten Kuchen im Spätsommer.",
-    pick: "Bereift, leicht nachgebend, schwer für ihre Größe.",
-    keep: "Bei Zimmertemperatur nachreifen, im Kühlschrank halten.",
-    sources: j("Darunter italienische Zwetschgen, ideal zum Backen.")
-  },
-  pears: {
-    name: "Birnen",
-    blurb: "Bartlett im Spätsommer, berostete Bosc bis in den Herbst.",
-    pick: "Am Hals prüfen: reif, wenn er auf Druck nachgibt.",
-    keep: "Bei Zimmertemperatur nachreifen. Birnen reifen von innen nach außen.",
-    sources: j("Zuerst Bartlett (Williams Christ), dann Bosc.")
-  },
-  apples: {
-    name: "Äpfel",
-    blurb: "Im Herbst frisch gepflückte Äpfel aus Ontario, den ganzen Winter gute Lageräpfel.",
-    pick: "Fest, keine weichen Stellen. Jede Woche eine neue Sorte probieren.",
-    keep: "Im Kühlschrank wochenlang knackig. Getrennt von anderem Obst und Gemüse lagern.",
-    sources: j("Honeycrisp, McIntosh, Ambrosia und Northern Spy für Kuchen.")
-  },
-  grapes: {
-    name: "Concord-Trauben",
-    blurb: "Lose Haut, parfümiert, schmeckt wie Traubengelee schmecken sollte. Nur wenige Wochen lang.",
-    pick: "Duftend, prall, noch an der Rispe.",
-    keep: "Ungewaschen etwa eine Woche im Kühlschrank.",
-    sources: j("Concord- und Coronation-Trauben aus Niagara reifen ab September; andere Trauben aus Ontario gibt es schon ab August.")
-  },
-  garlic: {
-    name: "Knoblauch",
-    blurb: "Hardneck-Knoblauch aus Ontario ist scharf und großzehig. Im Juni kommen zuerst die Blütenstängel.",
-    pick: "Feste, schwere Knollen ohne Austrieb.",
-    keep: "Kühl, trocken und dunkel. Nicht im Kühlschrank.",
-    sources: j("Blütenstängel im Juni, frische Knollen ab Juli.")
-  },
-  broccoli: {
-    name: "Brokkoli",
-    blurb: "Lokale Köpfe sind fester und süßer, besonders nach kühlen Nächten.",
-    pick: "Geschlossene dunkle Röschen, nichts Gelbes.",
-    keep: "Locker eingewickelt 3–5 Tage im Kühlschrank."
-  },
-  cauliflower: {
-    name: "Blumenkohl",
-    blurb: "Herbstblumenkohl ist günstig und süß. Auf Märkten gibt es auch farbige Sorten.",
-    pick: "Schwer, fest, cremeweiße Röschen mit frischen Blättern.",
-    keep: "Strunk nach unten, etwa eine Woche im Kühlschrank.",
-    sources: j("Auf Märkten nach violettem und orangem Blumenkohl und Romanesco suchen.")
-  },
-  kale: {
-    name: "Grünkohl",
-    blurb: "Frost macht Grünkohl süß, der beste kommt also im Spätherbst.",
-    pick: "Knackige Blätter, klein bis mittelgroß.",
-    keep: "In einem Beutel etwa eine Woche im Kühlschrank.",
-    sources: j("Nach dem ersten Frost süßer.")
-  },
-  carrots: {
-    name: "Karotten",
-    blurb: "Im Sommer Bundkarotten mit Grün, den ganzen Winter süße Lagerkarotten.",
-    pick: "Fest, glatt, frisches Grün, falls noch dran.",
-    keep: "Grün abdrehen, im Beutel in den Kühlschrank. Hält wochenlang.",
-    sources: j("Karotten aus dem Holland Marsh werden bis ins Frühjahr eingelagert.")
-  },
-  beets: {
-    name: "Rote Bete",
-    blurb: "Rot, golden und Chioggia. Das Grün ist ein zweites Gemüse gratis.",
-    pick: "Fest, glatt, klein bis mittelgroß, frisches Grün.",
-    keep: "Grün abschneiden und getrennt lagern. Die Knollen halten wochenlang."
-  },
-  potatoes: {
-    name: "Kartoffeln",
-    blurb: "Im Juli kleine dünnschalige Frühkartoffeln, den Rest des Jahres Lagerkartoffeln im Sack.",
-    pick: "Fest, keine grünen Stellen oder Keime.",
-    keep: "Kühl, dunkel, luftig. Getrennt von Zwiebeln.",
-    sources: j("Winzige Frühkartoffeln im Juli. Haupternte im Herbst.")
-  },
-  onions: {
-    name: "Zwiebeln",
-    blurb: "Im Spätsommer frische süße Zwiebeln, den Großteil des Jahres getrocknete Lagerzwiebeln.",
-    pick: "Trockene, papierartige Schale, fester Hals.",
-    keep: "Kühl, dunkel, luftig. Getrennt von Kartoffeln.",
-    sources: j("Zwiebeln aus dem Holland Marsh werden getrocknet und fast das ganze Jahr gelagert.")
-  },
-  leeks: {
-    name: "Lauch",
-    blurb: "Grundzutat der Suppensaison, am besten, sobald die Nächte kalt werden.",
-    pick: "Langer weißer Schaft, frisches dunkles Grün.",
-    keep: "Ungewaschen 1–2 Wochen im Kühlschrank. Zwischen den Schichten versteckt sich Erde."
-  },
-  sweetpotato: {
-    name: "Süßkartoffeln",
-    blurb: "Ja, in Ontario wachsen Süßkartoffeln, und sie halten den ganzen Winter.",
-    pick: "Fest, glatt, keine weichen Enden.",
-    keep: "Bei Zimmertemperatur im Dunkeln. Nie in den Kühlschrank.",
-    sources: j("Angebaut im Norfolk County und für den Winter nachgereift.")
-  },
-  pumpkin: {
-    name: "Kürbisse",
-    blurb: "Schnitzkürbisse für Oktober, kleine Kuchenkürbisse zum Essen.",
-    pick: "Schwer, harte Schale, trockener intakter Stiel.",
-    keep: "Ganz, kühl und trocken monatelang haltbar.",
-    sources: j("Zum Kochen die kleinen Zucker- oder Kuchenkürbisse nehmen.")
-  },
-  squash: {
-    name: "Winterkürbis",
-    blurb: "Butternut, Delicata und Kabocha. Günstig, süß und monatelang haltbar.",
-    pick: "Matte Schale, schwer, keine weichen Stellen.",
-    keep: "1–3 Monate bei Zimmertemperatur.",
-    sources: j("Butternut, Eichel-, Delicata-, Kabocha- und Spaghettikürbis.")
-  },
-  brussels: {
-    name: "Rosenkohl",
-    blurb: "Im Spätherbst am Stängel kaufen. So bleibt er frischer und sieht toll aus.",
-    pick: "Kleine, feste, leuchtend grüne Röschen.",
-    keep: "Ungewaschen bis zu einer Woche im Kühlschrank, am Stängel länger.",
-    sources: j("Im Herbst oft am Stängel verkauft. Nach Frost süßer.")
-  },
-  cranberries: {
-    name: "Cranberrys",
-    blurb: "Cranberrys aus Muskoka kommen zu Thanksgiving. Ein paar Beutel für den Winter einfrieren.",
-    pick: "Leuchtende, harte Beeren, die springen.",
-    keep: "Einen Monat im Kühlschrank, ein Jahr im Gefrierfach.",
-    sources: j("In den Mooren von Muskoka geerntet, mit dem Höhepunkt um Thanksgiving.")
-  },
-  cabbage: {
-    name: "Kohl",
-    blurb: "Der Herbst ist Kimchi- und Sauerkrautzeit. Chinakohl und Weißkohl sind jetzt am günstigsten.",
-    pick: "Schwer für seine Größe, feste Blätter.",
-    keep: "Wochenlang im Kühlschrank. Äußere Blätter nach Bedarf abziehen.",
-    sources: j("Weiß-, Rot-, Wirsing- und Chinakohl für die Kimchi-Saison.")
-  },
-  parsnips: {
-    name: "Pastinaken",
-    blurb: "Frost verwandelt Stärke in Zucker. Mit Honig rösten.",
-    pick: "Mittelgroß, fest, keine holzigen Riesen.",
-    keep: "Im Beutel wochenlang im Kühlschrank.",
-    sources: j("Überwinterte, im April gegrabene Pastinaken sind die süßesten.")
-  },
-  mushrooms: {
-    name: "Pilze",
-    blurb: "Jeden Monat lokal gezüchtet. Auch nach Kräuterseitlingen und Shiitake Ausschau halten.",
-    pick: "Trocken und fest, bei Champignons geschlossene Hüte.",
-    keep: "In einer Papiertüte im Kühlschrank, nie in Plastik.",
-    sources: j("Pilzfarmen in Ontario produzieren ganzjährig. Wilde Pfifferlinge und Morcheln gibt es saisonal.")
-  },
-  cucumbers: {
-    name: "Gewächshausgurken",
-    blurb: "Leamington hat die größte Ansammlung von Gewächshäusern in Nordamerika.",
-    pick: "Von Ende zu Ende fest, keine weichen Spitzen.",
-    keep: "Eingewickelt im wärmsten Teil des Kühlschranks.",
-    sources: De("Gewächshäuser in Leamington. Am besten von Frühling bis Herbst.")
-  },
-  peppers: {
-    name: "Gewächshauspaprika",
-    blurb: "Süße Paprika aus Leamington. Im Spätsommer kommen Freilandpaprika zum Rösten dazu.",
-    pick: "Glänzend, schwer, straffe Haut.",
-    keep: "Etwa eine Woche im Gemüsefach.",
-    sources: De("Von Juli bis Oktober kommen Freilandpaprika dazu.")
-  },
-  vinetomatoes: {
-    name: "Rispentomaten",
-    blurb: "Die verlässliche Wintertomate. Ganz ordentlich, aber von Juli bis Oktober gewinnen die Freilandtomaten.",
-    pick: "Duftende Rispen, tiefe Farbe.",
-    keep: "Auf der Arbeitsfläche, nie im Kühlschrank.",
-    sources: De()
-  },
-  figs: {
-    name: "Frische Feigen",
-    blurb: "Mediterrane Spätsommerfeigen kommen steigenweise nach Toronto. Brasilien und Peru liefern dünnere Winterfeigen.",
-    pick: "Weich, schwer, hängender Hals. Etwas aufgeplatzte Haut ist in Ordnung.",
-    keep: "In einer Lage im Kühlschrank, innerhalb von 2 Tagen essen.",
-    sources: [
-      { region: "Italien (Apulien, Kalabrien)", note: "Schwarze Feigen vom Mission-Typ und grüne Dottato." },
-      { region: "Türkei", note: "Schwarze Bursa-Feigen." }
-    ]
-  },
-  persimmons: {
-    name: "Kakis",
-    blurb: "Feste Fuyu isst man wie Äpfel, Hachiya erst, wenn sie geleeweich ist.",
-    pick: "Fuyu: fest und tieforange. Hachiya: warten, bis sie sich wie ein Wasserballon anfühlt.",
-    keep: "Bis zur Reife bei Zimmertemperatur, dann in den Kühlschrank.",
-    sources: [{ region: "Spanien (Persimon)" }, { region: "Italien (Kaki)" }, { region: "Korea" }]
-  },
-  pomegranates: {
-    name: "Granatäpfel",
-    blurb: "Vom Herbst bis Neujahr. Schwere Früchte haben saftige Kerne.",
-    pick: "Schwer, leicht kantig, straffe Schale.",
-    keep: "Wochenlang im Kühlschrank. Die Kerne lassen sich gut einfrieren.",
-    sources: [{ region: "Kalifornien" }, { region: "Türkei" }]
-  },
-  chestnuts: {
-    name: "Maronen",
-    blurb: "Röstsaison. Ein Kreuz einritzen und heiß rösten.",
-    pick: "Glänzend, schwer, kein Klappern, keine Löcher.",
-    keep: "In einer Papiertüte im Kühlschrank. Sie trocknen schnell aus.",
-    sources: [{ region: "Italien / Portugal", note: "Nach italienischen Marroni suchen." }]
-  },
-  asianpears: {
-    name: "Nashi-Birnen",
-    blurb: "Riesige, knackige und saftige koreanische Birnen, im Herbst oft in Geschenkboxen.",
-    pick: "Schwer, duftend, makellose Schale.",
-    keep: "Wochenlang im Kühlschrank.",
-    sources: [{ region: "Korea", note: "Große koreanische Singo-Birnen rund um Chuseok." }]
-  },
-  clementines: {
-    name: "Clementinen",
-    blurb: "Der Klassiker in der Holzkiste zur Weihnachtszeit.",
-    pick: "Schwer, glänzend, am besten mit Blättern.",
-    keep: "Im Kühlschrank zwei Wochen haltbar.",
-    sources: [{ region: "Spanien / Marokko" }]
-  },
-  pomelo: {
-    name: "Pomelo",
-    blurb: "Riesige, milde, blumige Zitrusfrucht. Ein Muss zum Mondneujahr.",
-    pick: "Schwer, duftend, leicht weiche Schale.",
-    keep: "Eine Woche bei Zimmertemperatur, im Kühlschrank länger.",
-    sources: [{ region: "China / Taiwan", note: "Hochsaison rund um das Mondneujahr." }]
-  },
-  radicchio: {
-    name: "Radicchio Tardivo",
-    blurb: "Bittere, wunderschöne Winterzichorien aus Venetien. Grillen oder schmoren.",
-    pick: "Knackig, leuchtend weiße Rippen.",
-    keep: "Im Beutel etwa eine Woche im Kühlschrank.",
-    sources: [{ region: "Italien (Venetien)", note: "Treviso Tardivo und Castelfranco gibt es nur im Winter." }]
-  },
-  fennel: {
-    name: "Fenchel",
-    blurb: "Süßer Anis-Biss für Wintersalate, am besten mit Zitrusfrüchten.",
-    pick: "Feste, weiße, schwere Knollen, frisches Grün.",
-    keep: "Etwa eine Woche im Kühlschrank.",
-    sources: [{ region: "Italien", note: "Fenchel aus Ontario gibt es im Spätsommer." }]
-  },
-  chileancherries: {
-    name: "Chilenische Kirschen",
-    blurb: "Große dunkle Kirschen von der Südhalbkugel kommen zu den Feiertagen.",
-    pick: "Fest, dunkel, grüne Stiele.",
-    keep: "Ungewaschen im Kühlschrank.",
-    sources: [{ region: "Chile", note: "Kirschen aus der Gegensaison, vor allem Dezember bis Februar." }]
-  },
-  kiwi: {
-    name: "Kiwis",
-    blurb: "Italienische Kiwis füllen die Winterlücke. Gelbe Kiwis sind ein besonderer Genuss.",
-    pick: "Leicht nachgebend, keine Falten.",
-    keep: "Bei Zimmertemperatur nachreifen, dann in den Kühlschrank.",
-    sources: [{ region: "Italien", note: "Italien ist ein großer Kiwi-Produzent. Neuseeland deckt den Sommer ab." }]
-  },
-  meyer: {
-    name: "Meyer-Zitronen",
-    blurb: "Dünnschalige, blumige, süßere Zitronen für Curd und zum Einlegen.",
-    pick: "Tief eigelbgelb, glatt und duftend.",
-    keep: "2 Wochen im Kühlschrank.",
-    sources: [{ region: "Kalifornien" }]
-  },
-  caracara: {
-    name: "Cara-Cara-Orangen",
-    blurb: "Navelorangen mit rosa Fruchtfleisch, säurearm und beerig süß.",
-    pick: "Schwer, fest, leuchtende Schale.",
-    keep: "2–3 Wochen im Kühlschrank.",
-    sources: [{ region: "Kalifornien" }]
-  },
-  bloodoranges: {
-    name: "Blutorangen",
-    blurb: "Winterzitrus mit Himbeernote. Sizilianische Tarocco lohnen die Suche.",
-    pick: "Schwer, mit rotem Hauch auf der Schale.",
-    keep: "2 Wochen im Kühlschrank.",
-    sources: [{ region: "Italien (Sizilien: Tarocco, Moro)", note: "Sizilianische Tarocco sind die Krönung." }, { region: "Kalifornien" }]
-  },
-  sumo: {
-    name: "Sumo-Mandarinen",
-    blurb: "Große, leicht zu schälende, sehr süße Mandarine mit knubbeliger Spitze.",
-    pick: "Schwer und duftend. Holprige Schale ist normal.",
-    keep: "Ein paar Tage bei Zimmertemperatur, im Kühlschrank länger.",
-    sources: [{ region: "Kalifornien", note: "Dekopon-Mandarine mit Haarknoten." }]
-  },
-  artichokes: {
-    name: "Artischocken",
-    blurb: "Frühlingsartischocken, auch kleine violette italienische Sorten.",
-    pick: "Geschlossene, quietschende Blätter, schwer.",
-    keep: "Mit Wasser besprenkelt im Beutel im Kühlschrank.",
-    sources: [{ region: "Italien", note: "Nach kleinen violetten italienischen Artischocken suchen." }, { region: "Kalifornien" }]
-  },
-  ataulfo: {
-    name: "Ataulfo-Mangos",
-    blurb: "Buttrige, faserfreie Honigmangos, im Frühling kartonweise.",
-    pick: "Tiefgelb und leicht schrumpelig heißt reif.",
-    keep: "Bei Zimmertemperatur nachreifen.",
-    sources: [{ region: "Mexiko", note: "Auch als Honig- oder Champagner-Mango verkauft." }]
-  },
-  alphonso: {
-    name: "Alphonso-Mangos",
-    blurb: "Die Königin der Mangos, mit safranfarbenem Fruchtfleisch und intensivem Duft. Kurze Saison.",
-    pick: "Starker Duft am Stielansatz, leicht nachgebend.",
-    keep: "In der Kiste bei Zimmertemperatur nachreifen.",
-    sources: [{ region: "Indien", note: "Meist kistenweise in südasiatischen Lebensmittelgeschäften." }]
-  },
-  fava: {
-    name: "Dicke Bohnen",
-    blurb: "Frische Favabohnen mit Pecorino sind der klassische römische Frühlingssnack.",
-    pick: "Feste, pralle, leuchtende Schoten.",
-    keep: "In den Schoten ein paar Tage im Kühlschrank.",
-    sources: [{ region: "Italien / Mexiko", note: "Favabohnen aus Ontario gibt es im Juli auf Märkten." }]
-  },
-  lychee: {
-    name: "Litschis",
-    blurb: "Blumig, saftig, im Frühsommer am Zweig verkauft.",
-    pick: "Rot-rosa Schale, noch an den Stielen, nicht braun.",
-    keep: "Im Beutel weniger als eine Woche im Kühlschrank.",
-    sources: [{ region: "China / Vietnam / Mexiko" }]
-  },
-  apricots: {
-    name: "Aprikosen",
-    blurb: "Aprikosen aus dem Okanagan im Juli sind die besten, die man hier bekommt.",
-    pick: "Tieforange, duftend, leicht nachgebend.",
-    keep: "Bei Zimmertemperatur nachreifen, dann essen.",
-    sources: [{ region: "British Columbia" }, { region: "Kalifornien" }]
-  },
-  beans: {
-    name: "Grüne & gelbe Bohnen",
-    blurb: "Den ganzen Sommer Bohnen vom Feld, körbeweise. Wirklich frische knacken.",
-    pick: "Leuchtende, feste Hülsen, die sauber brechen, mit kleinen Kernen.",
-    keep: "Ungewaschen in einer Tüte im Kühlschrank, bis zu 5 Tage.",
-    sources: j("Grüne Bohnen und gelbe Wachsbohnen.")
-  },
-  radishes: {
-    name: "Radieschen",
-    blurb: "Scharfe Frühlingsradieschen gehören zu den ersten Feldfrüchten des Jahres.",
-    pick: "Feste, glatte Knollen mit frischem Grün.",
-    keep: "Grün abschneiden, dann in einer Tüte im Kühlschrank, eine Woche und länger.",
-    sources: j()
-  },
-  spinach: {
-    name: "Spinat",
-    blurb: "Zarter Spinat aus der Region, am süßesten in den kühlen Frühlingswochen.",
-    pick: "Dunkelgrüne, knackige Blätter, nichts Schmieriges in der Tüte.",
-    keep: "Mit Küchenpapier in einer Tüte im Kühlschrank. Innerhalb von 4 Tagen verbrauchen.",
-    sources: j("Eine Kühlwetterkultur: am besten im Frühling, mit einer zweiten Ernte im Herbst.")
-  },
-  eggplant: {
-    name: "Auberginen",
-    blurb: "Auberginen vom Feld im Spätsommer, für Parmigiana, Baba Ghanoush und den Grill.",
-    pick: "Glänzend und schwer, federt beim Drücken zurück, mit grünem Kelch.",
-    keep: "Kühl auf der Arbeitsfläche oder im Gemüsefach. Innerhalb weniger Tage verbrauchen.",
-    sources: j("Auf dem Markt auch nach schlanken asiatischen und kleinen italienischen Sorten schauen.")
-  },
-  celery: {
-    name: "Staudensellerie",
-    blurb: "Sellerie aus der Region ist grüner und viel aromatischer als die blasse Winterware.",
-    pick: "Geschlossene, knackige Stangen mit frischem Laub.",
-    keep: "In Alufolie gewickelt im Kühlschrank. Hält etwa zwei Wochen.",
-    sources: j("Vieles davon aus dem Holland Marsh, nördlich der Stadt.")
-  },
-  watermelon: {
-    name: "Wassermelone",
-    blurb: "Wassermelonen aus Ontario, reif geerntet, in den heißesten Sommerwochen.",
-    pick: "Schwer, mit einem cremegelben Fleck, wo sie auf dem Feld lag.",
-    keep: "Ganz auf der Arbeitsfläche. Angeschnitten abgedeckt im Kühlschrank, 3–4 Tage.",
-    sources: j()
-  },
-  cantaloupe: {
-    name: "Cantaloupe-Melone",
-    blurb: "Melonen aus der Region werden reif geerntet und duften nach Bonbons.",
-    pick: "Kräftiger, süßer Duft am Stielende, das eine glatte, saubere Narbe sein sollte.",
-    keep: "Auf der Arbeitsfläche, bis sie duftet, dann in den Kühlschrank.",
-    sources: j()
-  },
-  nectarines: {
-    name: "Nektarinen",
-    blurb: "Glatthäutige Pfirsiche aus Niagara.",
-    pick: "Duftend, an den Schultern leicht nachgebend. Rote Farbe heißt nicht reif.",
-    keep: "Auf der Arbeitsfläche nachreifen, dann einige Tage im Kühlschrank.",
-    sources: j("Aus den Obstgärten in Niagara, neben den Pfirsichen.")
-  },
-  haskap: {
-    name: "Haskap-Beeren (Maibeeren)",
-    blurb: "Länglich, blau und herb, irgendwo zwischen Heidelbeere und Himbeere.",
-    pick: "Durch und durch dunkel blauviolett. Grünes Fruchtfleisch heißt unreif.",
-    keep: "Kühlschrank, innerhalb weniger Tage essen. Lassen sich gut einfrieren.",
-    sources: j("Reif etwa zur selben Zeit wie die ersten Erdbeeren.")
-  },
-  currants: {
-    name: "Rote Johannisbeeren",
-    blurb: "Leuchtende, säuerliche Rispen für Gelee, Rote Grütze und Summer Pudding.",
-    pick: "Glänzend und durchscheinend, noch an den Rispen.",
-    keep: "An den Rispen im Kühlschrank, bis zu einer Woche. Mit einer Gabel abstreifen.",
-    sources: j()
-  },
-  gooseberries: {
-    name: "Stachelbeeren",
-    blurb: "Herbe grüne Stachelbeeren für Crumble und Stachelbeerkuchen. Reife rote isst man frisch.",
-    pick: "Fest und grün zum Kochen, weich und rötlich zum Naschen.",
-    keep: "Kühlschrank, bis zu einer Woche. Vor dem Verwenden Stiel und Blüte abzupfen.",
-    sources: j()
-  },
-  scapes: {
-    name: "Knoblauchtriebe",
-    blurb: "Der geschwungene Blütenstängel des Hartknoblauchs: mildes, grünes Knoblaucharoma für Pesto und den Grill.",
-    pick: "Zart und geringelt, bevor die Knospe anschwillt.",
-    keep: "In einer Tüte im Kühlschrank, 2–3 Wochen.",
-    sources: j("Im Juni von den Knoblauchpflanzen abgebrochen, damit die Knollen dicker werden.")
-  },
-  rutabaga: {
-    name: "Steckrüben",
-    blurb: "Süßlich-pfeffrige Rübe zum Stampfen mit Karotten und Butter.",
-    pick: "Schwer und fest, mit glatter Schale.",
-    keep: "Kühl und dunkel oder im Kühlschrank, wochenlang.",
-    sources: j("Oft gewachst verkauft und oft als „turnip“ beschriftet.")
-  },
-  bokchoy: {
-    name: "Pak Choi",
-    blurb: "Pak Choi und Shanghai-Choy aus Ontario, am besten im kühlen Herbst.",
-    pick: "Knackige weiße Stiele und frische Blätter. Kleine Köpfe sind am zartesten.",
-    keep: "In einer Tüte im Kühlschrank, knapp eine Woche.",
-    sources: j()
-  },
-  rapini: {
-    name: "Cima di Rapa (Rapini)",
-    blurb: "Bitterer Stängelkohl: kurz blanchieren, dann mit Knoblauch, Chili und Olivenöl braten.",
-    pick: "Kleine, noch geschlossene Knospen, frisch geschnittene Stiele.",
-    keep: "In ein feuchtes Tuch gewickelt im Kühlschrank, etwa 3 Tage.",
-    sources: j()
-  },
-  daikon: {
-    name: "Daikon-Rettich",
-    blurb: "Großer, milder Rettich für Kkakdugi, Pickles und Suppen. Herbst-Daikon ist am knackigsten.",
-    pick: "Schwer und fest, mit glänzender Schale.",
-    keep: "Eingewickelt im Kühlschrank, 1–2 Wochen.",
-    sources: j()
-  },
-  pawpaw: {
-    name: "Indianerbananen (Pawpaw)",
-    blurb: "Die größte in Nordamerika heimische Frucht, mit Aromen von Banane, Mango und Pudding. Zu empfindlich für den Versand – also auf Bauernmärkten suchen.",
-    pick: "Gibt nach wie ein reifer Pfirsich und duftet fruchtig. Ein paar dunkle Flecken sind in Ordnung.",
-    keep: "Reife Früchte halten 2–3 Tage im Kühlschrank. Schale und Kerne nicht essen.",
-    sources: [{ region: "Ontario (karolinische Zone)", note: "Ende September bis Mitte Oktober, von einer Handvoll Anbauer im Südwesten Ontarios." }]
-  },
-  groundcherries: {
-    name: "Erdkirschen",
-    blurb: "Kleine goldene Beeren in Papierhüllen, mit einem Geschmack nach Ananas und Tomate.",
-    pick: "Papierige, hellbraune Hüllen, tiefgoldene Früchte. Grüne, unreife nicht essen.",
-    keep: "In ihren Hüllen, kühl und trocken, wochenlang.",
-    sources: j("Vom Spätsommer bis zum ersten Frost.")
-  },
-  morels: {
-    name: "Morcheln",
-    blurb: "Wabenförmige Wildpilze, die Krönung des Sammelns im Frühling.",
-    pick: "Halbiert durchgehend hohl, trocken und elastisch.",
-    keep: "In einer Papiertüte im Kühlschrank, 2–3 Tage. Immer durchgaren: Roh machen Morcheln krank.",
-    sources: j("Im Frühlingswald gesammelt. Das Angebot ist nie sicher.")
-  },
-  chanterelles: {
-    name: "Pfifferlinge",
-    blurb: "Goldene, nach Aprikose duftende Wildpilze aus den Wäldern Ontarios.",
-    pick: "Fest und trocken, mit stumpfen Leisten (keinen echten Lamellen), die am Stiel herablaufen.",
-    keep: "In einer Papiertüte im Kühlschrank, einige Tage. Abbürsten statt waschen.",
-    sources: j("Gesammelt von Mitte Juli bis Anfang August.")
-  },
-  quince: {
-    name: "Quitten",
-    blurb: "Steinhart und duftend: pochieren, backen oder zu Quittenbrot kochen. Roh zu hart und herb.",
-    pick: "Gelb, mit betörendem Duft. Etwas grauer Flaum ist normal.",
-    keep: "Kühler Raum, wochenlang. Sie parfümiert die ganze Küche.",
-    sources: [{ region: "Türkei" }]
-  },
-  pricklypear: {
-    name: "Kaktusfeigen",
-    blurb: "Sizilianische Fichi d’India: süß, melonenartig und voller knuspriger Kerne.",
-    pick: "Kräftige Farbe, leicht nachgebend. Mit Handschuhen anfassen: Die winzigen Stacheln sind überall.",
-    keep: "Kühlschrank, einige Tage. Mit Messer und Gabel schälen.",
-    sources: [{ region: "Italien (Sizilien)", note: "Die frühen „Agostani“ kommen im August, die begehrten späten „Bastardoni“ folgen im Herbst." }]
-  },
-  jujube: {
-    name: "Jujuben (Chinesische Datteln)",
-    blurb: "Frisch knackig wie ein kleiner Apfel, beim Trocknen runzlig und süß wie eine Dattel.",
-    pick: "Knackig und halb braun, wenn man sie frisch essen will.",
-    keep: "Im Kühlschrank bleiben sie knackig, draußen werden sie runzlig.",
-    sources: [{ region: "Kalifornien" }]
-  },
-  cherimoya: {
-    name: "Cherimoya",
-    blurb: "Zimtapfel: cremig, mit Noten von Banane, Ananas und Vanille. Gekühlt mit dem Löffel essen.",
-    pick: "Gibt nach wie eine reife Avocado. Olivbraun werdende Schale ist in Ordnung.",
-    keep: "Auf der Arbeitsfläche nachreifen, dann ein, zwei Tage im Kühlschrank. Die Kerne ausspucken: Sie sind nicht essbar.",
-    sources: [{ region: "Spanien (Küste von Granada)" }]
-  },
-  koreanmelon: {
-    name: "Koreanische Melonen (Chamoe)",
-    blurb: "Gelbe, weiß gestreifte Melonen, knackig wie eine Gurke, mit honigsüßer Mitte.",
-    pick: "Tiefgelb, fest und süß duftend.",
-    keep: "Kühlschrank, bis zu einer Woche.",
-    sources: [{ region: "Korea", note: "Hier gibt es auch Chamoe aus Kalifornien oder Mexiko." }]
-  },
-  greenalmonds: {
-    name: "Grüne Mandeln",
-    blurb: "Pelzige, unreife Mandeln, ganz mit Salz gegessen, oder wegen des geleeweichen Kerns, bevor die Schale hart wird.",
-    pick: "Früh in der Saison ist die ganze Frucht zart, später nur noch der Kern.",
-    keep: "In einer Tüte im Kühlschrank, etwa eine Woche.",
-    sources: [{ region: "Kalifornien / Mittelmeer" }]
-  },
-  durian: {
-    name: "Durian",
-    blurb: "Der König der Früchte: puddingartig, süß und berüchtigt für seinen Geruch.",
-    pick: "Kräftiger Geruch am Stiel, Nähte, die sich gerade öffnen, schwer für ihre Größe.",
-    keep: "Nach dem Öffnen innerhalb von ein, zwei Tagen essen. Fest einwickeln.",
-    sources: [{ region: "Thailand", note: "Monthong ist die wichtigste Exportsorte. Den Rest des Jahres gibt es tiefgekühlte Durian." }]
-  },
-  mangosteen: {
-    name: "Mangostan",
-    blurb: "Die Königin der Früchte: schneeweiße, säuerlich-süße Segmente in einer violetten Schale.",
-    pick: "Die Schale gibt beim Drücken leicht nach. Steinharte sind ausgetrocknet.",
-    keep: "Auf der Arbeitsfläche, innerhalb weniger Tage essen.",
-    sources: [{ region: "Thailand" }]
-  },
-  rambutan: {
-    name: "Rambutan",
-    blurb: "Der haarige Cousin der Litschi, mit durchscheinendem, saftigem Fruchtfleisch.",
-    pick: "Leuchtend rot mit frischen grünen Härchen. Schwarze, trockene Härchen heißen alt.",
-    keep: "In einer Tüte im Kühlschrank, 2–3 Tage.",
-    sources: [{ region: "Thailand" }]
-  },
-  longan: {
-    name: "Longans",
-    blurb: "„Drachenauge“: kleiner und moschusartiger als die Litschi, am Zweig verkauft.",
-    pick: "Hellbraun und fest, noch am Zweig, kein Schimmel an den Stielen.",
-    keep: "In einer Tüte im Kühlschrank, knapp eine Woche.",
-    sources: [{ region: "Thailand (Norden)" }]
-  },
-  dates: {
-    name: "Frische Barhi-Datteln",
-    blurb: "Frische gelbe Datteln: knackig, süß mit leicht herber Note, reifen zu weichem Bernstein.",
-    pick: "Ganz gelb und knackig, oder mit ein paar braun werdenden für weichere Süße.",
-    keep: "Am Zweig im Kühlschrank, oder draußen weich nachreifen lassen.",
-    sources: [{ region: "Kalifornien (Coachella Valley)", note: "Eine Saison von vier bis sechs Wochen, am Zweig verkauft." }]
-  }
-};
-function Zn(n) {
-  const s = Rn[n.id];
-  return s ? {
-    ...n,
-    name: s.name,
-    blurb: s.blurb,
-    pick: s.pick,
-    keep: s.keep,
-    sources: n.sources.map((t, a) => {
-      var r, l, o, i;
-      return {
-        ...t,
-        region: ((l = (r = s.sources) == null ? void 0 : r[a]) == null ? void 0 : l.region) ?? t.region,
-        note: ((i = (o = s.sources) == null ? void 0 : o[a]) == null ? void 0 : i.note) ?? t.note
-      };
-    })
-  } : n;
-}
-const Hn = Object.fromEntries(pe.map((n) => [n.id, Zn(n)])), Qn = {
-  de: ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"],
-  en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
-}, _n = {
-  de: {
-    title: "Saison",
-    prevMonth: "Vorheriger Monat",
-    nextMonth: "Nächster Monat",
-    today: "Heute",
-    ontario: "Ontario",
-    imported: "Importiert",
-    allYear: "Ganzjährig",
-    all: "Alle",
-    fruit: "Obst",
-    veg: "Gemüse",
-    toDark: "Zum dunklen Modus wechseln",
-    toLight: "Zum hellen Modus wechseln",
-    language: "Sprache",
-    legend: {
-      outer: "Außenring: aus Ontario",
-      middle: "Mittelring: importiert",
-      inner: "Innenring: ganzjährig",
-      glow: "leuchtend: Hochsaison",
-      faded: "blass: keine Saison"
-    },
-    moonPhase: {
-      new: "Neumond",
-      waxingCrescent: "Zunehmende Sichel",
-      firstQuarter: "Erstes Viertel",
-      waxingGibbous: "Zunehmender Mond",
-      full: "Vollmond",
-      waningGibbous: "Abnehmender Mond",
-      lastQuarter: "Letztes Viertel",
-      waningCrescent: "Abnehmende Sichel"
-    },
-    tabLosung: "Die Losungen",
-    tabQuote: "Zitat",
-    losungMissing: (n) => `Die Losungen für ${n} sind noch nicht eingetragen.`,
-    ttc: {
-      title: "TTC jetzt",
-      asOf: (n) => `Stand ${n}`,
-      since: (n) => `seit ${n}`,
-      allNormal: "Auf deinen Linien läuft alles normal.",
-      slow: "Langsamfahrstellen:",
-      line: (n) => `Linie ${n}`,
-      access: "Außer Betrieb:",
-      elevator: "Aufzug",
-      escalator: "Rolltreppe",
-      elsewhere: "Anderswo in der U-Bahn",
-      status: {
-        normal: "✓ Dein Weg läuft normal.",
-        slow: "Läuft, mit Langsamfahrstellen.",
-        delay: "Verspätungen auf deinem Weg.",
-        stopped: "Auf deinem Weg ist der Betrieb unterbrochen."
-      },
-      way: { out: "hin", back: "zurück" },
-      slowOnTrip: "Langsamer:",
-      more: "Weitere Meldungen",
-      trainLabel: (n) => `Ein kleiner Zug fährt Eglinton, Bloor-Yonge und Bay an. ${n}`,
-      loading: "TTC-Meldungen werden geladen …",
-      unavailable: "Die TTC-Meldungen sind gerade nicht erreichbar.",
-      stale: "Diese Meldungen sind älter als fünf Minuten; die TTC antwortet gerade nicht.",
-      all: "Alle Meldungen auf ttc.ca ↗"
-    },
-    fodmap: {
-      title: "FODMAP",
-      rating: { low: "FODMAP-arm", limited: "In kleinen Mengen arm", high: "FODMAP-reich", untested: "Keine Testdaten" },
-      upTo: (n) => `arm bis ${n} g pro Mahlzeit`,
-      at: (n) => `${n} g als arm getestet, Obergrenze unbekannt`,
-      above: (n) => `darüber: ${n}`,
-      types: { fructose: "Fruktose", fructans: "Fruktane", sorbitol: "Sorbit", mannitol: "Mannit", gos: "GOS" },
-      untested: "Monash hat dazu kein Ergebnis veröffentlicht.",
-      source: "Quelle:",
-      perMeal: "Laborwerte der Monash University; Mengen gelten pro Mahlzeit. Die Monash-App hat die vollständigen, aktuellen Daten."
-    },
-    moonHelp: "Die Sonne kreist hinter dem Rad, so wie sie gerade über Toronto steht: links geht sie auf, rechts unter, unter dem Rad ist Nacht. Der Mond steht vereinfacht immer gegenüber, in seiner echten Phase. Das Wetter dahinter ist das aktuelle Wetter in Toronto.",
-    status: { peak: "Hochsaison", season: "Saison", storage: "Aus dem Lager", off: "Keine Saison" },
-    statusIn: (n, s) => `${n} im ${s}`,
-    clickPin: "Klicken zum Anheften",
-    clickUnpin: "Klicken zum Lösen",
-    origin: { local: "Aus Ontario", import: "Importiert", yearround: "Ontario, ganzjährig" },
-    freshAgain: (n) => `Wieder frisch ab ${n}`,
-    season: "Saison",
-    peakWord: "Höhepunkt",
-    key: { peak: "Hochsaison", season: "Saison", storage: "Lager" },
-    picking: "Worauf achten",
-    keeping: "Aufbewahrung",
-    whereToLook: "Wo kaufen",
-    southAsianNote: "Am besten in einem südasiatischen Lebensmittelgeschäft. Davon steht noch keines in der Liste.",
-    flyerDeals: "Prospekt-Angebote ↗",
-    noStore: "Hier ist noch kein Fachgeschäft eingetragen.",
-    yourStores: "Deine Läden",
-    moreStores: "Weitere Läden",
-    map: "Karte",
-    flyer: "Prospekt",
-    website: "Webseite",
-    seasonSource: {
-      foodland: "Monate laut Verfügbarkeitsliste von Foodland Ontario; die Hochsaison ist unsere Einschätzung.",
-      local: "Nicht in der Foodland-Ontario-Liste; die Monate sind ein Richtwert.",
-      import: "Import-Saisons sind Richtwerte und verschieben sich von Jahr zu Jahr."
-    },
-    closeDetails: "Details schließen",
-    whatToBuy: "Was kaufen",
-    intro: "Fahr mit der Maus über einen Pin, um Details zu sehen, oder klick ihn an, damit sie offen bleiben. Ein Klick auf einen Monat im Ring springt dorthin.",
-    peakLocal: "Ontario in Hochsaison",
-    alsoLocal: "Ebenfalls frisch aus Ontario",
-    importsPrime: "Importe auf ihrem Höhepunkt",
-    fromStorage: "Aus Ontario, vom Lager",
-    arriving: (n) => `Neu ab ${n}`,
-    nothing: "Diesen Monat nichts.",
-    kicker: "TORONTO · SAISON",
-    counts: (n, s) => `${n} lokal · ${s} importiert`,
-    wheelLabel: (n) => `Saisonrad für Obst und Gemüse, ${n}`,
-    quoteAnother: "Anderes Zitat zeigen",
-    quoteNote: {
-      noDe: "Keine veröffentlichte deutsche Übersetzung gefunden – daher im Original.",
-      noDeEnglish: "Keine veröffentlichte deutsche Übersetzung gefunden – daher in der englischen Übersetzung.",
-      noDeLatin: "Keine veröffentlichte deutsche Übersetzung gefunden – Latein mit englischer Übersetzung.",
-      noEn: "No published English translation found – shown in the original.",
-      noOriginal: "Den deutschen Originalwortlaut konnten wir nicht prüfen – daher in der veröffentlichten englischen Übersetzung."
-    },
-    nutrition: {
-      title: "Nährwerte",
-      per100: "pro 100 g, roh",
-      micros: "Vitamine & Mineralstoffe (% des Tageswerts)",
-      none: "Frisch und roh hat dieses Lebensmittel keinen Eintrag in der USDA-Datenbank.",
-      standIn: (n) => `Für diese Sorte gibt es keinen eigenen Eintrag; die Werte gelten für „${n}“.`,
-      source: (n, s) => `Quelle: USDA FoodData Central (SR Legacy), Nr. ${s}, „${n}“. Tageswerte nach Health Canada.`,
-      stars: "Nährstoff-Stars der Saison",
-      starsNote: "Anteil am Tageswert pro 100 g, roh; nur was diesen Monat Saison hat.",
-      names: {
-        kcal: "Energie",
-        carbs: "Kohlenhydrate",
-        sugars: "davon Zucker",
-        fibre: "Ballaststoffe",
-        protein: "Eiweiß",
-        fat: "Fett",
-        vitC: "Vitamin C",
-        vitA: "Vitamin A",
-        vitK: "Vitamin K",
-        folate: "Folat",
-        vitB6: "Vitamin B6",
-        potassium: "Kalium",
-        iron: "Eisen",
-        calcium: "Calcium",
-        magnesium: "Magnesium"
-      }
-    },
-    deals: {
-      title: "Angebote bei deinen Läden",
-      overview: "Diese Woche im Angebot",
-      loading: "Prospekte werden geladen …",
-      error: "Die Prospektdaten sind gerade nicht erreichbar.",
-      none: "Diese Woche in keinem Prospekt deiner Läden.",
-      noneThisWeek: "Diese Woche ist nichts davon im Angebot.",
-      until: (n) => `bis ${n}`,
-      history: "Preisverlauf",
-      since: (n, s) => `${n} ${n === 1 ? "Angebot" : "Angebote"} seit ${s}`,
-      lowest: (n, s, t) => `Tiefstpreis ${n} (${s}, ${t})`,
-      building: "Der Verlauf wächst mit jeder Prospektwoche.",
-      unitNote: "Preise ohne Einheit stehen so im Prospekt; ob pro Stück oder pro Pfund, steht dort nicht."
-    },
-    world: {
-      title: "Zeit & Wetter",
-      feels: "gefühlt",
-      uvMax: "max.",
-      aqiHelp: "Luftqualitätsindex (US-Skala), aktuell",
-      uvHelp: "UV-Index jetzt und Tageshöchstwert",
-      loading: "Wetter wird geladen …",
-      unavailable: "Wetter gerade nicht verfügbar."
-    },
-    news: {
-      title: "Bibliothek",
-      library: "Bibliothek (TPL)",
-      areas: { annex: "Annex", "yonge-eglinton": "Yonge & Eglinton", "north-york": "North York" },
-      branches: "Filialen",
-      allBranches: "Alle Filialen",
-      mapAll: "Karte von Midtown Toronto mit allen Filialen",
-      mapOne: (n) => `Karte von Midtown Toronto, gezoomt auf ${n}`,
-      topics: { all: "Alles", talks: "Lesungen & Vorträge", books: "Bücher & Schreiben", music: "Musik", culture: "Kultur" },
-      loading: "Veranstaltungen werden geladen …",
-      unavailable: "Die Veranstaltungen der Bibliothek sind gerade nicht erreichbar.",
-      empty: "Nichts gefunden – vielleicht einen Filter lockern?",
-      today: "Heute",
-      tomorrow: "Morgen",
-      full: "war ausgebucht",
-      fullAsOf: (n) => `Laut Liste vom ${n} ausgebucht. Inzwischen kann wieder etwas frei sein, und Restplätze gibt es oft vor Ort.`,
-      weekly: "regelmäßig",
-      more: "Weitere Tage zeigen",
-      list: "Liste",
-      calendar: "Kalender",
-      weekdays: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
-      moreThatDay: (n) => `+${n} weitere`,
-      nothingThatDay: "An diesem Tag nichts.",
-      less: "Weniger zeigen",
-      asOf: (n) => `Veranstaltungsliste der Toronto Public Library, Stand ${n}. Einzelheiten und Anmeldung auf der TPL-Seite.`,
-      types: {
-        "Crafts & Hobbies": "Basteln & Hobbys",
-        "Culture, Arts & Entertainment": "Kultur & Unterhaltung",
-        "Reading Programs & Storytimes": "Lesen & Vorlesen",
-        "Science & Engineering": "Wissenschaft & Technik",
-        "Coding & Robotics": "Programmieren & Robotik",
-        "Games & Sports": "Spiele & Sport",
-        "Personal Development": "Persönliche Entwicklung",
-        "Book Clubs & Writers Groups": "Buchclub",
-        "Computer Basics & Office Software": "Computerkurs",
-        "Civic & Community Engagement": "Gesellschaft & Engagement",
-        "Conversation Circles": "Gesprächsrunde",
-        "Health & Wellness": "Gesundheit",
-        "Personal Finance": "Finanzen",
-        "Writing Groups": "Schreibgruppe",
-        "Small Business & Entrepreneurship": "Gründen & Kleinunternehmen",
-        "Artificial Intelligence": "Künstliche Intelligenz",
-        "Author Talks & Lectures": "Lesung & Vortrag",
-        "Audio & Visual": "Audio & Video",
-        "Nature & the Environment": "Natur & Umwelt",
-        "3D Printing": "3D-Druck",
-        "Career & Job Search": "Beruf & Jobsuche",
-        "Language Learning": "Sprachen lernen",
-        Exhibits: "Ausstellung",
-        "History & Genealogy": "Geschichte & Ahnenforschung",
-        "Digital Safety": "Sicherheit im Netz",
-        "Library Visits & Tours": "Führung",
-        "Fabrication Studio": "Werkstatt"
-      }
-    },
-    headlines: {
-      title: "Toronto heute",
-      another: "Andere Schlagzeilen",
-      loading: "Schlagzeilen werden geladen …",
-      unavailable: "Die Schlagzeilen sind gerade nicht zu bekommen.",
-      minutesAgo: (n) => `vor ${n} Min.`,
-      hoursAgo: (n) => `vor ${n} Std.`,
-      daysAgo: (n) => n === 1 ? "gestern" : `vor ${n} Tagen`
-    },
-    street: {
-      title: "Wetter",
-      sub: "Yonge & Eglinton, heute Stunde für Stunde",
-      feels: "gefühlt",
-      high: "Höchst",
-      low: "Tiefst",
-      sunrise: "Sonnenaufgang",
-      sunset: "Sonnenuntergang",
-      loading: "Das Wetter wird geladen …",
-      unavailable: "Das Wetter ist gerade nicht zu bekommen.",
-      note: "Die Straße zeigt den ganzen Tag, von Mitternacht links bis Mitternacht rechts: Jede Stelle hat das Wetter und das Licht ihrer Stunde. Die Uhr steht bei jetzt; mit der Maus über die Straße fahren zeigt jede Stunde. Vorhersage von Open-Meteo.",
-      sky: { clear: "Klar", sunny: "Sonnig", partly: "Teils bewölkt", cloudy: "Bewölkt", fog: "Nebel", drizzle: "Nieselregen", rain: "Regen", heavyRain: "Starker Regen", snow: "Schnee", storm: "Gewitter" },
-      uv: "UV",
-      aqi: "AQI",
-      air: "Luft",
-      uvToday: "UV heute bis",
-      airNow: "Luft jetzt",
-      uvBands: { low: "niedrig", moderate: "mäßig", high: "hoch", veryHigh: "sehr hoch", extreme: "extrem" },
-      aqiBands: { good: "gut", moderate: "mäßig", sensitive: "ungesund für Empfindliche", unhealthy: "ungesund", veryUnhealthy: "sehr ungesund", hazardous: "gefährlich" }
-    },
-    concerts: {
-      title: "Konzerte",
-      all: "Alle zeigen",
-      presenters: "Veranstalter",
-      free: "Eintritt frei",
-      tickets: "Zeiten & Karten",
-      nothing: "An diesem Tag kein Konzert.",
-      next: "Als Nächstes",
-      note: "Klassische Konzerte in Toronto, Saison 2026/27. Bei Konzertreihen wird der ganze Zeitraum gezeigt; genaue Tage und Uhrzeiten stehen auf der Seite des Veranstalters."
-    }
-  },
-  en: {
-    title: "Season",
-    prevMonth: "Previous month",
-    nextMonth: "Next month",
-    today: "Today",
-    ontario: "Ontario",
-    imported: "Imported",
-    allYear: "All year",
-    all: "All",
-    fruit: "Fruit",
-    veg: "Veg",
-    toDark: "Switch to dark mode",
-    toLight: "Switch to light mode",
-    language: "Language",
-    legend: {
-      outer: "outer ring: Ontario-grown",
-      middle: "middle ring: imported",
-      inner: "inner ring: all year",
-      glow: "glowing: at its peak",
-      faded: "faded: out of season"
-    },
-    moonPhase: {
-      new: "New moon",
-      waxingCrescent: "Waxing crescent",
-      firstQuarter: "First quarter",
-      waxingGibbous: "Waxing gibbous",
-      full: "Full moon",
-      waningGibbous: "Waning gibbous",
-      lastQuarter: "Last quarter",
-      waningCrescent: "Waning crescent"
-    },
-    tabLosung: "Die Losungen",
-    tabQuote: "Quotes",
-    losungMissing: (n) => `The Losungen for ${n} haven’t been added yet.`,
-    ttc: {
-      title: "TTC now",
-      asOf: (n) => `as of ${n}`,
-      since: (n) => `since ${n}`,
-      allNormal: "All normal on your lines.",
-      slow: "Slow zones:",
-      line: (n) => `Line ${n}`,
-      access: "Out of service:",
-      elevator: "elevator",
-      escalator: "escalator",
-      elsewhere: "Elsewhere on the subway",
-      status: {
-        normal: "✓ Your trip is running normally.",
-        slow: "Running, with slow zones.",
-        delay: "Delays on your trip.",
-        stopped: "Service is suspended on your trip."
-      },
-      way: { out: "there", back: "back" },
-      slowOnTrip: "Slower:",
-      more: "Other alerts",
-      trainLabel: (n) => `A little train calling at Eglinton, Bloor-Yonge and Bay. ${n}`,
-      loading: "Loading TTC alerts…",
-      unavailable: "TTC alerts can’t be reached right now.",
-      stale: "These alerts are over five minutes old; the TTC isn’t answering right now.",
-      all: "All alerts on ttc.ca ↗"
-    },
-    fodmap: {
-      title: "FODMAP",
-      rating: { low: "Low FODMAP", limited: "Low in small serves", high: "High FODMAP", untested: "Not tested" },
-      upTo: (n) => `low up to ${n} g per meal`,
-      at: (n) => `${n} g tested low; no upper limit published`,
-      above: (n) => `above that: ${n}`,
-      types: { fructose: "fructose", fructans: "fructans", sorbitol: "sorbitol", mannitol: "mannitol", gos: "GOS" },
-      untested: "Monash has not published a result for this.",
-      source: "Source:",
-      perMeal: "Monash University lab results; amounts are per meal. The Monash app has the full, current data."
-    },
-    moonHelp: "The sun circles behind the wheel as it stands over Toronto right now: rising on the left, setting on the right, beneath the wheel at night. The moon, simplified, always rides opposite it, in its real phase. The weather behind it is Toronto’s current weather.",
-    status: { peak: "Peak now", season: "In season", storage: "From storage", off: "Out of season" },
-    statusIn: (n, s) => `${n} in ${s}`,
-    clickPin: "Click to pin",
-    clickUnpin: "Click to unpin",
-    origin: { local: "Ontario-grown", import: "Imported", yearround: "Ontario, all year" },
-    freshAgain: (n) => `Fresh again in ${n}`,
-    season: "Season",
-    peakWord: "peak",
-    key: { peak: "peak", season: "in season", storage: "storage" },
-    picking: "Picking",
-    keeping: "Keeping",
-    whereToLook: "Where to look",
-    southAsianNote: "Best bet is a South Asian grocer. None are in the starter store list yet.",
-    flyerDeals: "Flyer deals ↗",
-    noStore: "No specialist store listed here yet.",
-    yourStores: "Your stores",
-    moreStores: "More stores",
-    map: "Map",
-    flyer: "Flyer",
-    website: "Website",
-    seasonSource: {
-      foodland: "Months from Foodland Ontario’s availability guide; the peak is our own judgement.",
-      local: "Not in Foodland Ontario’s guide; the months are a guide only.",
-      import: "Import seasons are approximate and shift from year to year."
-    },
-    closeDetails: "Close details",
-    whatToBuy: "What to buy",
-    intro: "Hover a pin on the wheel for details, or click it to keep it open. Click a month on the ring to jump there.",
-    peakLocal: "Peak Ontario right now",
-    alsoLocal: "Also local and fresh",
-    importsPrime: "Imports in their prime",
-    fromStorage: "Local, from storage",
-    arriving: (n) => `Arriving in ${n}`,
-    nothing: "Nothing here this month.",
-    kicker: "TORONTO · IN SEASON",
-    counts: (n, s) => `${n} local · ${s} imported`,
-    wheelLabel: (n) => `Seasonal produce wheel, showing ${n}`,
-    quoteAnother: "Show another quote",
-    quoteNote: {
-      noDe: "No published German translation found – shown in the original.",
-      noDeEnglish: "No published German translation found – shown in English.",
-      noDeLatin: "No published German translation found – Latin with English translation.",
-      noEn: "No published English translation found – shown in the original German.",
-      noOriginal: "The German original could not be checked, so the published English translation is shown."
-    },
-    nutrition: {
-      title: "Nutrition",
-      per100: "per 100 g, raw",
-      micros: "Vitamins & minerals (% Daily Value)",
-      none: "The USDA database has no entry for this food fresh and raw.",
-      standIn: (n) => `This variety has no entry of its own; the values are for “${n}”.`,
-      source: (n, s) => `Source: USDA FoodData Central (SR Legacy) #${s}, “${n}”. Daily Values from Health Canada.`,
-      stars: "Nutrient stars of the season",
-      starsNote: "Share of the Daily Value per 100 g, raw; only what is in season this month.",
-      names: {
-        kcal: "Energy",
-        carbs: "Carbohydrate",
-        sugars: "of which sugars",
-        fibre: "Fibre",
-        protein: "Protein",
-        fat: "Fat",
-        vitC: "Vitamin C",
-        vitA: "Vitamin A",
-        vitK: "Vitamin K",
-        folate: "Folate",
-        vitB6: "Vitamin B6",
-        potassium: "Potassium",
-        iron: "Iron",
-        calcium: "Calcium",
-        magnesium: "Magnesium"
-      }
-    },
-    deals: {
-      title: "Deals at your stores",
-      overview: "On sale this week",
-      loading: "Loading flyers…",
-      error: "Flyer data is unavailable right now.",
-      none: "Not in any of your stores’ flyers this week.",
-      noneThisWeek: "None of it is on sale this week.",
-      until: (n) => `until ${n}`,
-      history: "Price history",
-      since: (n, s) => `${n} ${n === 1 ? "deal" : "deals"} since ${s}`,
-      lowest: (n, s, t) => `lowest ${n} (${s}, ${t})`,
-      building: "The history grows with every flyer week.",
-      unitNote: "A price without a unit is as printed; the flyer does not say whether it is each or per pound."
-    },
-    world: {
-      title: "Time & weather",
-      feels: "feels",
-      uvMax: "max",
-      aqiHelp: "Air quality index (US scale), current",
-      uvHelp: "UV index now and today’s peak",
-      loading: "Loading weather…",
-      unavailable: "Weather unavailable right now."
-    },
-    news: {
-      title: "Library events",
-      library: "Library (TPL)",
-      areas: { annex: "Annex", "yonge-eglinton": "Yonge & Eglinton", "north-york": "North York" },
-      branches: "Branches",
-      allBranches: "All branches",
-      mapAll: "Map of midtown Toronto showing every branch",
-      mapOne: (n) => `Map of midtown Toronto, zoomed to ${n}`,
-      topics: { all: "Everything", talks: "Talks & lectures", books: "Books & writing", music: "Music", culture: "Culture" },
-      loading: "Loading events…",
-      unavailable: "The library’s events can’t be reached right now.",
-      empty: "Nothing found. Try loosening a filter?",
-      today: "Today",
-      tomorrow: "Tomorrow",
-      full: "was full",
-      fullAsOf: (n) => `Full as of the ${n} list. Spots may have opened since, and leftover seats are often given out at the door.`,
-      weekly: "regular",
-      more: "Show more days",
-      list: "List",
-      calendar: "Calendar",
-      weekdays: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-      moreThatDay: (n) => `+${n} more`,
-      nothingThatDay: "Nothing that day.",
-      less: "Show fewer",
-      asOf: (n) => `Toronto Public Library events list as of ${n}. Details and registration on the TPL page.`,
-      types: {
-        "Book Clubs & Writers Groups": "Book club",
-        "Culture, Arts & Entertainment": "Arts & culture"
-      }
-    },
-    headlines: {
-      title: "Toronto today",
-      another: "Other headlines",
-      loading: "Fetching the headlines…",
-      unavailable: "The headlines can’t be reached just now.",
-      minutesAgo: (n) => `${n} min ago`,
-      hoursAgo: (n) => `${n} h ago`,
-      daysAgo: (n) => n === 1 ? "yesterday" : `${n} days ago`
-    },
-    street: {
-      title: "Weather",
-      sub: "Yonge & Eglinton, today hour by hour",
-      feels: "feels like",
-      high: "High",
-      low: "Low",
-      sunrise: "Sunrise",
-      sunset: "Sunset",
-      loading: "Fetching the weather…",
-      unavailable: "The weather can’t be reached just now.",
-      note: "The street runs through the whole day, from midnight at the left to midnight at the right, each part of it with the weather and light of its hour. The clock stands at now; point anywhere along the street to see that hour. Forecast from Open-Meteo.",
-      sky: { clear: "Clear", sunny: "Sunny", partly: "Partly cloudy", cloudy: "Cloudy", fog: "Fog", drizzle: "Drizzle", rain: "Rain", heavyRain: "Heavy rain", snow: "Snow", storm: "Thunderstorm" },
-      uv: "UV",
-      aqi: "AQI",
-      air: "Air",
-      uvToday: "UV today up to",
-      airNow: "Air now",
-      uvBands: { low: "low", moderate: "moderate", high: "high", veryHigh: "very high", extreme: "extreme" },
-      aqiBands: { good: "good", moderate: "moderate", sensitive: "unhealthy for sensitive groups", unhealthy: "unhealthy", veryUnhealthy: "very unhealthy", hazardous: "hazardous" }
-    },
-    concerts: {
-      title: "Concerts",
-      all: "Show all",
-      presenters: "Presenters",
-      free: "Free",
-      tickets: "Times & tickets",
-      nothing: "No concert that day.",
-      next: "Coming up",
-      note: "Toronto’s classical concerts, 2026/27 season. A concert with several performances shows across its run of dates; the exact days and times are on the presenter’s page."
-    }
-  }
-};
-function gn(n) {
-  const s = Qn[n], t = s.map((r) => r.slice(0, 3)), a = _n[n];
-  return {
-    lang: n,
-    t: a,
-    months: s,
-    mon: t,
-    item: (r) => n === "de" ? Hn[r.id] ?? r : r,
-    store: (r) => n === "de" ? { ...r, near: r.nearDe ?? r.near, note: r.noteDe ?? r.note } : r,
-    range: (r) => Qe(r).map(([l, o]) => o === 12 ? a.allYear : o === 1 ? t[l] : `${t[l]}–${t[(l + o - 1) % 12]}`).join(", ")
-  };
-}
-const pn = v.createContext(gn("de"));
-function Vn({ value: n, children: s }) {
-  return /* @__PURE__ */ e.jsx(pn.Provider, { value: n, children: s });
-}
-const te = () => v.useContext(pn);
-function oe(n, s) {
-  const t = s * Math.PI / 180;
-  return [n * Math.sin(t), -n * Math.cos(t)];
-}
-const Oe = (n) => n * 30 + 15;
-function fe(n, s, t, a) {
-  const r = a - t > 180 ? 1 : 0, [l, o] = oe(s, t), [i, c] = oe(s, a), [h, m] = oe(n, a), [p, g] = oe(n, t);
-  return `M${l},${o} A${s},${s} 0 ${r} 1 ${i},${c} L${h},${m} A${n},${n} 0 ${r} 0 ${p},${g} Z`;
-}
-function Un(n) {
-  let s = 0, t = 0;
-  for (const r of n) {
-    const l = Oe(r) * Math.PI / 180;
-    s += Math.sin(l), t += Math.cos(l);
-  }
-  return (Math.atan2(s, t) * 180 / Math.PI + 360) % 360;
-}
-function bn(n) {
+function cs(s) {
   var a;
-  const s = n.sources[0], t = (a = s.peak) != null && a.length ? s.peak : s.months;
-  return Qe(t).sort((r, l) => l[1] - r[1]).map(([r, l]) => Array.from({ length: l }, (o, i) => (r + i) % 12));
+  const i = s.sources[0], t = (a = i.peak) != null && a.length ? i.peak : i.months;
+  return is(t).sort((r, c) => c[1] - r[1]).map(([r, c]) => Array.from({ length: c }, (o, n) => (r + n) % 12));
 }
-function Ye(n, s, t) {
-  const a = [], l = n.flatMap(
-    (i) => bn(i).map((c, h) => ({ item: i, anchor: Un(c), run: c, main: h === 0 }))
-  ).sort((i, c) => i.anchor - c.anchor), o = [0];
-  for (let i = 3; i <= 45; i += 3) o.push(i, -i);
-  for (const { item: i, anchor: c, run: h, main: m } of l) {
-    const p = c;
-    let g = !1;
-    for (const k of o) {
-      for (const f of s) {
-        const u = p + k, [y, w] = oe(f, u);
-        if (a.every(($) => Math.hypot($.x - y, $.y - w) > $.r + t + 4)) {
-          a.push({ item: i, anchor: c, run: h, main: m, x: y, y: w, r: t, angle: u }), g = !0;
+function He(s, i, t) {
+  const a = [], c = s.flatMap(
+    (n) => cs(n).map((l, f) => ({ item: n, anchor: Fs(l), run: l, main: f === 0 }))
+  ).sort((n, l) => n.anchor - l.anchor), o = [0];
+  for (let n = 3; n <= 45; n += 3) o.push(n, -n);
+  for (const { item: n, anchor: l, run: f, main: m } of c) {
+    const g = l;
+    let p = !1;
+    for (const j of o) {
+      for (const h of i) {
+        const d = g + j, [y, b] = ne(h, d);
+        if (a.every((N) => Math.hypot(N.x - y, N.y - b) > N.r + t + 4)) {
+          a.push({ item: n, anchor: l, run: f, main: m, x: y, y: b, r: t, angle: d }), p = !0;
           break;
         }
       }
-      if (g) break;
+      if (p) break;
     }
-    if (!g) {
-      const [k, f] = oe(s[0], p);
-      a.push({ item: i, anchor: c, run: h, main: m, x: k, y: f, r: t, angle: p });
+    if (!p) {
+      const [j, h] = ne(i[0], g);
+      a.push({ item: n, anchor: l, run: f, main: m, x: j, y: h, r: t, angle: g });
     }
   }
   return a;
 }
-function Xe(n) {
-  let s = n >>> 0;
+function Ue(s) {
+  let i = s >>> 0;
   return () => {
-    s = s + 1831565813 >>> 0;
-    let t = s;
+    i = i + 1831565813 >>> 0;
+    let t = i;
     return t = Math.imul(t ^ t >>> 15, t | 1), t ^= t + Math.imul(t ^ t >>> 7, t | 61), ((t ^ t >>> 14) >>> 0) / 4294967296;
   };
 }
-const kn = "#a8843c", d = { stroke: kn, strokeWidth: 0.9, strokeLinejoin: "round" }, Le = "#6b4423", Ee = "#3f8a3a", re = ({ d: n = "M0,-8 Q0.5,-11 2.5,-13.5" }) => /* @__PURE__ */ e.jsx("path", { d: n, stroke: Le, strokeWidth: 1.6, fill: "none", strokeLinecap: "round" }), ae = ({ c: n, d: s = "M2,-11 Q7,-16 12,-12 Q7,-7.5 2,-11Z" }) => /* @__PURE__ */ e.jsx("path", { d: s, fill: n ?? Ee, ...d }), V = ({ cx: n = -4, cy: s = -4, rx: t = 2.6, ry: a = 1.6, rot: r = -35 }) => /* @__PURE__ */ e.jsx("ellipse", { cx: n, cy: s, rx: t, ry: a, fill: "#fff", opacity: 0.55, transform: `rotate(${r} ${n} ${s})` });
-function qn(n, s) {
-  const t = s.main, a = s.accent ?? t, r = s.leaf ?? Ee, l = s.dark ?? "#00000055";
-  switch (n) {
+const ds = "#a8843c", u = { stroke: ds, strokeWidth: 0.9, strokeLinejoin: "round" }, Le = "#6b4423", Ke = "#3f8a3a", ae = ({ d: s = "M0,-8 Q0.5,-11 2.5,-13.5" }) => /* @__PURE__ */ e.jsx("path", { d: s, stroke: Le, strokeWidth: 1.6, fill: "none", strokeLinecap: "round" }), te = ({ c: s, d: i = "M2,-11 Q7,-16 12,-12 Q7,-7.5 2,-11Z" }) => /* @__PURE__ */ e.jsx("path", { d: i, fill: s ?? Ke, ...u }), G = ({ cx: s = -4, cy: i = -4, rx: t = 2.6, ry: a = 1.6, rot: r = -35 }) => /* @__PURE__ */ e.jsx("ellipse", { cx: s, cy: i, rx: t, ry: a, fill: "#fff", opacity: 0.55, transform: `rotate(${r} ${s} ${i})` });
+function Ws(s, i) {
+  const t = i.main, a = i.accent ?? t, r = i.leaf ?? Ke, c = i.dark ?? "#00000055";
+  switch (s) {
     case "apple":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("path", { d: "M0,-6 C5,-11 12,-7 11,1 C10,9 5,12 0,10 C-5,12 -11,9 -11,1 C-12,-7 -5,-11 0,-6Z", fill: t, ...d }),
+        /* @__PURE__ */ e.jsx("path", { d: "M0,-6 C5,-11 12,-7 11,1 C10,9 5,12 0,10 C-5,12 -11,9 -11,1 C-12,-7 -5,-11 0,-6Z", fill: t, ...u }),
         /* @__PURE__ */ e.jsx("path", { d: "M6,-3 C8,1 7,5 4,8", fill: "none", stroke: a, strokeWidth: 2, strokeLinecap: "round", opacity: 0.75 }),
-        /* @__PURE__ */ e.jsx(re, { d: "M0,-6 Q0.5,-10 2.5,-13" }),
-        /* @__PURE__ */ e.jsx(ae, { c: r, d: "M2,-10 Q7,-15 11,-11 Q7,-7 2,-10Z" }),
-        /* @__PURE__ */ e.jsx(V, { cx: -5, cy: -3 })
+        /* @__PURE__ */ e.jsx(ae, { d: "M0,-6 Q0.5,-10 2.5,-13" }),
+        /* @__PURE__ */ e.jsx(te, { c: r, d: "M2,-10 Q7,-15 11,-11 Q7,-7 2,-10Z" }),
+        /* @__PURE__ */ e.jsx(G, { cx: -5, cy: -3 })
       ] });
     case "peach":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("circle", { cy: 1, r: 11, fill: t, ...d }),
+        /* @__PURE__ */ e.jsx("circle", { cy: 1, r: 11, fill: t, ...u }),
         /* @__PURE__ */ e.jsx("ellipse", { cx: 4, cy: 2, rx: 6.5, ry: 8, fill: a, opacity: 0.6 }),
-        /* @__PURE__ */ e.jsx("path", { d: "M0,-9 Q-5,1 -1,12", fill: "none", stroke: l, strokeWidth: 1, opacity: 0.5 }),
-        /* @__PURE__ */ e.jsx(re, { d: "M0,-9 L0.5,-12" }),
-        /* @__PURE__ */ e.jsx(ae, { c: r, d: "M0.5,-11 Q6,-16 10,-12 Q5,-8 0.5,-11Z" }),
-        /* @__PURE__ */ e.jsx(V, { cx: -5, cy: -3 })
+        /* @__PURE__ */ e.jsx("path", { d: "M0,-9 Q-5,1 -1,12", fill: "none", stroke: c, strokeWidth: 1, opacity: 0.5 }),
+        /* @__PURE__ */ e.jsx(ae, { d: "M0,-9 L0.5,-12" }),
+        /* @__PURE__ */ e.jsx(te, { c: r, d: "M0.5,-11 Q6,-16 10,-12 Q5,-8 0.5,-11Z" }),
+        /* @__PURE__ */ e.jsx(G, { cx: -5, cy: -3 })
       ] });
     case "plum":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("ellipse", { cy: 1, rx: 10, ry: 11.5, fill: t, ...d }),
+        /* @__PURE__ */ e.jsx("ellipse", { cy: 1, rx: 10, ry: 11.5, fill: t, ...u }),
         /* @__PURE__ */ e.jsx("path", { d: "M1,-9 Q-4,1 0,12", fill: "none", stroke: "#00000044", strokeWidth: 1 }),
         /* @__PURE__ */ e.jsx("ellipse", { cx: 4, cy: -2, rx: 3.5, ry: 6, fill: a, opacity: 0.45 }),
-        /* @__PURE__ */ e.jsx(re, { d: "M1,-10 Q1,-13 3,-14" }),
-        /* @__PURE__ */ e.jsx(ae, { c: r, d: "M2,-12 Q7,-16 11,-12 Q6,-9 2,-12Z" })
+        /* @__PURE__ */ e.jsx(ae, { d: "M1,-10 Q1,-13 3,-14" }),
+        /* @__PURE__ */ e.jsx(te, { c: r, d: "M2,-12 Q7,-16 11,-12 Q6,-9 2,-12Z" })
       ] });
     case "tomato":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("ellipse", { cy: 1.5, rx: 12.5, ry: 10.5, fill: t, ...d }),
+        /* @__PURE__ */ e.jsx("ellipse", { cy: 1.5, rx: 12.5, ry: 10.5, fill: t, ...u }),
         /* @__PURE__ */ e.jsx("ellipse", { cx: 5, cy: 4, rx: 4, ry: 5, fill: a, opacity: 0.5 }),
-        /* @__PURE__ */ e.jsx("path", { d: "M0,-9 L2,-12 L2.5,-8.5 L6.5,-9 L3,-6.5 L4.5,-4 L0,-6 L-4.5,-4 L-3,-6.5 L-6.5,-9 L-2.5,-8.5 L-2,-12Z", fill: r, ...d }),
-        /* @__PURE__ */ e.jsx(V, { cx: -6, cy: -2 })
+        /* @__PURE__ */ e.jsx("path", { d: "M0,-9 L2,-12 L2.5,-8.5 L6.5,-9 L3,-6.5 L4.5,-4 L0,-6 L-4.5,-4 L-3,-6.5 L-6.5,-9 L-2.5,-8.5 L-2,-12Z", fill: r, ...u }),
+        /* @__PURE__ */ e.jsx(G, { cx: -6, cy: -2 })
       ] });
     case "orange":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("circle", { cy: 1.5, r: 11, fill: t, ...d }),
-        [[-4, 3], [3, 6], [5, -2], [-1, -3], [-5, 8], [7, 4]].map(([o, i], c) => /* @__PURE__ */ e.jsx("circle", { cx: o, cy: i, r: 0.7, fill: a }, c)),
-        /* @__PURE__ */ e.jsx(re, { d: "M0,-9 L0.5,-11" }),
-        /* @__PURE__ */ e.jsx(ae, { c: r, d: "M0.5,-10 Q6,-16 11,-12 Q6,-7.5 0.5,-10Z" }),
-        /* @__PURE__ */ e.jsx(V, { cx: -5, cy: -2 })
+        /* @__PURE__ */ e.jsx("circle", { cy: 1.5, r: 11, fill: t, ...u }),
+        [[-4, 3], [3, 6], [5, -2], [-1, -3], [-5, 8], [7, 4]].map(([o, n], l) => /* @__PURE__ */ e.jsx("circle", { cx: o, cy: n, r: 0.7, fill: a }, l)),
+        /* @__PURE__ */ e.jsx(ae, { d: "M0,-9 L0.5,-11" }),
+        /* @__PURE__ */ e.jsx(te, { c: r, d: "M0.5,-10 Q6,-16 11,-12 Q6,-7.5 0.5,-10Z" }),
+        /* @__PURE__ */ e.jsx(G, { cx: -5, cy: -2 })
       ] });
     case "persimmon":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("ellipse", { cy: 2, rx: 12.5, ry: 10, fill: t, ...d }),
+        /* @__PURE__ */ e.jsx("ellipse", { cy: 2, rx: 12.5, ry: 10, fill: t, ...u }),
         /* @__PURE__ */ e.jsx("ellipse", { cx: 4, cy: 4, rx: 5, ry: 5, fill: a, opacity: 0.5 }),
-        /* @__PURE__ */ e.jsx("path", { d: "M0,-7 C-6,-11 -9,-6 -4,-5 C-6,-2 -1,-2 0,-4 C1,-2 6,-2 4,-5 C9,-6 6,-11 0,-7Z", fill: r, ...d }),
-        /* @__PURE__ */ e.jsx(re, { d: "M0,-7 L0,-10" }),
-        /* @__PURE__ */ e.jsx(V, { cx: -6, cy: 1 })
+        /* @__PURE__ */ e.jsx("path", { d: "M0,-7 C-6,-11 -9,-6 -4,-5 C-6,-2 -1,-2 0,-4 C1,-2 6,-2 4,-5 C9,-6 6,-11 0,-7Z", fill: r, ...u }),
+        /* @__PURE__ */ e.jsx(ae, { d: "M0,-7 L0,-10" }),
+        /* @__PURE__ */ e.jsx(G, { cx: -6, cy: 1 })
       ] });
     case "onion":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("path", { d: "M0,-13 C2,-8 12,-4 11,3 C10,10 5,12 0,12 C-5,12 -10,10 -11,3 C-12,-4 -2,-8 0,-13Z", fill: t, ...d }),
+        /* @__PURE__ */ e.jsx("path", { d: "M0,-13 C2,-8 12,-4 11,3 C10,10 5,12 0,12 C-5,12 -10,10 -11,3 C-12,-4 -2,-8 0,-13Z", fill: t, ...u }),
         /* @__PURE__ */ e.jsx("path", { d: "M-4,-6 Q-8,3 -4,11 M4,-6 Q8,3 4,11 M0,-9 L0,12", fill: "none", stroke: a, strokeWidth: 0.8, opacity: 0.6 }),
         /* @__PURE__ */ e.jsx("path", { d: "M-2,12 l-1,2 M0,12 l0,2.5 M2,12 l1,2", stroke: a, strokeWidth: 0.8 }),
-        /* @__PURE__ */ e.jsx(V, { cx: -5, cy: 0 })
+        /* @__PURE__ */ e.jsx(G, { cx: -5, cy: 0 })
       ] });
     case "pomegranate":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("circle", { cy: 2, r: 11, fill: t, ...d }),
-        /* @__PURE__ */ e.jsx("path", { d: "M-4,-7 L-3.5,-13 L-1.5,-10 L0,-14 L1.5,-10 L3.5,-13 L4,-7Z", fill: t, ...d }),
+        /* @__PURE__ */ e.jsx("circle", { cy: 2, r: 11, fill: t, ...u }),
+        /* @__PURE__ */ e.jsx("path", { d: "M-4,-7 L-3.5,-13 L-1.5,-10 L0,-14 L1.5,-10 L3.5,-13 L4,-7Z", fill: t, ...u }),
         /* @__PURE__ */ e.jsx("ellipse", { cx: 4, cy: 4, rx: 5, ry: 5.5, fill: a, opacity: 0.45 }),
-        /* @__PURE__ */ e.jsx(V, { cx: -5, cy: -1 })
+        /* @__PURE__ */ e.jsx(G, { cx: -5, cy: -1 })
       ] });
     case "lychee":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("circle", { cy: 1, r: 10.5, fill: t, ...d }),
-        [-6, -2, 2, 6].flatMap((o) => [-5, -1, 3, 7].map((i) => Math.hypot(o, i - 1) < 9.5 ? /* @__PURE__ */ e.jsx("circle", { cx: o + (i % 2 ? 1 : 0), cy: i, r: 1.1, fill: a, opacity: 0.55 }, `${o}${i}`) : null)),
-        /* @__PURE__ */ e.jsx(re, { d: "M0,-9 Q-1,-12 -3,-14" }),
-        /* @__PURE__ */ e.jsx(ae, { c: r, d: "M-2,-12 Q-8,-16 -12,-11 Q-7,-9 -2,-12Z" })
+        /* @__PURE__ */ e.jsx("circle", { cy: 1, r: 10.5, fill: t, ...u }),
+        [-6, -2, 2, 6].flatMap((o) => [-5, -1, 3, 7].map((n) => Math.hypot(o, n - 1) < 9.5 ? /* @__PURE__ */ e.jsx("circle", { cx: o + (n % 2 ? 1 : 0), cy: n, r: 1.1, fill: a, opacity: 0.55 }, `${o}${n}`) : null)),
+        /* @__PURE__ */ e.jsx(ae, { d: "M0,-9 Q-1,-12 -3,-14" }),
+        /* @__PURE__ */ e.jsx(te, { c: r, d: "M-2,-12 Q-8,-16 -12,-11 Q-7,-9 -2,-12Z" })
       ] });
     case "lemon":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("path", { d: "M-13,0 C-13,-2 -11,-2 -10,-3 C-8,-9 8,-9 10,-3 C11,-2 13,-2 13,0 C13,2 11,2 10,3 C8,9 -8,9 -10,3 C-11,2 -13,2 -13,0Z", fill: t, ...d }),
+        /* @__PURE__ */ e.jsx("path", { d: "M-13,0 C-13,-2 -11,-2 -10,-3 C-8,-9 8,-9 10,-3 C11,-2 13,-2 13,0 C13,2 11,2 10,3 C8,9 -8,9 -10,3 C-11,2 -13,2 -13,0Z", fill: t, ...u }),
         /* @__PURE__ */ e.jsx("ellipse", { cx: 3, cy: 3, rx: 6, ry: 3, fill: a, opacity: 0.6 }),
-        /* @__PURE__ */ e.jsx(ae, { c: r, d: "M-2,-6 Q2,-14 9,-12 Q5,-6 -2,-6Z" }),
-        /* @__PURE__ */ e.jsx(V, { cx: -4, cy: -3, rx: 3.5, ry: 1.4, rot: -10 })
+        /* @__PURE__ */ e.jsx(te, { c: r, d: "M-2,-6 Q2,-14 9,-12 Q5,-6 -2,-6Z" }),
+        /* @__PURE__ */ e.jsx(G, { cx: -4, cy: -3, rx: 3.5, ry: 1.4, rot: -10 })
       ] });
     case "pear":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("path", { d: "M0,-11 C3,-11 4,-6 5,-3 C10,1 10,12 0,12 C-10,12 -10,1 -5,-3 C-4,-6 -3,-11 0,-11Z", fill: t, ...d }),
+        /* @__PURE__ */ e.jsx("path", { d: "M0,-11 C3,-11 4,-6 5,-3 C10,1 10,12 0,12 C-10,12 -10,1 -5,-3 C-4,-6 -3,-11 0,-11Z", fill: t, ...u }),
         /* @__PURE__ */ e.jsx("ellipse", { cx: 4, cy: 5, rx: 4, ry: 5, fill: a, opacity: 0.45 }),
-        /* @__PURE__ */ e.jsx(re, { d: "M0,-11 Q0,-13 2,-14.5" }),
-        /* @__PURE__ */ e.jsx(ae, { c: r, d: "M1,-13 Q6,-17 10,-13 Q5,-10 1,-13Z" }),
-        /* @__PURE__ */ e.jsx(V, { cx: -4, cy: 2 })
+        /* @__PURE__ */ e.jsx(ae, { d: "M0,-11 Q0,-13 2,-14.5" }),
+        /* @__PURE__ */ e.jsx(te, { c: r, d: "M1,-13 Q6,-17 10,-13 Q5,-10 1,-13Z" }),
+        /* @__PURE__ */ e.jsx(G, { cx: -4, cy: 2 })
       ] });
     case "asianpear":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("circle", { cy: 1.5, r: 11.5, fill: t, ...d }),
-        [[-5, 0], [2, -4], [5, 3], [-2, 6], [-6, -5], [7, -2], [0, 2], [3, 8], [-8, 5]].map(([o, i], c) => /* @__PURE__ */ e.jsx("circle", { cx: o, cy: i, r: 0.6, fill: a }, c)),
-        /* @__PURE__ */ e.jsx(re, { d: "M0,-10 L0.5,-13" }),
-        /* @__PURE__ */ e.jsx(V, { cx: -5, cy: -3 })
+        /* @__PURE__ */ e.jsx("circle", { cy: 1.5, r: 11.5, fill: t, ...u }),
+        [[-5, 0], [2, -4], [5, 3], [-2, 6], [-6, -5], [7, -2], [0, 2], [3, 8], [-8, 5]].map(([o, n], l) => /* @__PURE__ */ e.jsx("circle", { cx: o, cy: n, r: 0.6, fill: a }, l)),
+        /* @__PURE__ */ e.jsx(ae, { d: "M0,-10 L0.5,-13" }),
+        /* @__PURE__ */ e.jsx(G, { cx: -5, cy: -3 })
       ] });
     case "fig":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("path", { d: "M0,-12 C2,-8 11,-3 10,5 C9,11 4,13 0,13 C-4,13 -9,11 -10,5 C-11,-3 -2,-8 0,-12Z", fill: t, ...d }),
+        /* @__PURE__ */ e.jsx("path", { d: "M0,-12 C2,-8 11,-3 10,5 C9,11 4,13 0,13 C-4,13 -9,11 -10,5 C-11,-3 -2,-8 0,-12Z", fill: t, ...u }),
         /* @__PURE__ */ e.jsx("path", { d: "M3,-5 C8,0 8,7 4,11", fill: "none", stroke: a, strokeWidth: 2.2, strokeLinecap: "round", opacity: 0.7 }),
         /* @__PURE__ */ e.jsx("path", { d: "M0,-12 L0,-14.5", stroke: r, strokeWidth: 2, strokeLinecap: "round" }),
-        /* @__PURE__ */ e.jsx(V, { cx: -5, cy: 3 })
+        /* @__PURE__ */ e.jsx(G, { cx: -5, cy: 3 })
       ] });
     case "strawberry":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("path", { d: "M0,13 C-6,10 -12,2 -11,-3 C-10,-8 -4,-8 0,-7 C4,-8 10,-8 11,-3 C12,2 6,10 0,13Z", fill: t, ...d }),
-        [[-6, -2], [-2, -3], [3, -3], [7, -2], [-7, 3], [-3, 2], [1, 2], [5, 3], [-4, 7], [0, 7], [3, 8], [0, 11]].map(([o, i], c) => /* @__PURE__ */ e.jsx("ellipse", { cx: o, cy: i, rx: 0.6, ry: 0.9, fill: a }, c)),
-        /* @__PURE__ */ e.jsx("path", { d: "M0,-7 L-3,-11 L-1,-8.5 L0,-13 L1,-8.5 L3,-11 L1.5,-7.5 L6,-8 L2,-6 Z M0,-7 L-6,-8 L-2,-6Z", fill: r, ...d })
+        /* @__PURE__ */ e.jsx("path", { d: "M0,13 C-6,10 -12,2 -11,-3 C-10,-8 -4,-8 0,-7 C4,-8 10,-8 11,-3 C12,2 6,10 0,13Z", fill: t, ...u }),
+        [[-6, -2], [-2, -3], [3, -3], [7, -2], [-7, 3], [-3, 2], [1, 2], [5, 3], [-4, 7], [0, 7], [3, 8], [0, 11]].map(([o, n], l) => /* @__PURE__ */ e.jsx("ellipse", { cx: o, cy: n, rx: 0.6, ry: 0.9, fill: a }, l)),
+        /* @__PURE__ */ e.jsx("path", { d: "M0,-7 L-3,-11 L-1,-8.5 L0,-13 L1,-8.5 L3,-11 L1.5,-7.5 L6,-8 L2,-6 Z M0,-7 L-6,-8 L-2,-6Z", fill: r, ...u })
       ] });
     case "cherry":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
         /* @__PURE__ */ e.jsx("path", { d: "M-5,0 Q-3,-8 2,-13 M6,-1 Q5,-8 2,-13", fill: "none", stroke: Le, strokeWidth: 1.3, strokeLinecap: "round" }),
-        /* @__PURE__ */ e.jsx(ae, { c: r, d: "M2,-13 Q8,-16 12,-11 Q7,-9 2,-13Z" }),
-        /* @__PURE__ */ e.jsx("circle", { cx: -5, cy: 5, r: 6.5, fill: t, ...d }),
-        /* @__PURE__ */ e.jsx("circle", { cx: 6, cy: 4.5, r: 6.2, fill: t, ...d }),
+        /* @__PURE__ */ e.jsx(te, { c: r, d: "M2,-13 Q8,-16 12,-11 Q7,-9 2,-13Z" }),
+        /* @__PURE__ */ e.jsx("circle", { cx: -5, cy: 5, r: 6.5, fill: t, ...u }),
+        /* @__PURE__ */ e.jsx("circle", { cx: 6, cy: 4.5, r: 6.2, fill: t, ...u }),
         /* @__PURE__ */ e.jsx("circle", { cx: -7, cy: 3, r: 1.6, fill: a, opacity: 0.8 }),
         /* @__PURE__ */ e.jsx("circle", { cx: 4, cy: 2.5, r: 1.5, fill: a, opacity: 0.8 })
       ] });
@@ -1385,352 +178,352 @@ function qn(n, s) {
     case "blueberries": {
       const o = [[-6, 5, 6], [6, 5, 6], [0, -4, 6.2], [-1, 9, 4.5]];
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        n === "sprouts" && /* @__PURE__ */ e.jsx(ae, { c: Ee, d: "M-12,-4 Q-10,-13 0,-12 Q-8,-7 -12,-4Z" }),
-        o.map(([i, c, h], m) => /* @__PURE__ */ e.jsxs("g", { children: [
-          /* @__PURE__ */ e.jsx("circle", { cx: i, cy: c, r: h, fill: t, ...d }),
-          n === "blueberries" && /* @__PURE__ */ e.jsx("path", { d: `M${i - 1.5},${c - h + 2.3} l1.5,1.2 l1.5,-1.2`, stroke: s.dark ?? "#222", strokeWidth: 0.9, fill: "none" }),
-          n === "sprouts" && /* @__PURE__ */ e.jsx("path", { d: `M${i - h * 0.6},${c} Q${i},${c - h * 0.6} ${i + h * 0.6},${c}`, stroke: a, fill: "none", strokeWidth: 0.8 }),
-          /* @__PURE__ */ e.jsx("circle", { cx: i - h * 0.35, cy: c - h * 0.35, r: h * 0.22, fill: n === "blueberries" ? a : "#fff", opacity: 0.55 })
+        s === "sprouts" && /* @__PURE__ */ e.jsx(te, { c: Ke, d: "M-12,-4 Q-10,-13 0,-12 Q-8,-7 -12,-4Z" }),
+        o.map(([n, l, f], m) => /* @__PURE__ */ e.jsxs("g", { children: [
+          /* @__PURE__ */ e.jsx("circle", { cx: n, cy: l, r: f, fill: t, ...u }),
+          s === "blueberries" && /* @__PURE__ */ e.jsx("path", { d: `M${n - 1.5},${l - f + 2.3} l1.5,1.2 l1.5,-1.2`, stroke: i.dark ?? "#222", strokeWidth: 0.9, fill: "none" }),
+          s === "sprouts" && /* @__PURE__ */ e.jsx("path", { d: `M${n - f * 0.6},${l} Q${n},${l - f * 0.6} ${n + f * 0.6},${l}`, stroke: a, fill: "none", strokeWidth: 0.8 }),
+          /* @__PURE__ */ e.jsx("circle", { cx: n - f * 0.35, cy: l - f * 0.35, r: f * 0.22, fill: s === "blueberries" ? a : "#fff", opacity: 0.55 })
         ] }, m))
       ] });
     }
     case "raspberry": {
       const o = [[-5, [-6, -2, 2, 6]], [0, [-7, -3.5, 0, 3.5, 7]], [5, [-5, -1.7, 1.7, 5]], [9.5, [-2.5, 2.5]]];
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        o.flatMap(([i, c]) => c.map((h) => /* @__PURE__ */ e.jsxs("g", { children: [
-          /* @__PURE__ */ e.jsx("circle", { cx: h, cy: i, r: 2.9, fill: t, ...d, strokeWidth: 0.6 }),
-          /* @__PURE__ */ e.jsx("circle", { cx: h - 0.8, cy: i - 0.8, r: 0.8, fill: a })
-        ] }, `${h},${i}`))),
-        /* @__PURE__ */ e.jsx("path", { d: "M0,-8 L-5,-11 L-1.5,-10 L0,-14 L1.5,-10 L5,-11Z", fill: r, ...d })
+        o.flatMap(([n, l]) => l.map((f) => /* @__PURE__ */ e.jsxs("g", { children: [
+          /* @__PURE__ */ e.jsx("circle", { cx: f, cy: n, r: 2.9, fill: t, ...u, strokeWidth: 0.6 }),
+          /* @__PURE__ */ e.jsx("circle", { cx: f - 0.8, cy: n - 0.8, r: 0.8, fill: a })
+        ] }, `${f},${n}`))),
+        /* @__PURE__ */ e.jsx("path", { d: "M0,-8 L-5,-11 L-1.5,-10 L0,-14 L1.5,-10 L5,-11Z", fill: r, ...u })
       ] });
     }
     case "grapes": {
       const o = [[-6, -4], [0, -4], [6, -4], [-3, 2], [3, 2], [0, 8]];
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx(re, { d: "M0,-8 Q1,-12 4,-14" }),
-        /* @__PURE__ */ e.jsx(ae, { c: r, d: "M1,-9 Q-6,-17 -12,-10 Q-6,-6 1,-9Z" }),
-        o.map(([i, c], h) => /* @__PURE__ */ e.jsxs("g", { children: [
-          /* @__PURE__ */ e.jsx("circle", { cx: i, cy: c, r: 3.6, fill: t, ...d }),
-          /* @__PURE__ */ e.jsx("circle", { cx: i - 1.1, cy: c - 1.1, r: 0.9, fill: a })
-        ] }, h))
+        /* @__PURE__ */ e.jsx(ae, { d: "M0,-8 Q1,-12 4,-14" }),
+        /* @__PURE__ */ e.jsx(te, { c: r, d: "M1,-9 Q-6,-17 -12,-10 Q-6,-6 1,-9Z" }),
+        o.map(([n, l], f) => /* @__PURE__ */ e.jsxs("g", { children: [
+          /* @__PURE__ */ e.jsx("circle", { cx: n, cy: l, r: 3.6, fill: t, ...u }),
+          /* @__PURE__ */ e.jsx("circle", { cx: n - 1.1, cy: l - 1.1, r: 0.9, fill: a })
+        ] }, f))
       ] });
     }
     case "corn":
       return /* @__PURE__ */ e.jsxs("g", { transform: "rotate(-30)", children: [
-        /* @__PURE__ */ e.jsx("ellipse", { rx: 5.5, ry: 12.5, fill: t, ...d }),
+        /* @__PURE__ */ e.jsx("ellipse", { rx: 5.5, ry: 12.5, fill: t, ...u }),
         [-8, -4, 0, 4, 8].map((o) => /* @__PURE__ */ e.jsx("path", { d: `M-5,${o} Q0,${o + 1.2} 5,${o}`, stroke: a, strokeWidth: 0.7, fill: "none" }, o)),
         /* @__PURE__ */ e.jsx("path", { d: "M0,-12 L0,12", stroke: a, strokeWidth: 0.6 }),
-        /* @__PURE__ */ e.jsx("path", { d: "M-1,13 C-10,6 -10,-4 -6,-11 C-6,-2 -4,6 1,12Z", fill: r, ...d }),
-        /* @__PURE__ */ e.jsx("path", { d: "M1,13 C10,6 10,-2 7,-8 C6,0 4,6 -1,12Z", fill: r, ...d })
+        /* @__PURE__ */ e.jsx("path", { d: "M-1,13 C-10,6 -10,-4 -6,-11 C-6,-2 -4,6 1,12Z", fill: r, ...u }),
+        /* @__PURE__ */ e.jsx("path", { d: "M1,13 C10,6 10,-2 7,-8 C6,0 4,6 -1,12Z", fill: r, ...u })
       ] });
     case "zucchini":
     case "cucumber":
       return /* @__PURE__ */ e.jsxs("g", { transform: "rotate(-40)", children: [
-        /* @__PURE__ */ e.jsx("rect", { x: -5, y: -12, width: 10, height: 25, rx: 5, fill: t, ...d }),
-        n === "zucchini" ? /* @__PURE__ */ e.jsx("path", { d: "M-2,-10 L-2,11 M2,-10 L2,11", stroke: a, strokeWidth: 0.9, opacity: 0.7 }) : [[-2, -6], [2, -2], [-2, 3], [2, 7]].map(([o, i], c) => /* @__PURE__ */ e.jsx("circle", { cx: o, cy: i, r: 0.8, fill: a }, c)),
-        /* @__PURE__ */ e.jsx("rect", { x: -2, y: -15, width: 4, height: 4, rx: 1, fill: "#6a8a3a", ...d }),
+        /* @__PURE__ */ e.jsx("rect", { x: -5, y: -12, width: 10, height: 25, rx: 5, fill: t, ...u }),
+        s === "zucchini" ? /* @__PURE__ */ e.jsx("path", { d: "M-2,-10 L-2,11 M2,-10 L2,11", stroke: a, strokeWidth: 0.9, opacity: 0.7 }) : [[-2, -6], [2, -2], [-2, 3], [2, 7]].map(([o, n], l) => /* @__PURE__ */ e.jsx("circle", { cx: o, cy: n, r: 0.8, fill: a }, l)),
+        /* @__PURE__ */ e.jsx("rect", { x: -2, y: -15, width: 4, height: 4, rx: 1, fill: "#6a8a3a", ...u }),
         /* @__PURE__ */ e.jsx("ellipse", { cx: -2.5, cy: -2, rx: 1, ry: 6, fill: "#fff", opacity: 0.35 })
       ] });
     case "carrot":
       return /* @__PURE__ */ e.jsxs("g", { transform: "rotate(-25)", children: [
         /* @__PURE__ */ e.jsx("path", { d: "M0,-6 Q-4,-12 -6,-15 M0,-6 Q0,-12 1,-16 M0,-6 Q4,-11 7,-13", stroke: r, strokeWidth: 2.2, fill: "none", strokeLinecap: "round" }),
-        /* @__PURE__ */ e.jsx("path", { d: "M-5,-6 Q0,-8 5,-6 Q3,4 0,14 Q-3,4 -5,-6Z", fill: t, ...d }),
+        /* @__PURE__ */ e.jsx("path", { d: "M-5,-6 Q0,-8 5,-6 Q3,4 0,14 Q-3,4 -5,-6Z", fill: t, ...u }),
         /* @__PURE__ */ e.jsx("path", { d: "M-3,-1 l2.5,0.5 M1,3 l2,0.3 M-2,7 l2,0.3", stroke: a, strokeWidth: 0.8, strokeLinecap: "round" })
       ] });
     case "asparagus":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        [-5, 0, 5].map((o, i) => /* @__PURE__ */ e.jsxs("g", { transform: `rotate(${(i - 1) * 8} ${o} 12)`, children: [
-          /* @__PURE__ */ e.jsx("path", { d: `M${o - 2},13 L${o - 2},-7 Q${o},-14 ${o + 2},-7 L${o + 2},13Z`, fill: t, ...d }),
+        [-5, 0, 5].map((o, n) => /* @__PURE__ */ e.jsxs("g", { transform: `rotate(${(n - 1) * 8} ${o} 12)`, children: [
+          /* @__PURE__ */ e.jsx("path", { d: `M${o - 2},13 L${o - 2},-7 Q${o},-14 ${o + 2},-7 L${o + 2},13Z`, fill: t, ...u }),
           /* @__PURE__ */ e.jsx("path", { d: `M${o - 2},-6 Q${o},-14 ${o + 2},-6 Q${o},-8 ${o - 2},-6Z`, fill: a }),
           /* @__PURE__ */ e.jsx("path", { d: `M${o - 2},0 l2,-1.5 M${o + 2},5 l-2,-1.5`, stroke: a, strokeWidth: 0.8 })
         ] }, o)),
-        /* @__PURE__ */ e.jsx("rect", { x: -8, y: 6, width: 16, height: 3, fill: "#c43a3a", ...d })
+        /* @__PURE__ */ e.jsx("rect", { x: -8, y: 6, width: 16, height: 3, fill: "#c43a3a", ...u })
       ] });
     case "rhubarb":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("path", { d: "M-9,-6 C-15,-13 -3,-18 1,-12 C7,-17 16,-8 7,-5 C10,0 -12,0 -9,-6Z", fill: r, ...d }),
-        [-4, 0, 4].map((o, i) => /* @__PURE__ */ e.jsx("path", { d: `M${o - 1.8},-3 L${o - 1.5 + i},14 L${o + 1.5 + i},14 L${o + 1.8},-3Z`, fill: t, ...d }, o)),
+        /* @__PURE__ */ e.jsx("path", { d: "M-9,-6 C-15,-13 -3,-18 1,-12 C7,-17 16,-8 7,-5 C10,0 -12,0 -9,-6Z", fill: r, ...u }),
+        [-4, 0, 4].map((o, n) => /* @__PURE__ */ e.jsx("path", { d: `M${o - 1.8},-3 L${o - 1.5 + n},14 L${o + 1.5 + n},14 L${o + 1.8},-3Z`, fill: t, ...u }, o)),
         /* @__PURE__ */ e.jsx("path", { d: "M-4,-1 L-4,4 M0,-1 L0.5,4", stroke: a, strokeWidth: 1.2, opacity: 0.8 })
       ] });
     case "leek":
       return /* @__PURE__ */ e.jsxs("g", { transform: "rotate(-20)", children: [
-        /* @__PURE__ */ e.jsx("path", { d: "M-3,-2 C-8,-10 -9,-13 -10,-15 L-6,-15 L-1,-6 L1,-14 L4,-15 L3,-4 C6,-9 9,-13 11,-14 L9,-9 L3,-2Z", fill: r, ...d }),
-        /* @__PURE__ */ e.jsx("rect", { x: -3.5, y: -4, width: 7, height: 17, rx: 2, fill: t, ...d }),
+        /* @__PURE__ */ e.jsx("path", { d: "M-3,-2 C-8,-10 -9,-13 -10,-15 L-6,-15 L-1,-6 L1,-14 L4,-15 L3,-4 C6,-9 9,-13 11,-14 L9,-9 L3,-2Z", fill: r, ...u }),
+        /* @__PURE__ */ e.jsx("rect", { x: -3.5, y: -4, width: 7, height: 17, rx: 2, fill: t, ...u }),
         /* @__PURE__ */ e.jsx("rect", { x: -3.5, y: -4, width: 7, height: 5, fill: a, opacity: 0.7 }),
         /* @__PURE__ */ e.jsx("path", { d: "M-2,13 l-1,2 M0,13 l0,2.5 M2,13 l1,2", stroke: "#a89878", strokeWidth: 0.8 })
       ] });
     case "ramp":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("path", { d: "M-2,4 C-12,-2 -12,-12 -7,-15 C-4,-9 -3,-3 -2,4Z", fill: r, ...d }),
-        /* @__PURE__ */ e.jsx("path", { d: "M2,4 C12,-2 12,-11 8,-15 C5,-9 3,-3 2,4Z", fill: r, ...d }),
+        /* @__PURE__ */ e.jsx("path", { d: "M-2,4 C-12,-2 -12,-12 -7,-15 C-4,-9 -3,-3 -2,4Z", fill: r, ...u }),
+        /* @__PURE__ */ e.jsx("path", { d: "M2,4 C12,-2 12,-11 8,-15 C5,-9 3,-3 2,4Z", fill: r, ...u }),
         /* @__PURE__ */ e.jsx("path", { d: "M-1.5,3 L-1.5,9 M1.5,3 L1.5,9", stroke: a, strokeWidth: 2.4 }),
-        /* @__PURE__ */ e.jsx("ellipse", { cy: 11, rx: 3.5, ry: 3, fill: t, ...d })
+        /* @__PURE__ */ e.jsx("ellipse", { cy: 11, rx: 3.5, ry: 3, fill: t, ...u })
       ] });
     case "fiddlehead":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("path", { d: "M5,13 C5,5 -9,4 -9,-3 C-9,-11 5,-13 7,-5 C8,0 2,2 0,-2 C-1,-4 1,-6 2.5,-4.5", fill: "none", stroke: kn, strokeWidth: 4.4, strokeLinecap: "round" }),
+        /* @__PURE__ */ e.jsx("path", { d: "M5,13 C5,5 -9,4 -9,-3 C-9,-11 5,-13 7,-5 C8,0 2,2 0,-2 C-1,-4 1,-6 2.5,-4.5", fill: "none", stroke: ds, strokeWidth: 4.4, strokeLinecap: "round" }),
         /* @__PURE__ */ e.jsx("path", { d: "M5,13 C5,5 -9,4 -9,-3 C-9,-11 5,-13 7,-5 C8,0 2,2 0,-2 C-1,-4 1,-6 2.5,-4.5", fill: "none", stroke: t, strokeWidth: 3, strokeLinecap: "round" }),
         /* @__PURE__ */ e.jsx("path", { d: "M-7,-8 l-2,-1.5 M-4,4 l-2,1", stroke: a, strokeWidth: 1.2, strokeLinecap: "round" })
       ] });
     case "pod":
       return /* @__PURE__ */ e.jsxs("g", { transform: "rotate(-30)", children: [
-        /* @__PURE__ */ e.jsx("path", { d: "M-13,2 C-6,-7 6,-7 13,-2 C6,5 -6,7 -13,2Z", fill: t, ...d }),
-        [-7, -2.5, 2, 6.5].map((o) => /* @__PURE__ */ e.jsx("circle", { cx: o, cy: 0, r: 2.4, fill: a, ...d, strokeWidth: 0.5 }, o)),
+        /* @__PURE__ */ e.jsx("path", { d: "M-13,2 C-6,-7 6,-7 13,-2 C6,5 -6,7 -13,2Z", fill: t, ...u }),
+        [-7, -2.5, 2, 6.5].map((o) => /* @__PURE__ */ e.jsx("circle", { cx: o, cy: 0, r: 2.4, fill: a, ...u, strokeWidth: 0.5 }, o)),
         /* @__PURE__ */ e.jsx("path", { d: "M13,-2 q2,-2 1,-4", stroke: t, strokeWidth: 1.4, fill: "none" })
       ] });
     case "lettuce":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("path", { d: "M0,12 C-10,12 -14,4 -12,-2 C-14,-8 -8,-12 -4,-10 C-2,-14 4,-14 5,-10 C10,-12 14,-6 12,-1 C14,5 9,12 0,12Z", fill: t, ...d }),
-        /* @__PURE__ */ e.jsx("path", { d: "M0,10 C-6,10 -8,4 -7,0 C-8,-5 -3,-7 0,-5 C3,-7 8,-5 7,0 C8,4 6,10 0,10Z", fill: a, ...d }),
+        /* @__PURE__ */ e.jsx("path", { d: "M0,12 C-10,12 -14,4 -12,-2 C-14,-8 -8,-12 -4,-10 C-2,-14 4,-14 5,-10 C10,-12 14,-6 12,-1 C14,5 9,12 0,12Z", fill: t, ...u }),
+        /* @__PURE__ */ e.jsx("path", { d: "M0,10 C-6,10 -8,4 -7,0 C-8,-5 -3,-7 0,-5 C3,-7 8,-5 7,0 C8,4 6,10 0,10Z", fill: a, ...u }),
         /* @__PURE__ */ e.jsx("path", { d: "M0,10 L0,-4 M0,4 L-4,0 M0,6 L4,2", stroke: r, strokeWidth: 0.8, fill: "none" })
       ] });
     case "kale":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("path", { d: "M0,14 C-1,6 -2,0 -1,-6 C-6,-6 -10,-10 -8,-13 C-5,-12 -4,-14 -1,-14 C1,-15 3,-13 5,-13 C8,-14 10,-11 8,-9 C11,-7 10,-3 6,-3 C9,0 7,4 2,3 C2,7 1,10 0,14Z", fill: t, ...d }),
-        /* @__PURE__ */ e.jsx("path", { d: "M-8,-1 C-12,-1 -13,4 -9,5 C-11,9 -5,10 -2,6Z", fill: t, ...d }),
+        /* @__PURE__ */ e.jsx("path", { d: "M0,14 C-1,6 -2,0 -1,-6 C-6,-6 -10,-10 -8,-13 C-5,-12 -4,-14 -1,-14 C1,-15 3,-13 5,-13 C8,-14 10,-11 8,-9 C11,-7 10,-3 6,-3 C9,0 7,4 2,3 C2,7 1,10 0,14Z", fill: t, ...u }),
+        /* @__PURE__ */ e.jsx("path", { d: "M-8,-1 C-12,-1 -13,4 -9,5 C-11,9 -5,10 -2,6Z", fill: t, ...u }),
         /* @__PURE__ */ e.jsx("path", { d: "M0,14 Q0,0 2,-12 M1,-3 L6,-7 M0,3 L-6,2", stroke: a, strokeWidth: 1, fill: "none" })
       ] });
     case "radicchio":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("circle", { cy: 1, r: 11.5, fill: t, ...d }),
+        /* @__PURE__ */ e.jsx("circle", { cy: 1, r: 11.5, fill: t, ...u }),
         /* @__PURE__ */ e.jsx("path", { d: "M-7,8 Q-2,0 -6,-8 M0,11 Q2,1 0,-10 M7,8 Q3,0 7,-7", stroke: a, strokeWidth: 1.4, fill: "none" }),
         /* @__PURE__ */ e.jsx("path", { d: "M-11,1 Q-6,-2 -3,4", stroke: a, strokeWidth: 0.8, fill: "none" }),
-        /* @__PURE__ */ e.jsx(V, { cx: -5, cy: -5 })
+        /* @__PURE__ */ e.jsx(G, { cx: -5, cy: -5 })
       ] });
     case "cabbage":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("circle", { cy: 1, r: 11.5, fill: t, ...d }),
+        /* @__PURE__ */ e.jsx("circle", { cy: 1, r: 11.5, fill: t, ...u }),
         /* @__PURE__ */ e.jsx("path", { d: "M-11,2 C-9,-8 -2,-10 2,-10 C-4,-6 -6,2 -4,11", fill: "none", stroke: a, strokeWidth: 1 }),
         /* @__PURE__ */ e.jsx("path", { d: "M11,1 C9,-7 4,-10 0,-10 C5,-6 7,2 5,11", fill: "none", stroke: a, strokeWidth: 1 }),
         /* @__PURE__ */ e.jsx("path", { d: "M0,-10 L0,11 M0,-2 L-3,-5 M0,3 L3,0", stroke: a, strokeWidth: 0.8, opacity: 0.8 })
       ] });
     case "broccoli":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("path", { d: "M-3,2 L-4,14 L4,14 L3,2Z", fill: a, ...d }),
-        [[-7, -2, 5], [0, -6, 6], [7, -2, 5], [-3, -10, 4], [4, -10, 4], [0, 1, 4.5]].map(([o, i, c], h) => /* @__PURE__ */ e.jsx("circle", { cx: o, cy: i, r: c, fill: t, ...d }, h)),
-        [[-7, -3], [0, -7], [7, -3], [3, -10]].map(([o, i], c) => /* @__PURE__ */ e.jsx("circle", { cx: o, cy: i, r: 1, fill: a }, c))
+        /* @__PURE__ */ e.jsx("path", { d: "M-3,2 L-4,14 L4,14 L3,2Z", fill: a, ...u }),
+        [[-7, -2, 5], [0, -6, 6], [7, -2, 5], [-3, -10, 4], [4, -10, 4], [0, 1, 4.5]].map(([o, n, l], f) => /* @__PURE__ */ e.jsx("circle", { cx: o, cy: n, r: l, fill: t, ...u }, f)),
+        [[-7, -3], [0, -7], [7, -3], [3, -10]].map(([o, n], l) => /* @__PURE__ */ e.jsx("circle", { cx: o, cy: n, r: 1, fill: a }, l))
       ] });
     case "cauliflower":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("path", { d: "M-13,6 C-12,-2 -8,2 -6,6 Z M13,6 C12,-2 8,2 6,6Z", fill: a, ...d }),
-        /* @__PURE__ */ e.jsx("path", { d: "M-12,6 C-6,14 6,14 12,6 L0,9Z", fill: a, ...d }),
-        [[-6, 0, 5], [0, -4, 6], [6, 0, 5], [-2, 4, 4], [3, 4, 4], [0, -9, 3.5]].map(([o, i, c], h) => /* @__PURE__ */ e.jsx("circle", { cx: o, cy: i, r: c, fill: t, ...d }, h))
+        /* @__PURE__ */ e.jsx("path", { d: "M-13,6 C-12,-2 -8,2 -6,6 Z M13,6 C12,-2 8,2 6,6Z", fill: a, ...u }),
+        /* @__PURE__ */ e.jsx("path", { d: "M-12,6 C-6,14 6,14 12,6 L0,9Z", fill: a, ...u }),
+        [[-6, 0, 5], [0, -4, 6], [6, 0, 5], [-2, 4, 4], [3, 4, 4], [0, -9, 3.5]].map(([o, n, l], f) => /* @__PURE__ */ e.jsx("circle", { cx: o, cy: n, r: l, fill: t, ...u }, f))
       ] });
     case "pumpkin":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("ellipse", { cx: -5.5, cy: 2, rx: 7, ry: 10, fill: t, ...d }),
-        /* @__PURE__ */ e.jsx("ellipse", { cx: 5.5, cy: 2, rx: 7, ry: 10, fill: t, ...d }),
-        /* @__PURE__ */ e.jsx("ellipse", { cx: 0, cy: 2, rx: 5.5, ry: 10.5, fill: t, ...d }),
+        /* @__PURE__ */ e.jsx("ellipse", { cx: -5.5, cy: 2, rx: 7, ry: 10, fill: t, ...u }),
+        /* @__PURE__ */ e.jsx("ellipse", { cx: 5.5, cy: 2, rx: 7, ry: 10, fill: t, ...u }),
+        /* @__PURE__ */ e.jsx("ellipse", { cx: 0, cy: 2, rx: 5.5, ry: 10.5, fill: t, ...u }),
         /* @__PURE__ */ e.jsx("path", { d: "M0,-8 Q0,-12 3,-14", stroke: Le, strokeWidth: 2.4, fill: "none", strokeLinecap: "round" }),
         /* @__PURE__ */ e.jsx("path", { d: "M3,-10 q5,-3 7,1", stroke: r, strokeWidth: 1, fill: "none" }),
         /* @__PURE__ */ e.jsx("ellipse", { cx: -1.5, cy: -2, rx: 1.2, ry: 5, fill: "#fff", opacity: 0.3 })
       ] });
     case "butternut":
       return /* @__PURE__ */ e.jsxs("g", { transform: "rotate(-20)", children: [
-        /* @__PURE__ */ e.jsx("path", { d: "M-3.5,-11 Q0,-13 3.5,-11 L4,-3 C10,0 10,13 0,13 C-10,13 -10,0 -4,-3Z", fill: t, ...d }),
+        /* @__PURE__ */ e.jsx("path", { d: "M-3.5,-11 Q0,-13 3.5,-11 L4,-3 C10,0 10,13 0,13 C-10,13 -10,0 -4,-3Z", fill: t, ...u }),
         /* @__PURE__ */ e.jsx("path", { d: "M-5,3 Q0,1 5,3", stroke: a, strokeWidth: 0.8, fill: "none" }),
         /* @__PURE__ */ e.jsx("path", { d: "M0,-12 L0,-15", stroke: Le, strokeWidth: 2.2, strokeLinecap: "round" }),
         /* @__PURE__ */ e.jsx("ellipse", { cx: -3, cy: 4, rx: 1.4, ry: 4, fill: "#fff", opacity: 0.35 })
       ] });
     case "garlic":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("path", { d: "M0,-13 C1,-8 11,-4 10,4 C9,10 5,12 0,12 C-5,12 -9,10 -10,4 C-11,-4 -1,-8 0,-13Z", fill: t, ...d }),
+        /* @__PURE__ */ e.jsx("path", { d: "M0,-13 C1,-8 11,-4 10,4 C9,10 5,12 0,12 C-5,12 -9,10 -10,4 C-11,-4 -1,-8 0,-13Z", fill: t, ...u }),
         /* @__PURE__ */ e.jsx("path", { d: "M0,-8 Q-6,2 -2,12 M0,-8 Q6,2 2,12 M-4,-4 Q-10,4 -6,11 M4,-4 Q10,4 6,11", fill: "none", stroke: a, strokeWidth: 0.8, opacity: 0.75 }),
         /* @__PURE__ */ e.jsx("path", { d: "M-2,12 l-1,2 M0,12 l0,2.5 M2,12 l1,2", stroke: "#a89878", strokeWidth: 0.8 })
       ] });
     case "beet":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
         /* @__PURE__ */ e.jsx("path", { d: "M-1,-4 L-6,-13 M1,-4 L5,-14", stroke: a, strokeWidth: 1.4 }),
-        /* @__PURE__ */ e.jsx("path", { d: "M-6,-13 C-12,-12 -11,-5 -6,-6 Z M5,-14 C11,-14 12,-7 6,-7Z", fill: r, ...d }),
-        /* @__PURE__ */ e.jsx("path", { d: "M0,-5 C7,-5 10,0 9,4 C8,8 4,9 1,10 L0,15 L-1,10 C-4,9 -8,8 -9,4 C-10,0 -7,-5 0,-5Z", fill: t, ...d }),
-        /* @__PURE__ */ e.jsx(V, { cx: -4, cy: 0 })
+        /* @__PURE__ */ e.jsx("path", { d: "M-6,-13 C-12,-12 -11,-5 -6,-6 Z M5,-14 C11,-14 12,-7 6,-7Z", fill: r, ...u }),
+        /* @__PURE__ */ e.jsx("path", { d: "M0,-5 C7,-5 10,0 9,4 C8,8 4,9 1,10 L0,15 L-1,10 C-4,9 -8,8 -9,4 C-10,0 -7,-5 0,-5Z", fill: t, ...u }),
+        /* @__PURE__ */ e.jsx(G, { cx: -4, cy: 0 })
       ] });
     case "potato":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("path", { d: "M-12,0 C-13,-7 -3,-10 3,-9 C10,-8 13,-2 11,4 C9,10 -2,11 -7,8 C-10,6 -12,4 -12,0Z", fill: t, ...d }),
-        [[-5, -3], [3, -4], [6, 3], [-2, 4]].map(([o, i], c) => /* @__PURE__ */ e.jsx("path", { d: `M${o - 1},${i} q1,-1 2,0`, stroke: a, strokeWidth: 0.9, fill: "none" }, c)),
-        /* @__PURE__ */ e.jsx(V, { cx: -5, cy: -5 })
+        /* @__PURE__ */ e.jsx("path", { d: "M-12,0 C-13,-7 -3,-10 3,-9 C10,-8 13,-2 11,4 C9,10 -2,11 -7,8 C-10,6 -12,4 -12,0Z", fill: t, ...u }),
+        [[-5, -3], [3, -4], [6, 3], [-2, 4]].map(([o, n], l) => /* @__PURE__ */ e.jsx("path", { d: `M${o - 1},${n} q1,-1 2,0`, stroke: a, strokeWidth: 0.9, fill: "none" }, l)),
+        /* @__PURE__ */ e.jsx(G, { cx: -5, cy: -5 })
       ] });
     case "sweetpotato":
       return /* @__PURE__ */ e.jsxs("g", { transform: "rotate(-25)", children: [
-        /* @__PURE__ */ e.jsx("path", { d: "M-14,0 C-8,-7 6,-8 14,-1 C6,6 -8,7 -14,0Z", fill: t, ...d }),
+        /* @__PURE__ */ e.jsx("path", { d: "M-14,0 C-8,-7 6,-8 14,-1 C6,6 -8,7 -14,0Z", fill: t, ...u }),
         /* @__PURE__ */ e.jsx("path", { d: "M-6,-2 l3,0.5 M2,1 l3,0.4 M-2,3 l2,0", stroke: a, strokeWidth: 0.9, strokeLinecap: "round" }),
         /* @__PURE__ */ e.jsx("ellipse", { cx: -2, cy: -3, rx: 5, ry: 1.2, fill: "#fff", opacity: 0.3 })
       ] });
     case "chestnut":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("path", { d: "M-11,4 C-11,-6 -3,-12 0,-13 C3,-12 11,-6 11,4 C11,9 -11,9 -11,4Z", fill: t, ...d }),
-        /* @__PURE__ */ e.jsx("path", { d: "M-11,4 C-11,10 11,10 11,4 C6,6 -6,6 -11,4Z", fill: a, ...d }),
+        /* @__PURE__ */ e.jsx("path", { d: "M-11,4 C-11,-6 -3,-12 0,-13 C3,-12 11,-6 11,4 C11,9 -11,9 -11,4Z", fill: t, ...u }),
+        /* @__PURE__ */ e.jsx("path", { d: "M-11,4 C-11,10 11,10 11,4 C6,6 -6,6 -11,4Z", fill: a, ...u }),
         /* @__PURE__ */ e.jsx("path", { d: "M0,-13 l0,-1.5", stroke: a, strokeWidth: 2, strokeLinecap: "round" }),
-        /* @__PURE__ */ e.jsx(V, { cx: -4, cy: -4, rx: 3.5, ry: 1.6 })
+        /* @__PURE__ */ e.jsx(G, { cx: -4, cy: -4, rx: 3.5, ry: 1.6 })
       ] });
     case "artichoke":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("path", { d: "M-1.5,10 L-2,15 L2,15 L1.5,10Z", fill: t, ...d }),
-        /* @__PURE__ */ e.jsx("ellipse", { cy: 0, rx: 10, ry: 11, fill: t, ...d }),
-        [[-6, 6], [0, 7], [6, 6], [-7, 0], [-2, 1], [3, 1], [8, 0], [-5, -5], [0, -5], [5, -5], [-2, -10], [2, -10]].map(([o, i], c) => /* @__PURE__ */ e.jsx("path", { d: `M${o - 3},${i + 1} Q${o},${i - 4} ${o + 3},${i + 1}`, fill: "none", stroke: a, strokeWidth: 1.1 }, c))
+        /* @__PURE__ */ e.jsx("path", { d: "M-1.5,10 L-2,15 L2,15 L1.5,10Z", fill: t, ...u }),
+        /* @__PURE__ */ e.jsx("ellipse", { cy: 0, rx: 10, ry: 11, fill: t, ...u }),
+        [[-6, 6], [0, 7], [6, 6], [-7, 0], [-2, 1], [3, 1], [8, 0], [-5, -5], [0, -5], [5, -5], [-2, -10], [2, -10]].map(([o, n], l) => /* @__PURE__ */ e.jsx("path", { d: `M${o - 3},${n + 1} Q${o},${n - 4} ${o + 3},${n + 1}`, fill: "none", stroke: a, strokeWidth: 1.1 }, l))
       ] });
     case "kiwi":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("circle", { r: 12.5, fill: s.dark ?? "#6a4a2a", ...d }),
+        /* @__PURE__ */ e.jsx("circle", { r: 12.5, fill: i.dark ?? "#6a4a2a", ...u }),
         /* @__PURE__ */ e.jsx("circle", { r: 10.5, fill: t }),
-        Array.from({ length: 12 }, (o, i) => {
-          const c = i * 30 * Math.PI / 180;
-          return /* @__PURE__ */ e.jsx("ellipse", { cx: Math.sin(c) * 5.5, cy: -Math.cos(c) * 5.5, rx: 0.6, ry: 1.3, transform: `rotate(${i * 30} ${Math.sin(c) * 5.5} ${-Math.cos(c) * 5.5})`, fill: "#1a1a1a" }, i);
+        Array.from({ length: 12 }, (o, n) => {
+          const l = n * 30 * Math.PI / 180;
+          return /* @__PURE__ */ e.jsx("ellipse", { cx: Math.sin(l) * 5.5, cy: -Math.cos(l) * 5.5, rx: 0.6, ry: 1.3, transform: `rotate(${n * 30} ${Math.sin(l) * 5.5} ${-Math.cos(l) * 5.5})`, fill: "#1a1a1a" }, n);
         }),
         /* @__PURE__ */ e.jsx("ellipse", { rx: 3.5, ry: 2.5, fill: a })
       ] });
     case "citrushalf":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("circle", { r: 12.5, fill: t, ...d }),
+        /* @__PURE__ */ e.jsx("circle", { r: 12.5, fill: t, ...u }),
         /* @__PURE__ */ e.jsx("circle", { r: 11, fill: "#f8eedc" }),
         /* @__PURE__ */ e.jsx("circle", { r: 9.8, fill: a }),
-        Array.from({ length: 8 }, (o, i) => {
-          const c = i * 45 * Math.PI / 180;
-          return /* @__PURE__ */ e.jsx("line", { x1: 0, y1: 0, x2: Math.sin(c) * 10, y2: -Math.cos(c) * 10, stroke: "#f8eedc", strokeWidth: 1.1 }, i);
+        Array.from({ length: 8 }, (o, n) => {
+          const l = n * 45 * Math.PI / 180;
+          return /* @__PURE__ */ e.jsx("line", { x1: 0, y1: 0, x2: Math.sin(l) * 10, y2: -Math.cos(l) * 10, stroke: "#f8eedc", strokeWidth: 1.1 }, n);
         }),
         /* @__PURE__ */ e.jsx("circle", { r: 1.6, fill: "#f8eedc" }),
-        /* @__PURE__ */ e.jsx("circle", { r: 12.5, fill: "none", ...d })
+        /* @__PURE__ */ e.jsx("circle", { r: 12.5, fill: "none", ...u })
       ] });
     case "mango":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("path", { d: "M-11,4 C-13,-6 -3,-13 5,-11 C13,-8 13,4 7,9 C1,13 -8,12 -11,4Z", fill: t, ...d }),
+        /* @__PURE__ */ e.jsx("path", { d: "M-11,4 C-13,-6 -3,-13 5,-11 C13,-8 13,4 7,9 C1,13 -8,12 -11,4Z", fill: t, ...u }),
         /* @__PURE__ */ e.jsx("path", { d: "M-9,3 C-11,-4 -4,-9 1,-9 C-3,-5 -5,1 -9,3Z", fill: a, opacity: 0.75 }),
-        /* @__PURE__ */ e.jsx(re, { d: "M5,-11 L6,-13.5" }),
-        /* @__PURE__ */ e.jsx(ae, { c: r, d: "M6,-13 Q12,-16 14,-11 Q9,-10 6,-13Z" })
+        /* @__PURE__ */ e.jsx(ae, { d: "M5,-11 L6,-13.5" }),
+        /* @__PURE__ */ e.jsx(te, { c: r, d: "M6,-13 Q12,-16 14,-11 Q9,-10 6,-13Z" })
       ] });
     case "pomelo":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("path", { d: "M0,-12 C7,-12 13,-6 13,2 C13,9 7,13 0,13 C-7,13 -13,9 -13,2 C-13,-6 -7,-12 0,-12Z", fill: t, ...d }),
+        /* @__PURE__ */ e.jsx("path", { d: "M0,-12 C7,-12 13,-6 13,2 C13,9 7,13 0,13 C-7,13 -13,9 -13,2 C-13,-6 -7,-12 0,-12Z", fill: t, ...u }),
         /* @__PURE__ */ e.jsx("ellipse", { cx: 4, cy: 5, rx: 6, ry: 5, fill: a, opacity: 0.35 }),
-        /* @__PURE__ */ e.jsx(ae, { c: r, d: "M0,-11 Q5,-17 11,-13 Q6,-9 0,-11Z" }),
-        /* @__PURE__ */ e.jsx(V, { cx: -6, cy: -3 })
+        /* @__PURE__ */ e.jsx(te, { c: r, d: "M0,-11 Q5,-17 11,-13 Q6,-9 0,-11Z" }),
+        /* @__PURE__ */ e.jsx(G, { cx: -6, cy: -3 })
       ] });
     case "fennel":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
         /* @__PURE__ */ e.jsx("path", { d: "M-3,-3 L-6,-12 M0,-3 L0,-13 M3,-3 L6,-12", stroke: a, strokeWidth: 2 }),
-        [[-6, -12], [0, -13], [6, -12]].map(([o, i], c) => /* @__PURE__ */ e.jsx("path", { d: `M${o},${i} l-3,-2 M${o},${i} l3,-2 M${o},${i + 2} l-3,-1 M${o},${i + 2} l3,-1`, stroke: r, strokeWidth: 1 }, c)),
-        /* @__PURE__ */ e.jsx("path", { d: "M-4,-4 C-12,-2 -12,10 -4,12 C-1,13 1,13 4,12 C12,10 12,-2 4,-4Z", fill: t, ...d }),
+        [[-6, -12], [0, -13], [6, -12]].map(([o, n], l) => /* @__PURE__ */ e.jsx("path", { d: `M${o},${n} l-3,-2 M${o},${n} l3,-2 M${o},${n + 2} l-3,-1 M${o},${n + 2} l3,-1`, stroke: r, strokeWidth: 1 }, l)),
+        /* @__PURE__ */ e.jsx("path", { d: "M-4,-4 C-12,-2 -12,10 -4,12 C-1,13 1,13 4,12 C12,10 12,-2 4,-4Z", fill: t, ...u }),
         /* @__PURE__ */ e.jsx("path", { d: "M0,-3 Q-3,4 -1,12 M0,-3 Q3,4 1,12", stroke: a, strokeWidth: 0.8, fill: "none", opacity: 0.6 })
       ] });
     case "drop":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("path", { d: "M0,-13 C4,-6 10,-1 10,4 C10,10 5,13 0,13 C-5,13 -10,10 -10,4 C-10,-1 -4,-6 0,-13Z", fill: t, ...d }),
+        /* @__PURE__ */ e.jsx("path", { d: "M0,-13 C4,-6 10,-1 10,4 C10,10 5,13 0,13 C-5,13 -10,10 -10,4 C-10,-1 -4,-6 0,-13Z", fill: t, ...u }),
         /* @__PURE__ */ e.jsx("path", { d: "M-5,2 C-5,-1 -3,-4 -1,-6", stroke: a, strokeWidth: 2.2, fill: "none", strokeLinecap: "round" }),
         /* @__PURE__ */ e.jsx("path", { d: "M3,6 l1,-3 l1,2 l2,-1 l-1,3 l2,1 l-3,0 l0,2 l-2,-2 l-2,1 l1,-2 l-2,-1Z", fill: "#c43a2a", opacity: 0.85 })
       ] });
     case "pepper":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("path", { d: "M-9,-5 C-12,4 -8,12 -3,11 C-1,13 1,13 3,11 C8,12 12,4 9,-5 C6,-8 -6,-8 -9,-5Z", fill: t, ...d }),
+        /* @__PURE__ */ e.jsx("path", { d: "M-9,-5 C-12,4 -8,12 -3,11 C-1,13 1,13 3,11 C8,12 12,4 9,-5 C6,-8 -6,-8 -9,-5Z", fill: t, ...u }),
         /* @__PURE__ */ e.jsx("path", { d: "M0,-6 Q-1,4 0,11", stroke: "#00000033", strokeWidth: 1, fill: "none" }),
-        /* @__PURE__ */ e.jsx("path", { d: "M-4,-7 Q0,-9 4,-7 L2,-5 L-2,-5Z", fill: a, ...d }),
+        /* @__PURE__ */ e.jsx("path", { d: "M-4,-7 Q0,-9 4,-7 L2,-5 L-2,-5Z", fill: a, ...u }),
         /* @__PURE__ */ e.jsx("path", { d: "M0,-8 Q0,-12 3,-14", stroke: a, strokeWidth: 2, fill: "none", strokeLinecap: "round" }),
-        /* @__PURE__ */ e.jsx(V, { cx: -5, cy: -1, rx: 1.5, ry: 3.5, rot: 10 })
+        /* @__PURE__ */ e.jsx(G, { cx: -5, cy: -1, rx: 1.5, ry: 3.5, rot: 10 })
       ] });
     case "mushroom":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("path", { d: "M-4,1 L-5,12 Q0,14 5,12 L4,1Z", fill: a, ...d }),
-        /* @__PURE__ */ e.jsx("path", { d: "M-13,2 C-13,-10 13,-10 13,2 Q0,4.5 -13,2Z", fill: t, ...d }),
+        /* @__PURE__ */ e.jsx("path", { d: "M-4,1 L-5,12 Q0,14 5,12 L4,1Z", fill: a, ...u }),
+        /* @__PURE__ */ e.jsx("path", { d: "M-13,2 C-13,-10 13,-10 13,2 Q0,4.5 -13,2Z", fill: t, ...u }),
         /* @__PURE__ */ e.jsx("ellipse", { cx: -5, cy: -4, rx: 3, ry: 1.4, fill: "#fff", opacity: 0.35 })
       ] });
     case "vinetomato":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
         /* @__PURE__ */ e.jsx("path", { d: "M-12,-10 Q0,-14 12,-9 M-6,-11 L-6,-6 M3,-12 L4,-4", stroke: a, strokeWidth: 1.5, fill: "none", strokeLinecap: "round" }),
-        [[-6, 0, 6], [5, 2, 6.5], [-1, 9, 5]].map(([o, i, c], h) => /* @__PURE__ */ e.jsxs("g", { children: [
-          /* @__PURE__ */ e.jsx("circle", { cx: o, cy: i, r: c, fill: t, ...d }),
-          /* @__PURE__ */ e.jsx("circle", { cx: o - c * 0.4, cy: i - c * 0.4, r: c * 0.22, fill: "#fff", opacity: 0.5 })
-        ] }, h))
+        [[-6, 0, 6], [5, 2, 6.5], [-1, 9, 5]].map(([o, n, l], f) => /* @__PURE__ */ e.jsxs("g", { children: [
+          /* @__PURE__ */ e.jsx("circle", { cx: o, cy: n, r: l, fill: t, ...u }),
+          /* @__PURE__ */ e.jsx("circle", { cx: o - l * 0.4, cy: n - l * 0.4, r: l * 0.22, fill: "#fff", opacity: 0.5 })
+        ] }, f))
       ] });
     case "eggplant":
       return /* @__PURE__ */ e.jsxs("g", { transform: "rotate(-30)", children: [
-        /* @__PURE__ */ e.jsx("path", { d: "M0,-8 C6,-8 8,-2 8,4 C8,11 4,14 0,14 C-4,14 -8,11 -8,4 C-8,-2 -6,-8 0,-8Z", fill: t, ...d }),
-        /* @__PURE__ */ e.jsx("path", { d: "M-5,-8 Q0,-12 5,-8 L3,-5 L0,-7 L-3,-5Z", fill: r, ...d }),
+        /* @__PURE__ */ e.jsx("path", { d: "M0,-8 C6,-8 8,-2 8,4 C8,11 4,14 0,14 C-4,14 -8,11 -8,4 C-8,-2 -6,-8 0,-8Z", fill: t, ...u }),
+        /* @__PURE__ */ e.jsx("path", { d: "M-5,-8 Q0,-12 5,-8 L3,-5 L0,-7 L-3,-5Z", fill: r, ...u }),
         /* @__PURE__ */ e.jsx("path", { d: "M0,-11 L0,-15", stroke: r, strokeWidth: 2.2, strokeLinecap: "round" }),
         /* @__PURE__ */ e.jsx("ellipse", { cx: -3.5, cy: 2, rx: 1.4, ry: 5, fill: "#fff", opacity: 0.35 })
       ] });
     case "watermelon":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("path", { d: "M-13,-2 A13,13 0 0 0 13,-2Z", fill: t, ...d }),
+        /* @__PURE__ */ e.jsx("path", { d: "M-13,-2 A13,13 0 0 0 13,-2Z", fill: t, ...u }),
         /* @__PURE__ */ e.jsx("path", { d: "M-11,-2 A11,11 0 0 0 11,-2Z", fill: "#f4f0d8" }),
         /* @__PURE__ */ e.jsx("path", { d: "M-10,-2 A10,10 0 0 0 10,-2Z", fill: a }),
-        [[-5, 1], [0, 3], [5, 1], [-2, 6], [3, 6]].map(([o, i], c) => /* @__PURE__ */ e.jsx("ellipse", { cx: o, cy: i, rx: 0.8, ry: 1.3, fill: s.dark ?? "#1a1a1a" }, c)),
-        /* @__PURE__ */ e.jsx("path", { d: "M-13,-2 L13,-2", ...d })
+        [[-5, 1], [0, 3], [5, 1], [-2, 6], [3, 6]].map(([o, n], l) => /* @__PURE__ */ e.jsx("ellipse", { cx: o, cy: n, rx: 0.8, ry: 1.3, fill: i.dark ?? "#1a1a1a" }, l)),
+        /* @__PURE__ */ e.jsx("path", { d: "M-13,-2 L13,-2", ...u })
       ] });
     case "melon":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("circle", { cy: 1, r: 12, fill: t, ...d }),
+        /* @__PURE__ */ e.jsx("circle", { cy: 1, r: 12, fill: t, ...u }),
         /* @__PURE__ */ e.jsx("path", { d: "M-9,-6 Q0,-2 9,-6 M-11,1 Q0,5 11,1 M-9,8 Q0,11 9,8 M-4,-10 Q-1,1 -5,12 M4,-10 Q1,1 5,12", stroke: a, strokeWidth: 0.9, fill: "none", opacity: 0.8 }),
         /* @__PURE__ */ e.jsx("path", { d: "M0,-11 L1,-14", stroke: r, strokeWidth: 2, strokeLinecap: "round" })
       ] });
     case "husk":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("path", { d: "M0,-13 C7,-9 12,-1 9,6 C7,11 3,13 0,13 C-3,13 -7,11 -9,6 C-12,-1 -7,-9 0,-13Z", fill: a, ...d }),
+        /* @__PURE__ */ e.jsx("path", { d: "M0,-13 C7,-9 12,-1 9,6 C7,11 3,13 0,13 C-3,13 -7,11 -9,6 C-12,-1 -7,-9 0,-13Z", fill: a, ...u }),
         /* @__PURE__ */ e.jsx("path", { d: "M0,-13 L0,13 M0,-13 C-5,-5 -6,5 -3,12 M0,-13 C5,-5 6,5 3,12", stroke: "#c9b07a", strokeWidth: 0.8, fill: "none" }),
-        /* @__PURE__ */ e.jsx("circle", { cy: 4, r: 5, fill: t, ...d }),
+        /* @__PURE__ */ e.jsx("circle", { cy: 4, r: 5, fill: t, ...u }),
         /* @__PURE__ */ e.jsx("circle", { cx: -1.6, cy: 2.4, r: 1.2, fill: "#fff", opacity: 0.6 })
       ] });
     case "morel":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("path", { d: "M-3,5 L-4,13 Q0,14.5 4,13 L3,5Z", fill: "#efe4d2", ...d }),
-        /* @__PURE__ */ e.jsx("path", { d: "M0,-14 C7,-12 9,-2 7,6 Q0,8 -7,6 C-9,-2 -7,-12 0,-14Z", fill: t, ...d }),
-        [[-3, -8], [2, -9], [-4, -2], [1, -3], [5, -2], [-2, 3], [3, 3]].map(([o, i], c) => /* @__PURE__ */ e.jsx("ellipse", { cx: o, cy: i, rx: 1.6, ry: 2.2, fill: a }, c))
+        /* @__PURE__ */ e.jsx("path", { d: "M-3,5 L-4,13 Q0,14.5 4,13 L3,5Z", fill: "#efe4d2", ...u }),
+        /* @__PURE__ */ e.jsx("path", { d: "M0,-14 C7,-12 9,-2 7,6 Q0,8 -7,6 C-9,-2 -7,-12 0,-14Z", fill: t, ...u }),
+        [[-3, -8], [2, -9], [-4, -2], [1, -3], [5, -2], [-2, 3], [3, 3]].map(([o, n], l) => /* @__PURE__ */ e.jsx("ellipse", { cx: o, cy: n, rx: 1.6, ry: 2.2, fill: a }, l))
       ] });
     case "durian":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("ellipse", { cy: 1, rx: 11, ry: 12, fill: t, ...d }),
-        Array.from({ length: 14 }, (o, i) => {
-          const c = i * 360 / 14;
-          return /* @__PURE__ */ e.jsx("path", { d: "M-1.6,-11.5 L0,-15 L1.6,-11.5Z", fill: t, ...d, transform: `rotate(${c} 0 1)` }, i);
+        /* @__PURE__ */ e.jsx("ellipse", { cy: 1, rx: 11, ry: 12, fill: t, ...u }),
+        Array.from({ length: 14 }, (o, n) => {
+          const l = n * 360 / 14;
+          return /* @__PURE__ */ e.jsx("path", { d: "M-1.6,-11.5 L0,-15 L1.6,-11.5Z", fill: t, ...u, transform: `rotate(${l} 0 1)` }, n);
         }),
-        [[-4, -3], [3, -5], [5, 3], [-3, 5], [0, 0]].map(([o, i], c) => /* @__PURE__ */ e.jsx("path", { d: `M${o - 1.5},${i + 1} L${o},${i - 1.5} L${o + 1.5},${i + 1}Z`, fill: a }, c)),
+        [[-4, -3], [3, -5], [5, 3], [-3, 5], [0, 0]].map(([o, n], l) => /* @__PURE__ */ e.jsx("path", { d: `M${o - 1.5},${n + 1} L${o},${n - 1.5} L${o + 1.5},${n + 1}Z`, fill: a }, l)),
         /* @__PURE__ */ e.jsx("path", { d: "M0,-11 L0,-15", stroke: "#6b4423", strokeWidth: 2, strokeLinecap: "round" })
       ] });
     case "mangosteen":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("circle", { cy: 2, r: 11, fill: t, ...d }),
-        /* @__PURE__ */ e.jsx("path", { d: "M0,-7 C-6,-11 -9,-6 -4,-5 C-6,-2 -1,-2 0,-4 C1,-2 6,-2 4,-5 C9,-6 6,-11 0,-7Z", fill: r, ...d }),
+        /* @__PURE__ */ e.jsx("circle", { cy: 2, r: 11, fill: t, ...u }),
+        /* @__PURE__ */ e.jsx("path", { d: "M0,-7 C-6,-11 -9,-6 -4,-5 C-6,-2 -1,-2 0,-4 C1,-2 6,-2 4,-5 C9,-6 6,-11 0,-7Z", fill: r, ...u }),
         /* @__PURE__ */ e.jsx("path", { d: "M0,-8 L0,-12", stroke: r, strokeWidth: 2, strokeLinecap: "round" }),
         /* @__PURE__ */ e.jsx("circle", { cx: -4, cy: -1, r: 1.8, fill: "#fff", opacity: 0.35 })
       ] });
     case "rambutan":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        Array.from({ length: 18 }, (o, i) => {
-          const c = i * 360 / 18;
-          return /* @__PURE__ */ e.jsx("path", { d: "M0,-9.5 Q2,-13 0.5,-15", stroke: a, strokeWidth: 1.2, fill: "none", strokeLinecap: "round", transform: `rotate(${c} 0 1)` }, i);
+        Array.from({ length: 18 }, (o, n) => {
+          const l = n * 360 / 18;
+          return /* @__PURE__ */ e.jsx("path", { d: "M0,-9.5 Q2,-13 0.5,-15", stroke: a, strokeWidth: 1.2, fill: "none", strokeLinecap: "round", transform: `rotate(${l} 0 1)` }, n);
         }),
-        /* @__PURE__ */ e.jsx("circle", { cy: 1, r: 10, fill: t, ...d }),
-        [[-4, -3], [3, -4], [5, 4], [-3, 5], [0, 0]].map(([o, i], c) => /* @__PURE__ */ e.jsx("path", { d: `M${o},${i} q1.5,-2 0.5,-3.5`, stroke: a, strokeWidth: 1, fill: "none" }, c))
+        /* @__PURE__ */ e.jsx("circle", { cy: 1, r: 10, fill: t, ...u }),
+        [[-4, -3], [3, -4], [5, 4], [-3, 5], [0, 0]].map(([o, n], l) => /* @__PURE__ */ e.jsx("path", { d: `M${o},${n} q1.5,-2 0.5,-3.5`, stroke: a, strokeWidth: 1, fill: "none" }, l))
       ] });
     case "pricklypear":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("path", { d: "M0,-12 C7,-12 10,-4 9,4 C8,10 4,13 0,13 C-4,13 -8,10 -9,4 C-10,-4 -7,-12 0,-12Z", fill: t, ...d }),
+        /* @__PURE__ */ e.jsx("path", { d: "M0,-12 C7,-12 10,-4 9,4 C8,10 4,13 0,13 C-4,13 -8,10 -9,4 C-10,-4 -7,-12 0,-12Z", fill: t, ...u }),
         /* @__PURE__ */ e.jsx("ellipse", { cx: 4, cy: 4, rx: 4.5, ry: 6, fill: a, opacity: 0.5 }),
-        [[-4, -6], [2, -8], [5, -2], [-6, 1], [-1, 0], [3, 5], [-4, 7], [1, 10]].map(([o, i], c) => /* @__PURE__ */ e.jsxs("g", { children: [
-          /* @__PURE__ */ e.jsx("circle", { cx: o, cy: i, r: 0.9, fill: "#f4e8b0" }),
-          /* @__PURE__ */ e.jsx("path", { d: `M${o},${i} l1.2,-1.2 M${o},${i} l-1.2,-1.2`, stroke: "#f4e8b0", strokeWidth: 0.5 })
-        ] }, c))
+        [[-4, -6], [2, -8], [5, -2], [-6, 1], [-1, 0], [3, 5], [-4, 7], [1, 10]].map(([o, n], l) => /* @__PURE__ */ e.jsxs("g", { children: [
+          /* @__PURE__ */ e.jsx("circle", { cx: o, cy: n, r: 0.9, fill: "#f4e8b0" }),
+          /* @__PURE__ */ e.jsx("path", { d: `M${o},${n} l1.2,-1.2 M${o},${n} l-1.2,-1.2`, stroke: "#f4e8b0", strokeWidth: 0.5 })
+        ] }, l))
       ] });
     case "koreanmelon":
       return /* @__PURE__ */ e.jsxs("g", { transform: "rotate(-20)", children: [
-        /* @__PURE__ */ e.jsx("ellipse", { rx: 9.5, ry: 13, fill: t, ...d }),
+        /* @__PURE__ */ e.jsx("ellipse", { rx: 9.5, ry: 13, fill: t, ...u }),
         [-5, 0, 5].map((o) => /* @__PURE__ */ e.jsx("path", { d: `M${o},-12.5 Q${o * 1.3},0 ${o},12.5`, stroke: a, strokeWidth: 1.4, fill: "none" }, o)),
         /* @__PURE__ */ e.jsx("path", { d: "M0,-13 L0,-15.5", stroke: "#5a7a3a", strokeWidth: 1.8, strokeLinecap: "round" })
       ] });
     case "dates":
       return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
         /* @__PURE__ */ e.jsx("path", { d: "M-11,-12 Q0,-8 11,-13", stroke: "#8a6a3a", strokeWidth: 1.4, fill: "none" }),
-        [[-7, -9], [-1, -8], [6, -10], [-4, -1], [3, -2], [0, 6]].map(([o, i], c) => /* @__PURE__ */ e.jsxs("g", { children: [
-          /* @__PURE__ */ e.jsx("ellipse", { cx: o, cy: i + 4, rx: 3.6, ry: 5.2, fill: c > 3 ? a : t, ...d }),
-          /* @__PURE__ */ e.jsx("ellipse", { cx: o - 1.2, cy: i + 2, rx: 0.9, ry: 1.8, fill: "#fff", opacity: 0.4 })
-        ] }, c))
+        [[-7, -9], [-1, -8], [6, -10], [-4, -1], [3, -2], [0, 6]].map(([o, n], l) => /* @__PURE__ */ e.jsxs("g", { children: [
+          /* @__PURE__ */ e.jsx("ellipse", { cx: o, cy: n + 4, rx: 3.6, ry: 5.2, fill: l > 3 ? a : t, ...u }),
+          /* @__PURE__ */ e.jsx("ellipse", { cx: o - 1.2, cy: n + 2, rx: 0.9, ry: 1.8, fill: "#fff", opacity: 0.4 })
+        ] }, l))
       ] });
   }
 }
-function Jn({ art: n, colors: s }) {
-  return qn(n, s);
+function Bs({ art: s, colors: i }) {
+  return Ws(s, i);
 }
-const Yn = { local: "rim-gold", import: "rim-copper", yearround: "rim-silver" }, Xn = { local: "field-local", import: "field-import", yearround: "field-year" };
-function et() {
+const Ps = { local: "rim-gold", import: "rim-copper", yearround: "rim-silver" }, Ds = { local: "field-local", import: "field-import", yearround: "field-year" };
+function Es() {
   return /* @__PURE__ */ e.jsx("svg", { width: "0", height: "0", style: { position: "absolute" }, "aria-hidden": !0, children: /* @__PURE__ */ e.jsxs("defs", { children: [
     /* @__PURE__ */ e.jsxs("linearGradient", { id: "rim-gold", x1: "0", y1: "0", x2: "1", y2: "1", children: [
       /* @__PURE__ */ e.jsx("stop", { offset: "0", stopColor: "#f6e2a2" }),
@@ -1774,13 +567,13 @@ function et() {
     /* @__PURE__ */ e.jsx("filter", { id: "soft-shadow", x: "-20%", y: "-20%", width: "140%", height: "140%", children: /* @__PURE__ */ e.jsx("feDropShadow", { dx: "0", dy: "6", stdDeviation: "10", floodColor: "#3a2a10", floodOpacity: "0.18" }) })
   ] }) });
 }
-const Ge = v.memo(function({ item: s, r: t, status: a = "season" }) {
+const Ze = k.memo(function({ item: i, r: t, status: a = "season" }) {
   const r = (t - 3.2) / 14.5;
   return /* @__PURE__ */ e.jsxs("g", { className: `badge s-${a}`, children: [
-    a === "peak" && /* @__PURE__ */ e.jsx("circle", { className: "peak-halo", r: t + 5, fill: "none", stroke: s.colors.main, strokeWidth: 2 }),
-    /* @__PURE__ */ e.jsx("circle", { r: t + 2.2, fill: `url(#${Yn[s.origin]})`, filter: "url(#pin-shadow)" }),
-    /* @__PURE__ */ e.jsx("circle", { r: t - 0.3, fill: `url(#${Xn[s.origin]})`, stroke: "#00000026", strokeWidth: 0.6 }),
-    /* @__PURE__ */ e.jsx("g", { transform: `scale(${r})`, children: /* @__PURE__ */ e.jsx(Jn, { art: s.art, colors: s.colors }) }),
+    a === "peak" && /* @__PURE__ */ e.jsx("circle", { className: "peak-halo", r: t + 5, fill: "none", stroke: i.colors.main, strokeWidth: 2 }),
+    /* @__PURE__ */ e.jsx("circle", { r: t + 2.2, fill: `url(#${Ps[i.origin]})`, filter: "url(#pin-shadow)" }),
+    /* @__PURE__ */ e.jsx("circle", { r: t - 0.3, fill: `url(#${Ds[i.origin]})`, stroke: "#00000026", strokeWidth: 0.6 }),
+    /* @__PURE__ */ e.jsx("g", { transform: `scale(${r})`, children: /* @__PURE__ */ e.jsx(Bs, { art: i.art, colors: i.colors }) }),
     /* @__PURE__ */ e.jsx(
       "path",
       {
@@ -1794,120 +587,120 @@ const Ge = v.memo(function({ item: s, r: t, status: a = "season" }) {
     )
   ] });
 });
-function ze({ item: n, size: s = 32, status: t }) {
-  return /* @__PURE__ */ e.jsx("svg", { width: s, height: s, viewBox: "-22 -22 44 44", "aria-hidden": !0, className: "mini-badge", children: /* @__PURE__ */ e.jsx(Ge, { item: n, r: 18, status: t === "peak" ? "season" : t }) });
+function Fe({ item: s, size: i = 32, status: t }) {
+  return /* @__PURE__ */ e.jsx("svg", { width: i, height: i, viewBox: "-22 -22 44 44", "aria-hidden": !0, className: "mini-badge", children: /* @__PURE__ */ e.jsx(Ze, { item: s, r: 18, status: t === "peak" ? "season" : t }) });
 }
-const xn = v.createContext({ status: "loading" }), nt = 3 * 60 * 60 * 1e3;
-function tt({ children: n }) {
-  const [s, t] = v.useState({ status: "loading" });
-  return v.useEffect(() => {
+const us = k.createContext({ status: "loading" }), Ks = 3 * 60 * 60 * 1e3;
+function Zs({ children: s }) {
+  const [i, t] = k.useState({ status: "loading" });
+  return k.useEffect(() => {
     let a = !0;
-    const r = new AbortController(), l = () => Bn(r.signal).then((i) => a && t({ status: "ready", byItem: i })).catch(() => a && t((i) => i.status === "ready" ? i : { status: "error" }));
-    l();
-    const o = setInterval(l, nt);
+    const r = new AbortController(), c = () => Ns(r.signal).then((n) => a && t({ status: "ready", byItem: n })).catch(() => a && t((n) => n.status === "ready" ? n : { status: "error" }));
+    c();
+    const o = setInterval(c, Ks);
     return () => {
       a = !1, r.abort(), clearInterval(o);
     };
-  }, []), /* @__PURE__ */ e.jsx(xn.Provider, { value: s, children: n });
+  }, []), /* @__PURE__ */ e.jsx(us.Provider, { value: i, children: s });
 }
-const _e = () => v.useContext(xn), st = { winter: "#e9eff2", spring: "#6a4a30", summer: "#77583a", autumn: "#6e4a2e" }, en = {
+const _e = () => k.useContext(us), Os = { winter: "#e9eff2", spring: "#6a4a30", summer: "#77583a", autumn: "#6e4a2e" }, Ve = {
   winter: ["#8a7a5a", "#9a8a6a", "#7a6a4e"],
   spring: ["#8fcf5a", "#a8dc6a", "#7abf4a", "#b6e27a"],
   summer: ["#4f9a3a", "#3f8a32", "#5fae44", "#6ab84a"],
   autumn: ["#c9a24a", "#b8903a", "#d9b45a", "#a88a3a"]
-}, at = { winter: 12, spring: 30, summer: 44, autumn: 34 }, rt = { winter: [4, 9], spring: [10, 22], summer: [20, 40], autumn: [14, 28] }, it = {
+}, Qs = { winter: 12, spring: 30, summer: 44, autumn: 34 }, Rs = { winter: [4, 9], spring: [10, 22], summer: [20, 40], autumn: [14, 28] }, _s = {
   winter: [],
   spring: ["#b48ad8", "#f2d24a", "#fbf6fb", "#e86a9a", "#8a9ae8"],
   summer: ["#f2c42a", "#e8503a", "#7a8ae0", "#ffffff", "#f08a3a", "#e85a9a"],
   autumn: ["#d9a42a", "#8a6ac8", "#e8c44a"]
-}, nn = ["#d9542a", "#e8962a", "#b8362a", "#c9a22a", "#a8462a"], me = (n, s) => `rotate(${n.toFixed(2)}) translate(0 ${-s})`, ot = v.memo(function({ soil0: s, soil1: t, plants: a, dark: r = !1 }) {
-  const l = Xe(7), o = [], i = [];
+}, Ye = ["#d9542a", "#e8962a", "#b8362a", "#c9a22a", "#a8462a"], ue = (s, i) => `rotate(${s.toFixed(2)}) translate(0 ${-i})`, Ts = k.memo(function({ soil0: i, soil1: t, plants: a, dark: r = !1 }) {
+  const c = Ue(7), o = [], n = [];
   for (let m = 0; m < 12; m++) {
-    const p = $e(m), g = m * 30;
-    o.push(/* @__PURE__ */ e.jsx("path", { d: fe(s, t, g, g + 30), fill: r && p === "winter" ? "#a9bac4" : st[p] }, `soil${m}`));
-    for (let u = 0; u < at[p]; u++) {
-      const y = g + l() * 30, [w, $] = rt[p], L = w + l() * ($ - w), G = (l() - 0.5) * L * 0.5, b = 0.9 + l() * 0.9, C = en[p][Math.floor(l() * en[p].length)];
+    const g = $e(m), p = m * 30;
+    o.push(/* @__PURE__ */ e.jsx("path", { d: fe(i, t, p, p + 30), fill: r && g === "winter" ? "#a9bac4" : Os[g] }, `soil${m}`));
+    for (let d = 0; d < Qs[g]; d++) {
+      const y = p + c() * 30, [b, N] = Rs[g], L = b + c() * (N - b), Q = (c() - 0.5) * L * 0.5, x = 0.9 + c() * 0.9, C = Ve[g][Math.floor(c() * Ve[g].length)];
       o.push(
-        /* @__PURE__ */ e.jsx("g", { transform: me(y, t - 1), children: /* @__PURE__ */ e.jsx(
+        /* @__PURE__ */ e.jsx("g", { transform: ue(y, t - 1), children: /* @__PURE__ */ e.jsx(
           "path",
           {
             className: "sway",
-            style: { animationDelay: `${(-l() * 4).toFixed(2)}s`, animationDuration: `${(3 + l() * 2.5).toFixed(2)}s` },
-            d: `M${-b},0 Q${G * 0.3 - b * 0.4},${-L * 0.55} ${G},${-L} Q${G * 0.3 + b * 0.4},${-L * 0.55} ${b},0Z`,
+            style: { animationDelay: `${(-c() * 4).toFixed(2)}s`, animationDuration: `${(3 + c() * 2.5).toFixed(2)}s` },
+            d: `M${-x},0 Q${Q * 0.3 - x * 0.4},${-L * 0.55} ${Q},${-L} Q${Q * 0.3 + x * 0.4},${-L * 0.55} ${x},0Z`,
             fill: C
           }
-        ) }, `g${m}-${u}`)
+        ) }, `g${m}-${d}`)
       );
     }
-    const k = it[p], f = p === "summer" ? 7 : p === "spring" ? 6 : p === "autumn" ? 4 : 0;
-    for (let u = 0; u < f; u++) {
-      const y = g + 2 + l() * 26, w = (p === "summer" ? 24 : 14) + l() * 16, $ = k[Math.floor(l() * k.length)], L = p === "summer" && l() < 0.18, G = L ? 4.4 : 2.4 + l() * 1.2;
-      i.push(
-        /* @__PURE__ */ e.jsx("g", { transform: me(y, t - 1), children: /* @__PURE__ */ e.jsxs("g", { className: "sway", style: { animationDelay: `${(-l() * 4).toFixed(2)}s` }, children: [
-          /* @__PURE__ */ e.jsx("path", { d: `M0,0 Q${(l() - 0.5) * 6},${-w / 2} 0,${-w}`, stroke: "#4a8a3a", strokeWidth: 1, fill: "none" }),
-          /* @__PURE__ */ e.jsx("ellipse", { cx: 2.5, cy: -w * 0.45, rx: 2.6, ry: 1.1, fill: "#5a9a3a", transform: `rotate(-30 2.5 ${-w * 0.45})` }),
-          [0, 72, 144, 216, 288].map((b) => /* @__PURE__ */ e.jsx("ellipse", { cx: 0, cy: -w - G * 0.75, rx: G * 0.55, ry: G * 0.85, fill: L ? "#f2c42a" : $, transform: `rotate(${b} 0 ${-w})` }, b)),
-          /* @__PURE__ */ e.jsx("circle", { cy: -w, r: G * 0.45, fill: L ? "#6a3a1a" : "#f6d24a" })
-        ] }) }, `f${m}-${u}`)
+    const j = _s[g], h = g === "summer" ? 7 : g === "spring" ? 6 : g === "autumn" ? 4 : 0;
+    for (let d = 0; d < h; d++) {
+      const y = p + 2 + c() * 26, b = (g === "summer" ? 24 : 14) + c() * 16, N = j[Math.floor(c() * j.length)], L = g === "summer" && c() < 0.18, Q = L ? 4.4 : 2.4 + c() * 1.2;
+      n.push(
+        /* @__PURE__ */ e.jsx("g", { transform: ue(y, t - 1), children: /* @__PURE__ */ e.jsxs("g", { className: "sway", style: { animationDelay: `${(-c() * 4).toFixed(2)}s` }, children: [
+          /* @__PURE__ */ e.jsx("path", { d: `M0,0 Q${(c() - 0.5) * 6},${-b / 2} 0,${-b}`, stroke: "#4a8a3a", strokeWidth: 1, fill: "none" }),
+          /* @__PURE__ */ e.jsx("ellipse", { cx: 2.5, cy: -b * 0.45, rx: 2.6, ry: 1.1, fill: "#5a9a3a", transform: `rotate(-30 2.5 ${-b * 0.45})` }),
+          [0, 72, 144, 216, 288].map((x) => /* @__PURE__ */ e.jsx("ellipse", { cx: 0, cy: -b - Q * 0.75, rx: Q * 0.55, ry: Q * 0.85, fill: L ? "#f2c42a" : N, transform: `rotate(${x} 0 ${-b})` }, x)),
+          /* @__PURE__ */ e.jsx("circle", { cy: -b, r: Q * 0.45, fill: L ? "#6a3a1a" : "#f6d24a" })
+        ] }) }, `f${m}-${d}`)
       );
     }
-    if (r && (p === "summer" || m === 8))
-      for (let u = 0; u < 7; u++) {
-        const y = g + l() * 30, w = t + 10 + l() * 50;
-        i.push(
-          /* @__PURE__ */ e.jsx("g", { transform: me(y, w), children: /* @__PURE__ */ e.jsx("circle", { className: "firefly", style: { animationDelay: `${(-l() * 4).toFixed(2)}s`, animationDuration: `${(2.5 + l() * 2.5).toFixed(2)}s` }, r: 1.6, fill: "#f6e27a" }) }, `ff${m}-${u}`)
+    if (r && (g === "summer" || m === 8))
+      for (let d = 0; d < 7; d++) {
+        const y = p + c() * 30, b = t + 10 + c() * 50;
+        n.push(
+          /* @__PURE__ */ e.jsx("g", { transform: ue(y, b), children: /* @__PURE__ */ e.jsx("circle", { className: "firefly", style: { animationDelay: `${(-c() * 4).toFixed(2)}s`, animationDuration: `${(2.5 + c() * 2.5).toFixed(2)}s` }, r: 1.6, fill: "#f6e27a" }) }, `ff${m}-${d}`)
         );
       }
-    if (p === "autumn")
-      for (let u = 0; u < 9; u++) {
-        const y = g + l() * 30, w = l() * 360, $ = nn[Math.floor(l() * nn.length)];
-        i.push(
-          /* @__PURE__ */ e.jsxs("g", { transform: `${me(y, t - 2 + l() * 6)} rotate(${w.toFixed(0)})`, children: [
-            /* @__PURE__ */ e.jsx("path", { d: "M0,-3.5 C2.5,-2 2.5,2 0,3.5 C-2.5,2 -2.5,-2 0,-3.5Z", fill: $ }),
+    if (g === "autumn")
+      for (let d = 0; d < 9; d++) {
+        const y = p + c() * 30, b = c() * 360, N = Ye[Math.floor(c() * Ye.length)];
+        n.push(
+          /* @__PURE__ */ e.jsxs("g", { transform: `${ue(y, t - 2 + c() * 6)} rotate(${b.toFixed(0)})`, children: [
+            /* @__PURE__ */ e.jsx("path", { d: "M0,-3.5 C2.5,-2 2.5,2 0,3.5 C-2.5,2 -2.5,-2 0,-3.5Z", fill: N }),
             /* @__PURE__ */ e.jsx("path", { d: "M0,-3.5 L0,3.5", stroke: "#00000033", strokeWidth: 0.4 })
-          ] }, `l${m}-${u}`)
+          ] }, `l${m}-${d}`)
         );
       }
-    if (p === "winter") {
-      for (let u = 0; u < 2; u++) {
-        const y = g + 6 + u * 14 + l() * 6, w = 18 + l() * 12;
-        i.push(
-          /* @__PURE__ */ e.jsxs("g", { transform: me(y, t - 1), children: [
+    if (g === "winter") {
+      for (let d = 0; d < 2; d++) {
+        const y = p + 6 + d * 14 + c() * 6, b = 18 + c() * 12;
+        n.push(
+          /* @__PURE__ */ e.jsxs("g", { transform: ue(y, t - 1), children: [
             /* @__PURE__ */ e.jsx("rect", { x: -1, y: -3, width: 2, height: 3, fill: "#5a3a22" }),
-            [0, 1, 2].map(($) => {
-              const L = -3 - $ * (w / 3.4), G = (3 - $) * 3 + 1;
+            [0, 1, 2].map((N) => {
+              const L = -3 - N * (b / 3.4), Q = (3 - N) * 3 + 1;
               return /* @__PURE__ */ e.jsxs("g", { children: [
-                /* @__PURE__ */ e.jsx("path", { d: `M${-G},${L} L0,${L - w / 2.4} L${G},${L}Z`, fill: "#2f5a42" }),
-                /* @__PURE__ */ e.jsx("path", { d: `M${-G * 0.6},${L - w / 6} L0,${L - w / 2.4} L${G * 0.6},${L - w / 6}`, fill: "#f6fafc", opacity: 0.9 })
-              ] }, $);
+                /* @__PURE__ */ e.jsx("path", { d: `M${-Q},${L} L0,${L - b / 2.4} L${Q},${L}Z`, fill: "#2f5a42" }),
+                /* @__PURE__ */ e.jsx("path", { d: `M${-Q * 0.6},${L - b / 6} L0,${L - b / 2.4} L${Q * 0.6},${L - b / 6}`, fill: "#f6fafc", opacity: 0.9 })
+              ] }, N);
             })
-          ] }, `p${m}-${u}`)
+          ] }, `p${m}-${d}`)
         );
       }
-      for (let u = 0; u < 10; u++) {
-        const y = g + l() * 30, w = t + 8 + l() * 50;
-        i.push(
-          /* @__PURE__ */ e.jsx("g", { transform: me(y, w), children: /* @__PURE__ */ e.jsx("circle", { className: "snow", style: { animationDelay: `${(-l() * 6).toFixed(2)}s` }, r: 0.9 + l() * 1.3, fill: "#ffffff", stroke: "#c9d6dd", strokeWidth: 0.3 }) }, `s${m}-${u}`)
+      for (let d = 0; d < 10; d++) {
+        const y = p + c() * 30, b = t + 8 + c() * 50;
+        n.push(
+          /* @__PURE__ */ e.jsx("g", { transform: ue(y, b), children: /* @__PURE__ */ e.jsx("circle", { className: "snow", style: { animationDelay: `${(-c() * 6).toFixed(2)}s` }, r: 0.9 + c() * 1.3, fill: "#ffffff", stroke: "#c9d6dd", strokeWidth: 0.3 }) }, `s${m}-${d}`)
         );
       }
     }
   }
-  const c = Xe(42), h = a.map((m) => {
-    const p = m.angle + (c() - 0.5) * 8, g = 30 + c() * 18, k = (c() - 0.5) * 8;
-    return /* @__PURE__ */ e.jsx("g", { transform: me(p, t - 1), children: /* @__PURE__ */ e.jsxs("g", { className: "sway slow", style: { animationDelay: `${(-c() * 5).toFixed(2)}s` }, children: [
-      /* @__PURE__ */ e.jsx("path", { d: `M0,0 Q${k},${-g / 2} ${k * 0.6},${-g}`, stroke: m.leaf, strokeWidth: 1.6, fill: "none" }),
-      /* @__PURE__ */ e.jsx("path", { d: `M0,${-g * 0.35} C5,${-g * 0.42} 9,${-g * 0.55} 10,${-g * 0.62} C5,${-g * 0.6} 2,${-g * 0.5} 0,${-g * 0.35}Z`, fill: m.leaf }),
-      /* @__PURE__ */ e.jsx("path", { d: `M0,${-g * 0.55} C-5,${-g * 0.62} -9,${-g * 0.75} -10,${-g * 0.82} C-5,${-g * 0.8} -2,${-g * 0.7} 0,${-g * 0.55}Z`, fill: m.leaf }),
-      /* @__PURE__ */ e.jsx("circle", { cx: k * 0.6, cy: -g - 3, r: 4.6, fill: m.fruit, stroke: "#a8843c", strokeWidth: 0.7 }),
-      /* @__PURE__ */ e.jsx("circle", { cx: k * 0.6 - 1.4, cy: -g - 4.4, r: 1.2, fill: "#fff", opacity: 0.6 })
+  const l = Ue(42), f = a.map((m) => {
+    const g = m.angle + (l() - 0.5) * 8, p = 30 + l() * 18, j = (l() - 0.5) * 8;
+    return /* @__PURE__ */ e.jsx("g", { transform: ue(g, t - 1), children: /* @__PURE__ */ e.jsxs("g", { className: "sway slow", style: { animationDelay: `${(-l() * 5).toFixed(2)}s` }, children: [
+      /* @__PURE__ */ e.jsx("path", { d: `M0,0 Q${j},${-p / 2} ${j * 0.6},${-p}`, stroke: m.leaf, strokeWidth: 1.6, fill: "none" }),
+      /* @__PURE__ */ e.jsx("path", { d: `M0,${-p * 0.35} C5,${-p * 0.42} 9,${-p * 0.55} 10,${-p * 0.62} C5,${-p * 0.6} 2,${-p * 0.5} 0,${-p * 0.35}Z`, fill: m.leaf }),
+      /* @__PURE__ */ e.jsx("path", { d: `M0,${-p * 0.55} C-5,${-p * 0.62} -9,${-p * 0.75} -10,${-p * 0.82} C-5,${-p * 0.8} -2,${-p * 0.7} 0,${-p * 0.55}Z`, fill: m.leaf }),
+      /* @__PURE__ */ e.jsx("circle", { cx: j * 0.6, cy: -p - 3, r: 4.6, fill: m.fruit, stroke: "#a8843c", strokeWidth: 0.7 }),
+      /* @__PURE__ */ e.jsx("circle", { cx: j * 0.6 - 1.4, cy: -p - 4.4, r: 1.2, fill: "#fff", opacity: 0.6 })
     ] }) }, `plant-${m.id}`);
   });
   return /* @__PURE__ */ e.jsxs("g", { className: "flora", pointerEvents: "none", children: [
     o,
-    h,
-    i
+    f,
+    n
   ] });
-}), N = {
+}), S = {
   center: 92,
   yrIn: 98,
   yrOut: 148,
@@ -1919,7 +712,7 @@ const _e = () => v.useContext(xn), st = { winter: "#e9eff2", spring: "#6a4a30", 
   monthOut: 430,
   soil0: 430,
   soil1: 446
-}, lt = {
+}, zs = {
   light: {
     band: {
       winter: ["#e3ebef", "#edf2f4"],
@@ -1951,269 +744,269 @@ const _e = () => v.useContext(xn), st = { winter: "#e9eff2", spring: "#6a4a30", 
     disk: "center-disk-dark"
   }
 };
-function ct() {
-  const n = pe.filter((r) => r.origin === "local"), s = pe.filter((r) => r.origin === "import"), t = pe.filter((r) => r.origin === "yearround"), a = t.map((r, l) => {
-    const o = l * 360 / t.length + 45, [i, c] = oe((N.yrIn + N.yrOut) / 2, o);
-    return { item: r, anchor: o, run: [], main: !0, x: i, y: c, r: 13, angle: o };
+function Gs() {
+  const s = je.filter((r) => r.origin === "local"), i = je.filter((r) => r.origin === "import"), t = je.filter((r) => r.origin === "yearround"), a = t.map((r, c) => {
+    const o = c * 360 / t.length + 45, [n, l] = ne((S.yrIn + S.yrOut) / 2, o);
+    return { item: r, anchor: o, run: [], main: !0, x: n, y: l, r: 13, angle: o };
   });
   return [
-    ...Ye(n, [288, 327, 366], 17),
-    ...Ye(s, [174, 210, 245], 16),
+    ...He(s, [288, 327, 366], 17),
+    ...He(i, [174, 210, 245], 16),
     ...a
   ];
 }
-function tn(n, s, t, a) {
-  const { status: r } = we(n, s);
-  return !t.length || t.includes(s) ? r : bn(n).some((o) => o !== t && o.includes(s)) ? "off" : a ? r : "off";
+function Je(s, i, t, a) {
+  const { status: r } = ke(s, i);
+  return !t.length || t.includes(i) ? r : cs(s).some((o) => o !== t && o.includes(i)) ? "off" : a ? r : "off";
 }
-function sn({ r: n }) {
-  const s = n * 0.78, t = -n * 0.78;
-  return /* @__PURE__ */ e.jsxs("g", { className: "sale-tag", transform: `translate(${s} ${t})`, children: [
+function Xe({ r: s }) {
+  const i = s * 0.78, t = -s * 0.78;
+  return /* @__PURE__ */ e.jsxs("g", { className: "sale-tag", transform: `translate(${i} ${t})`, children: [
     /* @__PURE__ */ e.jsx("circle", { r: 5.2, fill: "#c8384a", stroke: "url(#rim-gold)", strokeWidth: 1.4 }),
     /* @__PURE__ */ e.jsx("text", { y: 2.4, textAnchor: "middle", fontSize: 6.5, fontWeight: 700, fill: "#fff", children: "%" })
   ] });
 }
-function ut({ month: n, rot: s, visible: t, focusId: a, onHover: r, onMove: l, onLeave: o, onPick: i, onMonth: c, dark: h }) {
-  var G;
-  const m = v.useMemo(ct, []), p = lt[h ? "dark" : "light"], g = te(), k = _e(), f = v.useMemo(() => {
-    const b = /* @__PURE__ */ new Set();
-    if (k.status === "ready")
-      for (const [C, B] of k.byItem) B.some((T) => He(T)) && b.add(C);
-    return b;
-  }, [k]), u = v.useMemo(
-    () => m.filter((b) => b.item.origin === "local").map((b, C) => ({ id: `${b.item.id}-${C}`, angle: b.anchor, fruit: b.item.colors.main, leaf: b.item.colors.leaf ?? "#4a8a3a" })),
+function qs({ month: s, rot: i, visible: t, focusId: a, onHover: r, onMove: c, onLeave: o, onPick: n, onMonth: l, dark: f }) {
+  var Q;
+  const m = k.useMemo(Gs, []), g = zs[f ? "dark" : "light"], p = ee(), j = _e(), h = k.useMemo(() => {
+    const x = /* @__PURE__ */ new Set();
+    if (j.status === "ready")
+      for (const [C, D] of j.byItem) D.some((B) => Re(B)) && x.add(C);
+    return x;
+  }, [j]), d = k.useMemo(
+    () => m.filter((x) => x.item.origin === "local").map((x, C) => ({ id: `${x.item.id}-${C}`, angle: x.anchor, fruit: x.item.colors.main, leaf: x.item.colors.leaf ?? "#4a8a3a" })),
     [m]
-  ), y = ((G = m.find((b) => b.item.id === a)) == null ? void 0 : G.item) ?? null, w = v.useMemo(() => {
-    let b = 0, C = 0;
-    for (const B of pe) {
-      const T = we(B, n).status;
-      T !== "peak" && T !== "season" || (B.origin === "import" ? C++ : B.origin === "local" && b++);
+  ), y = ((Q = m.find((x) => x.item.id === a)) == null ? void 0 : Q.item) ?? null, b = k.useMemo(() => {
+    let x = 0, C = 0;
+    for (const D of je) {
+      const B = ke(D, s).status;
+      B !== "peak" && B !== "season" || (D.origin === "import" ? C++ : D.origin === "local" && x++);
     }
-    return { local: b, imp: C };
-  }, [n]), $ = v.useMemo(() => {
-    const b = [];
+    return { local: x, imp: C };
+  }, [s]), N = k.useMemo(() => {
+    const x = [];
     for (let C = 0; C < 12; C++) {
-      const B = $e(C), T = C * 30, I = T + 30;
-      b.push(
-        /* @__PURE__ */ e.jsx("path", { d: fe(N.locIn, N.locOut, T, I), fill: p.band[B][0] }, `loc${C}`),
-        /* @__PURE__ */ e.jsx("path", { d: fe(N.impIn, N.impOut, T, I), fill: p.band[B][1] }, `imp${C}`),
-        /* @__PURE__ */ e.jsx("path", { d: fe(N.yrIn, N.yrOut, T, I), fill: p.year }, `yr${C}`)
+      const D = $e(C), B = C * 30, I = B + 30;
+      x.push(
+        /* @__PURE__ */ e.jsx("path", { d: fe(S.locIn, S.locOut, B, I), fill: g.band[D][0] }, `loc${C}`),
+        /* @__PURE__ */ e.jsx("path", { d: fe(S.impIn, S.impOut, B, I), fill: g.band[D][1] }, `imp${C}`),
+        /* @__PURE__ */ e.jsx("path", { d: fe(S.yrIn, S.yrOut, B, I), fill: g.year }, `yr${C}`)
       );
-      const [Y, F] = oe(N.yrIn, T), [O, Z] = oe(N.monthOut, T);
-      b.push(/* @__PURE__ */ e.jsx("line", { x1: Y, y1: F, x2: O, y2: Z, stroke: p.divider, strokeOpacity: h ? 0.08 : 0.14, strokeWidth: 1 }, `div${C}`));
+      const [V, F] = ne(S.yrIn, B), [Z, _] = ne(S.monthOut, B);
+      x.push(/* @__PURE__ */ e.jsx("line", { x1: V, y1: F, x2: Z, y2: _, stroke: g.divider, strokeOpacity: f ? 0.08 : 0.14, strokeWidth: 1 }, `div${C}`));
     }
-    return b;
-  }, [p, h]), L = (b) => $e(b) === "winter";
-  return /* @__PURE__ */ e.jsxs("svg", { className: "wheel", viewBox: "-540 -540 1080 1080", role: "img", "aria-label": g.t.wheelLabel(g.months[n]), children: [
-    /* @__PURE__ */ e.jsxs("g", { transform: `rotate(${s})`, children: [
-      /* @__PURE__ */ e.jsx("circle", { r: N.monthOut, fill: p.base, filter: "url(#soft-shadow)" }),
-      $,
-      /* @__PURE__ */ e.jsx("circle", { r: N.locIn - 1, fill: "none", stroke: "#a8843c", strokeOpacity: 0.35, strokeWidth: 1.2 }),
-      /* @__PURE__ */ e.jsx("circle", { r: N.impIn - 1, fill: "none", stroke: "#a8843c", strokeOpacity: 0.35, strokeWidth: 1.2 }),
-      /* @__PURE__ */ e.jsx("circle", { r: N.locOut + 1, fill: "none", stroke: "#a8843c", strokeOpacity: 0.5, strokeWidth: 1.5 }),
-      Array.from({ length: 12 }, (b, C) => {
-        const [B, T] = oe((N.monthIn + N.monthOut) / 2, C * 30 + 15);
-        return /* @__PURE__ */ e.jsxs("g", { className: "month-seg", onClick: () => c(C), children: [
+    return x;
+  }, [g, f]), L = (x) => $e(x) === "winter";
+  return /* @__PURE__ */ e.jsxs("svg", { className: "wheel", viewBox: "-540 -540 1080 1080", role: "img", "aria-label": p.t.wheelLabel(p.months[s]), children: [
+    /* @__PURE__ */ e.jsxs("g", { transform: `rotate(${i})`, children: [
+      /* @__PURE__ */ e.jsx("circle", { r: S.monthOut, fill: g.base, filter: "url(#soft-shadow)" }),
+      N,
+      /* @__PURE__ */ e.jsx("circle", { r: S.locIn - 1, fill: "none", stroke: "#a8843c", strokeOpacity: 0.35, strokeWidth: 1.2 }),
+      /* @__PURE__ */ e.jsx("circle", { r: S.impIn - 1, fill: "none", stroke: "#a8843c", strokeOpacity: 0.35, strokeWidth: 1.2 }),
+      /* @__PURE__ */ e.jsx("circle", { r: S.locOut + 1, fill: "none", stroke: "#a8843c", strokeOpacity: 0.5, strokeWidth: 1.5 }),
+      Array.from({ length: 12 }, (x, C) => {
+        const [D, B] = ne((S.monthIn + S.monthOut) / 2, C * 30 + 15);
+        return /* @__PURE__ */ e.jsxs("g", { className: "month-seg", onClick: () => l(C), children: [
           /* @__PURE__ */ e.jsx(
             "path",
             {
-              d: fe(N.monthIn, N.monthOut, C * 30 + 0.4, C * 30 + 29.6),
-              fill: p.month[$e(C)],
-              opacity: C === n ? 1 : 0.7
+              d: fe(S.monthIn, S.monthOut, C * 30 + 0.4, C * 30 + 29.6),
+              fill: g.month[$e(C)],
+              opacity: C === s ? 1 : 0.7
             }
           ),
           /* @__PURE__ */ e.jsx(
             "text",
             {
-              x: B,
-              y: T,
-              transform: `rotate(${-s} ${B} ${T})`,
-              className: `month-label${C === n ? " current" : ""}${L(C) ? " cool" : ""}`,
+              x: D,
+              y: B,
+              transform: `rotate(${-i} ${D} ${B})`,
+              className: `month-label${C === s ? " current" : ""}${L(C) ? " cool" : ""}`,
               textAnchor: "middle",
               dominantBaseline: "central",
-              children: g.mon[C].toUpperCase()
+              children: p.mon[C].toUpperCase()
             }
           )
         ] }, `m${C}`);
       }),
-      /* @__PURE__ */ e.jsx(ot, { soil0: N.soil0, soil1: N.soil1, plants: u, dark: h }),
-      y && y.sources.map((b, C) => {
-        const [B, T] = y.origin === "local" ? [N.locIn, N.locOut] : y.origin === "import" ? [N.impIn, N.impOut] : [N.yrIn, N.yrOut];
+      /* @__PURE__ */ e.jsx(Ts, { soil0: S.soil0, soil1: S.soil1, plants: d, dark: f }),
+      y && y.sources.map((x, C) => {
+        const [D, B] = y.origin === "local" ? [S.locIn, S.locOut] : y.origin === "import" ? [S.impIn, S.impOut] : [S.yrIn, S.yrOut];
         return [
-          [b.storage ?? [], 0.12],
-          [b.months, 0.22],
-          [b.peak ?? [], 0.3]
+          [x.storage ?? [], 0.12],
+          [x.months, 0.22],
+          [x.peak ?? [], 0.3]
         ].flatMap(
-          ([Y, F], O) => Qe(Y).map(([Z, E]) => /* @__PURE__ */ e.jsx(
+          ([V, F], Z) => is(V).map(([_, O]) => /* @__PURE__ */ e.jsx(
             "path",
             {
-              d: fe(B + 2, T - 2, Z * 30 + 1, Z * 30 + E * 30 - 1),
+              d: fe(D + 2, B - 2, _ * 30 + 1, _ * 30 + O * 30 - 1),
               fill: y.colors.main,
               opacity: F,
               pointerEvents: "none"
             },
-            `arc${C}-${O}-${Z}`
+            `arc${C}-${Z}-${_}`
           ))
         );
       })
     ] }),
-    /* @__PURE__ */ e.jsx("path", { d: fe(N.yrIn, N.monthOut, -15, 15), fill: p.wedge, opacity: p.wedgeOpacity, stroke: "#a8843c", strokeOpacity: 0.55, strokeWidth: 1.2, pointerEvents: "none" }),
+    /* @__PURE__ */ e.jsx("path", { d: fe(S.yrIn, S.monthOut, -15, 15), fill: g.wedge, opacity: g.wedgeOpacity, stroke: "#a8843c", strokeOpacity: 0.55, strokeWidth: 1.2, pointerEvents: "none" }),
     /* @__PURE__ */ e.jsx("path", { d: "M0,-394 l-7,-11 l14,0Z", fill: "#a8843c", pointerEvents: "none" }),
-    /* @__PURE__ */ e.jsxs("g", { transform: `rotate(${s})`, children: [
-      m.map(({ item: b, x: C, y: B, r: T, run: I, main: Y }, F) => {
-        if (!t.has(b.id)) return null;
-        const O = tn(b, n, I, Y), Z = b.id === a;
+    /* @__PURE__ */ e.jsxs("g", { transform: `rotate(${i})`, children: [
+      m.map(({ item: x, x: C, y: D, r: B, run: I, main: V }, F) => {
+        if (!t.has(x.id)) return null;
+        const Z = Je(x, s, I, V), _ = x.id === a;
         return /* @__PURE__ */ e.jsxs(
           "g",
           {
-            transform: `translate(${C.toFixed(2)} ${B.toFixed(2)}) rotate(${-s})`,
-            className: `pin${Z ? " active" : ""}`,
+            transform: `translate(${C.toFixed(2)} ${D.toFixed(2)}) rotate(${-i})`,
+            className: `pin${_ ? " active" : ""}`,
             tabIndex: 0,
             role: "button",
-            "aria-label": `${g.item(b).name}: ${g.t.status[O]}`,
-            onMouseEnter: (E) => r(b, E),
-            onMouseMove: l,
+            "aria-label": `${p.item(x).name}: ${p.t.status[Z]}`,
+            onMouseEnter: (O) => r(x, O),
+            onMouseMove: c,
             onMouseLeave: o,
-            onFocus: () => r(b, null),
+            onFocus: () => r(x, null),
             onBlur: o,
-            onClick: () => i(b),
-            onKeyDown: (E) => {
-              (E.key === "Enter" || E.key === " ") && (E.preventDefault(), i(b));
+            onClick: () => n(x),
+            onKeyDown: (O) => {
+              (O.key === "Enter" || O.key === " ") && (O.preventDefault(), n(x));
             },
             children: [
-              /* @__PURE__ */ e.jsx("circle", { className: "pin-hit", r: T + 2, fill: "none", pointerEvents: "all" }),
+              /* @__PURE__ */ e.jsx("circle", { className: "pin-hit", r: B + 2, fill: "none", pointerEvents: "all" }),
               /* @__PURE__ */ e.jsxs("g", { className: "pin-inner", pointerEvents: "none", children: [
-                /* @__PURE__ */ e.jsx(Ge, { item: b, r: T, status: O }),
-                f.has(b.id) && /* @__PURE__ */ e.jsx(sn, { r: T })
+                /* @__PURE__ */ e.jsx(Ze, { item: x, r: B, status: Z }),
+                h.has(x.id) && /* @__PURE__ */ e.jsx(Xe, { r: B })
               ] })
             ]
           },
-          `${b.id}-${F}`
+          `${x.id}-${F}`
         );
       }),
-      m.filter((b) => b.item.id === a && t.has(b.item.id)).map((b, C) => /* @__PURE__ */ e.jsx("g", { transform: `translate(${b.x.toFixed(2)} ${b.y.toFixed(2)}) rotate(${-s})`, className: "pin-overlay", pointerEvents: "none", children: /* @__PURE__ */ e.jsxs("g", { className: "pin-inner", children: [
-        /* @__PURE__ */ e.jsx(Ge, { item: b.item, r: b.r, status: tn(b.item, n, b.run, b.main) }),
-        f.has(b.item.id) && /* @__PURE__ */ e.jsx(sn, { r: b.r })
+      m.filter((x) => x.item.id === a && t.has(x.item.id)).map((x, C) => /* @__PURE__ */ e.jsx("g", { transform: `translate(${x.x.toFixed(2)} ${x.y.toFixed(2)}) rotate(${-i})`, className: "pin-overlay", pointerEvents: "none", children: /* @__PURE__ */ e.jsxs("g", { className: "pin-inner", children: [
+        /* @__PURE__ */ e.jsx(Ze, { item: x.item, r: x.r, status: Je(x.item, s, x.run, x.main) }),
+        h.has(x.item.id) && /* @__PURE__ */ e.jsx(Xe, { r: x.r })
       ] }) }, `focus-${C}`))
     ] }),
     /* @__PURE__ */ e.jsxs("g", { pointerEvents: "none", children: [
-      /* @__PURE__ */ e.jsx("circle", { r: N.center, fill: `url(#${p.disk})`, stroke: "url(#rim-gold)", strokeWidth: 5, filter: "url(#pin-shadow)" }),
-      /* @__PURE__ */ e.jsx("circle", { r: N.center - 9, fill: "none", stroke: "#a8843c", strokeOpacity: 0.4, strokeWidth: 0.8 }),
-      /* @__PURE__ */ e.jsx("text", { y: -22, className: "center-kicker", textAnchor: "middle", children: g.t.kicker }),
-      /* @__PURE__ */ e.jsx("text", { y: 12, className: "center-month", textAnchor: "middle", children: g.months[n] }),
-      /* @__PURE__ */ e.jsx("text", { y: 38, className: "center-counts", textAnchor: "middle", children: g.t.counts(w.local, w.imp) })
+      /* @__PURE__ */ e.jsx("circle", { r: S.center, fill: `url(#${g.disk})`, stroke: "url(#rim-gold)", strokeWidth: 5, filter: "url(#pin-shadow)" }),
+      /* @__PURE__ */ e.jsx("circle", { r: S.center - 9, fill: "none", stroke: "#a8843c", strokeOpacity: 0.4, strokeWidth: 0.8 }),
+      /* @__PURE__ */ e.jsx("text", { y: -22, className: "center-kicker", textAnchor: "middle", children: p.t.kicker }),
+      /* @__PURE__ */ e.jsx("text", { y: 12, className: "center-month", textAnchor: "middle", children: p.months[s] }),
+      /* @__PURE__ */ e.jsx("text", { y: 38, className: "center-counts", textAnchor: "middle", children: p.t.counts(b.local, b.imp) })
     ] })
   ] });
 }
-const wn = Object.fromEntries(
-  hn.filter((n) => n.tracker).map((n) => [n.tracker, { name: n.name, color: n.color ?? "#a8843c" }])
-), Ke = (n) => {
-  var s;
-  return ((s = wn[n]) == null ? void 0 : s.name) ?? n;
-}, Re = (n) => {
-  var s;
-  return ((s = wn[n]) == null ? void 0 : s.color) ?? "#a8843c";
+const fs = Object.fromEntries(
+  os.filter((s) => s.tracker).map((s) => [s.tracker, { name: s.name, color: s.color ?? "#a8843c" }])
+), Se = (s) => {
+  var i;
+  return ((i = fs[s]) == null ? void 0 : i.name) ?? s;
+}, Oe = (s) => {
+  var i;
+  return ((i = fs[s]) == null ? void 0 : i.color) ?? "#a8843c";
 };
-function vn() {
-  const { lang: n } = te(), s = new Intl.DateTimeFormat(n === "de" ? "de-DE" : "en-CA", { day: "numeric", month: "short" });
-  return (t) => s.format(/* @__PURE__ */ new Date(`${t}T12:00:00`));
+function hs() {
+  const { lang: s } = ee(), i = new Intl.DateTimeFormat(s === "de" ? "de-DE" : "en-CA", { day: "numeric", month: "short" });
+  return (t) => i.format(/* @__PURE__ */ new Date(`${t}T12:00:00`));
 }
-function dt({ rows: n, per: s }) {
-  const t = vn(), a = n.map((u) => ({ r: u, c: ue(u) })).filter((u) => u.c && u.c.per === s).map((u) => ({ store: u.r.store, t: Date.parse(u.r.observed_on), cents: u.c.cents, day: u.r.observed_on })).sort((u, y) => u.t - y.t);
+function Hs({ rows: s, per: i }) {
+  const t = hs(), a = s.map((d) => ({ r: d, c: le(d) })).filter((d) => d.c && d.c.per === i).map((d) => ({ store: d.r.store, t: Date.parse(d.r.observed_on), cents: d.c.cents, day: d.r.observed_on })).sort((d, y) => d.t - y.t);
   if (a.length < 2) return null;
-  const r = 320, l = 120, o = { l: 40, r: 10, t: 10, b: 22 }, i = a[0].t, c = Math.max(a[a.length - 1].t, i + 7 * 864e5), h = Math.min(...a.map((u) => u.cents)), m = Math.max(...a.map((u) => u.cents)), p = Math.max(m - h, 20), g = (u) => o.l + (u - i) / (c - i) * (r - o.l - o.r), k = (u) => o.t + (1 - (u - h + p * 0.1) / (p * 1.2)) * (l - o.t - o.b), f = [...new Set(a.map((u) => u.store))];
-  return /* @__PURE__ */ e.jsxs("svg", { className: "deal-chart", viewBox: `0 0 ${r} ${l}`, role: "img", "aria-label": "price history", children: [
-    /* @__PURE__ */ e.jsx("line", { x1: o.l, x2: r - o.r, y1: l - o.b, y2: l - o.b, className: "axis" }),
-    /* @__PURE__ */ e.jsx("text", { x: o.l - 6, y: k(m) + 4, className: "tick", textAnchor: "end", children: Ae(m) }),
-    m !== h && /* @__PURE__ */ e.jsx("text", { x: o.l - 6, y: k(h) + 4, className: "tick", textAnchor: "end", children: Ae(h) }),
-    /* @__PURE__ */ e.jsx("text", { x: o.l, y: l - 6, className: "tick", children: t(a[0].day) }),
-    /* @__PURE__ */ e.jsx("text", { x: r - o.r, y: l - 6, className: "tick", textAnchor: "end", children: t(a[a.length - 1].day) }),
-    f.map((u) => {
-      const y = a.filter((w) => w.store === u);
+  const r = 320, c = 120, o = { l: 40, r: 10, t: 10, b: 22 }, n = a[0].t, l = Math.max(a[a.length - 1].t, n + 7 * 864e5), f = Math.min(...a.map((d) => d.cents)), m = Math.max(...a.map((d) => d.cents)), g = Math.max(m - f, 20), p = (d) => o.l + (d - n) / (l - n) * (r - o.l - o.r), j = (d) => o.t + (1 - (d - f + g * 0.1) / (g * 1.2)) * (c - o.t - o.b), h = [...new Set(a.map((d) => d.store))];
+  return /* @__PURE__ */ e.jsxs("svg", { className: "deal-chart", viewBox: `0 0 ${r} ${c}`, role: "img", "aria-label": "price history", children: [
+    /* @__PURE__ */ e.jsx("line", { x1: o.l, x2: r - o.r, y1: c - o.b, y2: c - o.b, className: "axis" }),
+    /* @__PURE__ */ e.jsx("text", { x: o.l - 6, y: j(m) + 4, className: "tick", textAnchor: "end", children: Ne(m) }),
+    m !== f && /* @__PURE__ */ e.jsx("text", { x: o.l - 6, y: j(f) + 4, className: "tick", textAnchor: "end", children: Ne(f) }),
+    /* @__PURE__ */ e.jsx("text", { x: o.l, y: c - 6, className: "tick", children: t(a[0].day) }),
+    /* @__PURE__ */ e.jsx("text", { x: r - o.r, y: c - 6, className: "tick", textAnchor: "end", children: t(a[a.length - 1].day) }),
+    h.map((d) => {
+      const y = a.filter((b) => b.store === d);
       return /* @__PURE__ */ e.jsxs("g", { children: [
         y.length > 1 && /* @__PURE__ */ e.jsx(
           "polyline",
           {
-            points: y.map((w) => `${g(w.t)},${k(w.cents)}`).join(" "),
+            points: y.map((b) => `${p(b.t)},${j(b.cents)}`).join(" "),
             fill: "none",
-            stroke: Re(u),
+            stroke: Oe(d),
             strokeWidth: 1.5,
             strokeOpacity: 0.7
           }
         ),
-        y.map((w, $) => /* @__PURE__ */ e.jsx("circle", { cx: g(w.t), cy: k(w.cents), r: 3.2, fill: Re(u), stroke: "var(--paper-2)", strokeWidth: 1, children: /* @__PURE__ */ e.jsx("title", { children: `${Ke(u)} · ${t(w.day)} · ${Ae(w.cents)}/${s}` }) }, $))
-      ] }, u);
+        y.map((b, N) => /* @__PURE__ */ e.jsx("circle", { cx: p(b.t), cy: j(b.cents), r: 3.2, fill: Oe(d), stroke: "var(--paper-2)", strokeWidth: 1, children: /* @__PURE__ */ e.jsx("title", { children: `${Se(d)} · ${t(b.day)} · ${Ne(b.cents)}/${i}` }) }, N))
+      ] }, d);
     })
   ] });
 }
-function ht({ item: n }) {
-  var k;
-  const s = _e(), { t } = te(), a = vn();
-  if (s.status === "loading") return /* @__PURE__ */ e.jsx("p", { className: "fine", children: t.deals.loading });
-  if (s.status === "error") return /* @__PURE__ */ e.jsx("p", { className: "fine", children: t.deals.error });
-  const r = s.byItem.get(n.id) ?? [], l = r.filter((f) => He(f)), o = /* @__PURE__ */ new Set(), i = l.filter((f) => {
-    const u = `${f.store}|${f.name}|${f.price_cents}`;
-    return o.has(u) ? !1 : (o.add(u), !0);
-  }), c = r.map((f) => {
-    var u;
-    return (u = ue(f)) == null ? void 0 : u.per;
-  }).filter(Boolean), h = c.filter((f) => f === "lb").length >= c.filter((f) => f === "ea").length ? "lb" : "ea", m = r.filter((f) => {
-    var u;
-    return ((u = ue(f)) == null ? void 0 : u.per) === h;
-  }), p = m.reduce(
-    (f, u) => !f || ue(u).cents < ue(f).cents ? u : f,
+function Us({ item: s }) {
+  var j;
+  const i = _e(), { t } = ee(), a = hs();
+  if (i.status === "loading") return /* @__PURE__ */ e.jsx("p", { className: "fine", children: t.deals.loading });
+  if (i.status === "error") return /* @__PURE__ */ e.jsx("p", { className: "fine", children: t.deals.error });
+  const r = i.byItem.get(s.id) ?? [], c = r.filter((h) => Re(h)), o = /* @__PURE__ */ new Set(), n = c.filter((h) => {
+    const d = `${h.store}|${h.name}|${h.price_cents}`;
+    return o.has(d) ? !1 : (o.add(d), !0);
+  }), l = r.map((h) => {
+    var d;
+    return (d = le(h)) == null ? void 0 : d.per;
+  }).filter(Boolean), f = l.filter((h) => h === "lb").length >= l.filter((h) => h === "ea").length ? "lb" : "ea", m = r.filter((h) => {
+    var d;
+    return ((d = le(h)) == null ? void 0 : d.per) === f;
+  }), g = m.reduce(
+    (h, d) => !h || le(d).cents < le(h).cents ? d : h,
     null
-  ), g = r.reduce((f, u) => u.observed_on < f ? u.observed_on : f, ((k = r[0]) == null ? void 0 : k.observed_on) ?? "");
+  ), p = r.reduce((h, d) => d.observed_on < h ? d.observed_on : h, ((j = r[0]) == null ? void 0 : j.observed_on) ?? "");
   return /* @__PURE__ */ e.jsxs("div", { className: "deals", children: [
-    i.length === 0 ? /* @__PURE__ */ e.jsx("p", { className: "fine", children: t.deals.none }) : /* @__PURE__ */ e.jsx("ul", { className: "deal-list", children: i.map((f) => /* @__PURE__ */ e.jsxs("li", { children: [
+    n.length === 0 ? /* @__PURE__ */ e.jsx("p", { className: "fine", children: t.deals.none }) : /* @__PURE__ */ e.jsx("ul", { className: "deal-list", children: n.map((h) => /* @__PURE__ */ e.jsxs("li", { children: [
       /* @__PURE__ */ e.jsxs("span", { className: "deal-store", children: [
-        /* @__PURE__ */ e.jsx("i", { style: { background: Re(f.store) } }),
-        Ke(f.store)
+        /* @__PURE__ */ e.jsx("i", { style: { background: Oe(h.store) } }),
+        Se(h.store)
       ] }),
-      /* @__PURE__ */ e.jsx("span", { className: "deal-price", children: mn(f) }),
+      /* @__PURE__ */ e.jsx("span", { className: "deal-price", children: ls(h) }),
       /* @__PURE__ */ e.jsxs("span", { className: "deal-line", children: [
-        f.name,
-        f.valid_to && ` · ${t.deals.until(a(f.valid_to))}`
+        h.name,
+        h.valid_to && ` · ${t.deals.until(a(h.valid_to))}`
       ] })
-    ] }, `${f.store}|${f.name}|${f.price_cents}`)) }),
-    i.some((f) => !ue(f)) && /* @__PURE__ */ e.jsx("p", { className: "fine", children: t.deals.unitNote }),
+    ] }, `${h.store}|${h.name}|${h.price_cents}`)) }),
+    n.some((h) => !le(h)) && /* @__PURE__ */ e.jsx("p", { className: "fine", children: t.deals.unitNote }),
     r.length > 0 && /* @__PURE__ */ e.jsxs("div", { className: "deal-history", children: [
       /* @__PURE__ */ e.jsx("h4", { children: t.deals.history }),
-      /* @__PURE__ */ e.jsx(dt, { rows: r, per: h }),
+      /* @__PURE__ */ e.jsx(Hs, { rows: r, per: f }),
       /* @__PURE__ */ e.jsxs("p", { className: "fine", children: [
-        t.deals.since(r.length, a(g)),
-        p && /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
+        t.deals.since(r.length, a(p)),
+        g && /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
           " · ",
-          t.deals.lowest(`${Ae(ue(p).cents)}/${h}`, Ke(p.store), a(p.observed_on))
+          t.deals.lowest(`${Ne(le(g).cents)}/${f}`, Se(g.store), a(g.observed_on))
         ] })
       ] }),
       m.length < 2 && /* @__PURE__ */ e.jsx("p", { className: "fine", children: t.deals.building })
     ] })
   ] });
 }
-function mt({ onPick: n, items: s }) {
-  const t = _e(), a = te();
+function Vs({ onPick: s, items: i }) {
+  const t = _e(), a = ee();
   if (t.status !== "ready") return /* @__PURE__ */ e.jsx("p", { className: "fine", children: t.status === "loading" ? a.t.deals.loading : a.t.deals.error });
-  const r = s.map((l) => {
-    const o = (t.byItem.get(l.id) ?? []).filter((c) => He(c));
+  const r = i.map((c) => {
+    const o = (t.byItem.get(c.id) ?? []).filter((l) => Re(l));
     if (!o.length) return null;
-    const i = [...o].sort((c, h) => {
-      var m, p;
-      return (((m = ue(c)) == null ? void 0 : m.cents) ?? 1e9) - (((p = ue(h)) == null ? void 0 : p.cents) ?? 1e9);
+    const n = [...o].sort((l, f) => {
+      var m, g;
+      return (((m = le(l)) == null ? void 0 : m.cents) ?? 1e9) - (((g = le(f)) == null ? void 0 : g.cents) ?? 1e9);
     })[0];
-    return { p: l, best: i };
+    return { p: c, best: n };
   }).filter(Boolean);
-  return r.length ? /* @__PURE__ */ e.jsx("div", { className: "chips", children: r.map(({ p: l, best: o }) => /* @__PURE__ */ e.jsxs("button", { className: "chip deal-chip", onClick: () => n(l), children: [
-    /* @__PURE__ */ e.jsx(ze, { item: l, size: 26 }),
-    a.item(l).name,
+  return r.length ? /* @__PURE__ */ e.jsx("div", { className: "chips", children: r.map(({ p: c, best: o }) => /* @__PURE__ */ e.jsxs("button", { className: "chip deal-chip", onClick: () => s(c), children: [
+    /* @__PURE__ */ e.jsx(Fe, { item: c, size: 26 }),
+    a.item(c).name,
     /* @__PURE__ */ e.jsxs("span", { className: "chip-price", children: [
-      mn(o),
+      ls(o),
       " · ",
-      Ke(o.store)
+      Se(o.store)
     ] })
-  ] }, l.id)) }) : /* @__PURE__ */ e.jsx("p", { className: "fine", children: a.t.deals.noneThisWeek });
+  ] }, c.id)) }) : /* @__PURE__ */ e.jsx("p", { className: "fine", children: a.t.deals.noneThisWeek });
 }
-const jn = {
+const ps = {
   maple: { fdcId: 169661, usda: "Syrups, maple", standIn: !1, per100g: { kcal: 260, carbs: 67.04, sugars: 60.46, fibre: 0, protein: 0.04, fat: 0.06, vitC: 0, vitA: 0, vitK: 0, folate: 0, vitB6: 2e-3, potassium: 212, iron: 0.11, calcium: 102, magnesium: 21 } },
   rhubarb: { fdcId: 167758, usda: "Rhubarb, raw", standIn: !1, per100g: { kcal: 21, carbs: 4.54, sugars: 1.1, fibre: 1.8, protein: 0.9, fat: 0.2, vitC: 8, vitA: 5, vitK: 29.3, folate: 7, vitB6: 0.024, potassium: 288, iron: 0.22, calcium: 86, magnesium: 12 } },
   fiddleheads: { fdcId: 169405, usda: "Fiddlehead ferns, raw", standIn: !1, per100g: { kcal: 34, carbs: 5.54, protein: 4.55, fat: 0.4, vitC: 26.6, vitA: 181, potassium: 370, iron: 1.31, calcium: 32, magnesium: 34 } },
@@ -2297,7 +1090,7 @@ const jn = {
   pricklypear: { fdcId: 167750, usda: "Prickly pears, raw", standIn: !1, per100g: { kcal: 41, carbs: 9.57, fibre: 3.6, protein: 0.73, fat: 0.51, vitC: 14, vitA: 2, folate: 6, vitB6: 0.06, potassium: 220, iron: 0.3, calcium: 56, magnesium: 85 } },
   groundcherries: { fdcId: 173043, usda: "Groundcherries, (cape-gooseberries or poha), raw", standIn: !0, per100g: { kcal: 53, carbs: 11.2, protein: 1.9, fat: 0.7, vitC: 11, vitA: 36, iron: 1, calcium: 9 } },
   koreanmelon: { fdcId: 169911, usda: "Melons, honeydew, raw", standIn: !0, per100g: { kcal: 36, carbs: 9.09, sugars: 8.12, fibre: 0.8, protein: 0.54, fat: 0.14, vitC: 18, vitA: 3, vitK: 2.9, folate: 19, vitB6: 0.088, potassium: 228, iron: 0.17, calcium: 6, magnesium: 10 } }
-}, an = {
+}, es = {
   fat: 75,
   fibre: 28,
   sugars: 100,
@@ -2310,7 +1103,7 @@ const jn = {
   iron: 18,
   calcium: 1300,
   magnesium: 420
-}, ft = {
+}, Ys = {
   kcal: "kcal",
   carbs: "g",
   sugars: "g",
@@ -2326,70 +1119,70 @@ const jn = {
   iron: "mg",
   calcium: "mg",
   magnesium: "mg"
-}, gt = ["vitC", "vitA", "vitK", "folate", "vitB6", "potassium", "magnesium", "iron", "calcium"], yn = (n, s) => s == null || !an[n] ? null : s / an[n] * 100;
-function ye(n, s) {
-  const t = n >= 100 ? 0 : n >= 10 || n >= 1 ? 1 : 2;
-  return n.toLocaleString(s === "de" ? "de-DE" : "en-CA", { maximumFractionDigits: t });
+}, Js = ["vitC", "vitA", "vitK", "folate", "vitB6", "potassium", "magnesium", "iron", "calcium"], ms = (s, i) => i == null || !es[s] ? null : i / es[s] * 100;
+function ye(s, i) {
+  const t = s >= 100 ? 0 : s >= 10 || s >= 1 ? 1 : 2;
+  return s.toLocaleString(i === "de" ? "de-DE" : "en-CA", { maximumFractionDigits: t });
 }
-function pt({ item: n }) {
-  const { t: s, lang: t } = te(), a = jn[n.id];
-  if (!a) return /* @__PURE__ */ e.jsx("p", { className: "fine", children: s.nutrition.none });
-  const r = a.per100g, l = ["carbs", "sugars", "fibre", "protein", "fat"], o = gt.map((i) => ({ k: i, pct: yn(i, r[i]) })).filter((i) => i.pct != null && i.pct >= 1).sort((i, c) => c.pct - i.pct).slice(0, 5);
+function Xs({ item: s }) {
+  const { t: i, lang: t } = ee(), a = ps[s.id];
+  if (!a) return /* @__PURE__ */ e.jsx("p", { className: "fine", children: i.nutrition.none });
+  const r = a.per100g, c = ["carbs", "sugars", "fibre", "protein", "fat"], o = Js.map((n) => ({ k: n, pct: ms(n, r[n]) })).filter((n) => n.pct != null && n.pct >= 1).sort((n, l) => l.pct - n.pct).slice(0, 5);
   return /* @__PURE__ */ e.jsxs("div", { className: "nutrition", children: [
     /* @__PURE__ */ e.jsxs("div", { className: "nut-head", children: [
       /* @__PURE__ */ e.jsx("span", { className: "nut-kcal", children: r.kcal != null ? ye(r.kcal, t) : "–" }),
       /* @__PURE__ */ e.jsx("span", { className: "nut-kcal-unit", children: "kcal" }),
-      /* @__PURE__ */ e.jsx("span", { className: "nut-per", children: s.nutrition.per100 })
+      /* @__PURE__ */ e.jsx("span", { className: "nut-per", children: i.nutrition.per100 })
     ] }),
-    /* @__PURE__ */ e.jsx("dl", { className: "nut-macros", children: l.map((i) => /* @__PURE__ */ e.jsxs("div", { className: i === "sugars" ? "sub" : "", children: [
-      /* @__PURE__ */ e.jsx("dt", { children: s.nutrition.names[i] }),
-      /* @__PURE__ */ e.jsx("dd", { children: r[i] != null ? `${ye(r[i], t)} g` : "–" })
-    ] }, i)) }),
+    /* @__PURE__ */ e.jsx("dl", { className: "nut-macros", children: c.map((n) => /* @__PURE__ */ e.jsxs("div", { className: n === "sugars" ? "sub" : "", children: [
+      /* @__PURE__ */ e.jsx("dt", { children: i.nutrition.names[n] }),
+      /* @__PURE__ */ e.jsx("dd", { children: r[n] != null ? `${ye(r[n], t)} g` : "–" })
+    ] }, n)) }),
     o.length > 0 && /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-      /* @__PURE__ */ e.jsx("h4", { children: s.nutrition.micros }),
-      /* @__PURE__ */ e.jsx("ul", { className: "nut-micros", children: o.map(({ k: i, pct: c }) => /* @__PURE__ */ e.jsxs("li", { children: [
-        /* @__PURE__ */ e.jsx("span", { className: "nut-name", children: s.nutrition.names[i] }),
-        /* @__PURE__ */ e.jsx("span", { className: "nut-bar", "aria-hidden": !0, children: /* @__PURE__ */ e.jsx("i", { style: { width: `${Math.min(100, c)}%` } }) }),
+      /* @__PURE__ */ e.jsx("h4", { children: i.nutrition.micros }),
+      /* @__PURE__ */ e.jsx("ul", { className: "nut-micros", children: o.map(({ k: n, pct: l }) => /* @__PURE__ */ e.jsxs("li", { children: [
+        /* @__PURE__ */ e.jsx("span", { className: "nut-name", children: i.nutrition.names[n] }),
+        /* @__PURE__ */ e.jsx("span", { className: "nut-bar", "aria-hidden": !0, children: /* @__PURE__ */ e.jsx("i", { style: { width: `${Math.min(100, l)}%` } }) }),
         /* @__PURE__ */ e.jsxs("span", { className: "nut-pct", children: [
-          ye(c, t),
+          ye(l, t),
           " %",
           /* @__PURE__ */ e.jsxs("small", { children: [
             " · ",
-            ye(r[i], t),
+            ye(r[n], t),
             " ",
-            ft[i]
+            Ys[n]
           ] })
         ] })
-      ] }, i)) })
+      ] }, n)) })
     ] }),
-    a.standIn && /* @__PURE__ */ e.jsx("p", { className: "note", children: s.nutrition.standIn(a.usda) }),
-    /* @__PURE__ */ e.jsx("p", { className: "fine", children: s.nutrition.source(a.usda, a.fdcId) })
+    a.standIn && /* @__PURE__ */ e.jsx("p", { className: "note", children: i.nutrition.standIn(a.usda) }),
+    /* @__PURE__ */ e.jsx("p", { className: "fine", children: i.nutrition.source(a.usda, a.fdcId) })
   ] });
 }
-function bt({ items: n, onPick: s }) {
-  const t = te(), r = ["vitC", "fibre", "potassium"].map((l) => {
-    const o = n.map((i) => {
-      var c;
-      return { p: i, pct: yn(l, (c = jn[i.id]) == null ? void 0 : c.per100g[l]) };
-    }).filter((i) => i.pct != null && i.pct > 0).sort((i, c) => c.pct - i.pct).slice(0, 3);
-    return { k: l, top: o };
-  }).filter((l) => l.top.length);
+function et({ items: s, onPick: i }) {
+  const t = ee(), r = ["vitC", "fibre", "potassium"].map((c) => {
+    const o = s.map((n) => {
+      var l;
+      return { p: n, pct: ms(c, (l = ps[n.id]) == null ? void 0 : l.per100g[c]) };
+    }).filter((n) => n.pct != null && n.pct > 0).sort((n, l) => l.pct - n.pct).slice(0, 3);
+    return { k: c, top: o };
+  }).filter((c) => c.top.length);
   return r.length ? /* @__PURE__ */ e.jsxs("div", { className: "nut-stars", children: [
-    r.map(({ k: l, top: o }) => /* @__PURE__ */ e.jsxs("div", { className: "nut-star-row", children: [
-      /* @__PURE__ */ e.jsx("span", { className: "nut-star-label", children: t.t.nutrition.names[l] }),
-      /* @__PURE__ */ e.jsx("div", { className: "chips", children: o.map(({ p: i, pct: c }) => /* @__PURE__ */ e.jsxs("button", { className: "chip", onClick: () => s(i), children: [
-        /* @__PURE__ */ e.jsx(ze, { item: i, size: 22 }),
-        t.item(i).name,
+    r.map(({ k: c, top: o }) => /* @__PURE__ */ e.jsxs("div", { className: "nut-star-row", children: [
+      /* @__PURE__ */ e.jsx("span", { className: "nut-star-label", children: t.t.nutrition.names[c] }),
+      /* @__PURE__ */ e.jsx("div", { className: "chips", children: o.map(({ p: n, pct: l }) => /* @__PURE__ */ e.jsxs("button", { className: "chip", onClick: () => i(n), children: [
+        /* @__PURE__ */ e.jsx(Fe, { item: n, size: 22 }),
+        t.item(n).name,
         /* @__PURE__ */ e.jsxs("span", { className: "chip-price", children: [
-          ye(c, t.lang),
+          ye(l, t.lang),
           " %"
         ] })
-      ] }, i.id)) })
-    ] }, l)),
+      ] }, n.id)) })
+    ] }, c)),
     /* @__PURE__ */ e.jsx("p", { className: "fine", children: t.t.nutrition.starsNote })
   ] }) : null;
 }
-const kt = {
+const st = {
   "monash-list": { label: "Monash University: High and low FODMAP foods", url: "https://www.monashfodmap.com/about-fodmap-and-ibs/high-and-low-fodmap-foods/", date: "" },
   "monash-fibre": { label: "Monash University blog: Getting enough fibre", url: "https://www.monashfodmap.com/blog/getting-enough-fibre/", date: "2021-01" },
   "ge-fruit": { label: "George Eats: Low FODMAP fruits (Monash app data)", url: "https://georgeats.com/posts/resources/low-fodmap-fruits-recipes-that-use-them/", date: "2026-08" },
@@ -2401,31 +1194,31 @@ const kt = {
   "ge-carrots": { label: "George Eats: Are carrots low FODMAP? (Monash app data)", url: "https://georgeats.com/posts/resources/are-carrots-low-fodmap/", date: "2026-08" },
   "ge-cabbage": { label: "George Eats: Low FODMAP spring roll filling (Monash app data)", url: "https://georgeats.com/recipes/low-fodmap-spring-roll-filling-vegan/", date: "2026-08" },
   "ge-broccoli": { label: "George Eats: Low FODMAP broccoli cheddar soup (Monash app data)", url: "https://georgeats.com/recipes/low-fodmap-broccoli-cheddar-soup/", date: "2026-08" }
-}, U = (n, s, t, a) => ({
-  rating: n >= 150 ? "low" : "limited",
-  upTo: n,
-  types: s,
+}, q = (s, i, t, a) => ({
+  rating: s >= 150 ? "low" : "limited",
+  upTo: s,
+  types: i,
   src: t,
   note: a
-}), q = (n, s) => ({ rating: "high", types: n, src: "monash-list", note: s }), ve = { rating: "low", src: "monash-list" }, Pe = (n, s) => ({ rating: "limited", at: n, src: "monash-fibre", note: s }), S = (n, s) => ({ rating: "untested", note: n, src: s }), xt = {
+}), H = (s, i) => ({ rating: "high", types: s, src: "monash-list", note: i }), ve = { rating: "low", src: "monash-list" }, De = (s, i) => ({ rating: "limited", at: s, src: "monash-fibre", note: i }), w = (s, i) => ({ rating: "untested", note: s, src: i }), tt = {
   // ── Ontario ──
   maple: ve,
-  ramps: S({ en: "Not tested. Ramps are alliums, like garlic and onion, which are high in fructans.", de: "Nicht getestet. Bärlauch-Verwandte sind Lauchgewächse wie Knoblauch und Zwiebel, und die sind reich an Fruktanen." }),
-  rhubarb: U(500, void 0, "ge-fruit"),
-  fiddleheads: S(),
-  asparagus: q(void 0),
-  strawberries: U(74, ["fructose"], "ge-fruit"),
-  peas: q(void 0, { en: "Monash lists green peas as high.", de: "Monash führt grüne Erbsen als FODMAP-reich." }),
+  ramps: w({ en: "Not tested. Ramps are alliums, like garlic and onion, which are high in fructans.", de: "Nicht getestet. Bärlauch-Verwandte sind Lauchgewächse wie Knoblauch und Zwiebel, und die sind reich an Fruktanen." }),
+  rhubarb: q(500, void 0, "ge-fruit"),
+  fiddleheads: w(),
+  asparagus: H(void 0),
+  strawberries: q(74, ["fructose"], "ge-fruit"),
+  peas: H(void 0, { en: "Monash lists green peas as high.", de: "Monash führt grüne Erbsen als FODMAP-reich." }),
   lettuce: ve,
-  cherries: q(["fructose", "sorbitol"]),
-  raspberries: U(74, ["fructose"], "ge-fruit"),
-  blueberries: U(500, void 0, "ge-fruit"),
-  corn: Pe(38, { en: "Half a cob (38 g, fresh) tested low.", de: "Ein halber Kolben (38 g, frisch) wurde als arm getestet." }),
+  cherries: H(["fructose", "sorbitol"]),
+  raspberries: q(74, ["fructose"], "ge-fruit"),
+  blueberries: q(500, void 0, "ge-fruit"),
+  corn: De(38, { en: "Half a cob (38 g, fresh) tested low.", de: "Ein halber Kolben (38 g, frisch) wurde als arm getestet." }),
   zucchini: { rating: "limited", upTo: 65, src: "ge-apples" },
-  tomatoes: S({ en: "Published figures disagree, so none is shown here.", de: "Die veröffentlichten Werte widersprechen sich, daher steht hier keiner." }),
-  peaches: q(["sorbitol"]),
-  plums: q(["sorbitol"]),
-  pears: q(["fructose"]),
+  tomatoes: w({ en: "Published figures disagree, so none is shown here.", de: "Die veröffentlichten Werte widersprechen sich, daher steht hier keiner." }),
+  peaches: H(["sorbitol"]),
+  plums: H(["sorbitol"]),
+  pears: H(["fructose"]),
   apples: {
     rating: "limited",
     upTo: 42,
@@ -2436,11 +1229,11 @@ const kt = {
       de: "Je nach Sorte: Granny Smith mit Schale bis 42 g, rosa Äpfel mit Schale nur 20 g. Ein ganzer Apfel ist reich an Sorbit und Fruktose."
     }
   },
-  grapes: S({
+  grapes: w({
     en: "Concord grapes have not been tested. Seedless table grapes are low FODMAP only up to about 14 g (fructose).",
     de: "Concord-Trauben wurden nicht getestet. Kernlose Tafeltrauben sind nur bis etwa 14 g FODMAP-arm (Fruktose)."
   }, "ge-fruit"),
-  garlic: q(["fructans"]),
+  garlic: H(["fructans"]),
   broccoli: {
     rating: "low",
     upTo: 207,
@@ -2448,103 +1241,103 @@ const kt = {
     src: "ge-broccoli",
     note: { en: "Florets. The stalks are low only up to 42 g.", de: "Röschen. Die Stiele sind nur bis 42 g FODMAP-arm." }
   },
-  cauliflower: S(),
-  kale: U(221, ["gos"], "ge-kale", { en: "Monash has tested Tuscan kale (cavolo nero) only.", de: "Monash hat nur Schwarzkohl (Cavolo nero) getestet." }),
-  carrots: U(500, void 0, "ge-carrots"),
-  beets: S(),
-  potatoes: U(500, void 0, "ge-potatoes", { en: "White and purple, unpeeled.", de: "Weiße und violette, ungeschält." }),
-  onions: q(["fructans"]),
-  leeks: q(["fructans"]),
-  sweetpotato: U(149, ["fructans"], "ge-potatoes", { en: "Orange and purple sweet potatoes; white ones up to 139 g.", de: "Orange und violette Süßkartoffeln; weiße bis 139 g." }),
-  pumpkin: S(),
-  squash: S(),
-  brussels: S(),
-  cranberries: S(),
-  cabbage: U(193, ["fructans"], "ge-cabbage", { en: "Common cabbage; 75 g is a typical low FODMAP serve.", de: "Weißkohl; 75 g sind eine übliche FODMAP-arme Portion." }),
-  parsnips: Pe(75, { en: "One medium parsnip (75 g) tested low.", de: "Eine mittlere Pastinake (75 g) wurde als arm getestet." }),
-  mushrooms: q(["mannitol"], { en: "Common mushrooms.", de: "Gewöhnliche Champignons." }),
+  cauliflower: w(),
+  kale: q(221, ["gos"], "ge-kale", { en: "Monash has tested Tuscan kale (cavolo nero) only.", de: "Monash hat nur Schwarzkohl (Cavolo nero) getestet." }),
+  carrots: q(500, void 0, "ge-carrots"),
+  beets: w(),
+  potatoes: q(500, void 0, "ge-potatoes", { en: "White and purple, unpeeled.", de: "Weiße und violette, ungeschält." }),
+  onions: H(["fructans"]),
+  leeks: H(["fructans"]),
+  sweetpotato: q(149, ["fructans"], "ge-potatoes", { en: "Orange and purple sweet potatoes; white ones up to 139 g.", de: "Orange und violette Süßkartoffeln; weiße bis 139 g." }),
+  pumpkin: w(),
+  squash: w(),
+  brussels: w(),
+  cranberries: w(),
+  cabbage: q(193, ["fructans"], "ge-cabbage", { en: "Common cabbage; 75 g is a typical low FODMAP serve.", de: "Weißkohl; 75 g sind eine übliche FODMAP-arme Portion." }),
+  parsnips: De(75, { en: "One medium parsnip (75 g) tested low.", de: "Eine mittlere Pastinake (75 g) wurde als arm getestet." }),
+  mushrooms: H(["mannitol"], { en: "Common mushrooms.", de: "Gewöhnliche Champignons." }),
   cucumbers: ve,
-  peppers: q(void 0, { en: "Monash lists red bell peppers as high and green ones as low.", de: "Monash führt rote Paprika als FODMAP-reich, grüne als arm." }),
-  vinetomatoes: S({ en: "Published figures disagree, so none is shown here.", de: "Die veröffentlichten Werte widersprechen sich, daher steht hier keiner." }),
-  beans: U(119, ["sorbitol"], "ge-greenbeans"),
-  radishes: S(),
-  spinach: Pe(75, { en: "Baby spinach, 1½ cups (75 g), tested low.", de: "Babyspinat, 1½ Tassen (75 g), wurde als arm getestet." }),
+  peppers: H(void 0, { en: "Monash lists red bell peppers as high and green ones as low.", de: "Monash führt rote Paprika als FODMAP-reich, grüne als arm." }),
+  vinetomatoes: w({ en: "Published figures disagree, so none is shown here.", de: "Die veröffentlichten Werte widersprechen sich, daher steht hier keiner." }),
+  beans: q(119, ["sorbitol"], "ge-greenbeans"),
+  radishes: w(),
+  spinach: De(75, { en: "Baby spinach, 1½ cups (75 g), tested low.", de: "Babyspinat, 1½ Tassen (75 g), wurde als arm getestet." }),
   eggplant: ve,
-  celery: U(74, ["mannitol"], "ge-celery", { en: "Stalks. The leaves are low up to 243 g.", de: "Stangen. Die Blätter sind bis 243 g arm." }),
+  celery: q(74, ["mannitol"], "ge-celery", { en: "Stalks. The leaves are low up to 243 g.", de: "Stangen. Die Blätter sind bis 243 g arm." }),
   watermelon: { rating: "high", upTo: 23, types: ["fructose"], src: "ge-fruit", note: { en: "Low FODMAP only up to 23 g.", de: "Nur bis 23 g FODMAP-arm." } },
-  cantaloupe: U(149, ["fructans"], "ge-fruit"),
-  nectarines: q(void 0),
-  haskap: S(),
-  currants: S(),
-  gooseberries: S(),
-  scapes: S({ en: "Not tested. Garlic itself is high in fructans.", de: "Nicht getestet. Knoblauch selbst ist reich an Fruktanen." }),
-  rutabaga: S(),
+  cantaloupe: q(149, ["fructans"], "ge-fruit"),
+  nectarines: H(void 0),
+  haskap: w(),
+  currants: w(),
+  gooseberries: w(),
+  scapes: w({ en: "Not tested. Garlic itself is high in fructans.", de: "Nicht getestet. Knoblauch selbst ist reich an Fruktanen." }),
+  rutabaga: w(),
   bokchoy: ve,
-  rapini: S(),
-  daikon: S(),
-  pawpaw: S({ en: "Not tested. (Not the same fruit as papaya, which is low.)", de: "Nicht getestet. (Nicht dieselbe Frucht wie Papaya, die arm ist.)" }),
-  groundcherries: S(),
-  morels: S(),
-  chanterelles: S(),
+  rapini: w(),
+  daikon: w(),
+  pawpaw: w({ en: "Not tested. (Not the same fruit as papaya, which is low.)", de: "Nicht getestet. (Nicht dieselbe Frucht wie Papaya, die arm ist.)" }),
+  groundcherries: w(),
+  morels: w(),
+  chanterelles: w(),
   // ── imports ──
-  figs: q(["fructose"]),
-  persimmons: U(64, ["fructans"], "ge-fruit"),
-  pomegranates: U(52, ["fructans"], "ge-fruit"),
-  chestnuts: S(),
-  asianpears: q(["fructose", "sorbitol"]),
-  clementines: S({
+  figs: H(["fructose"]),
+  persimmons: q(64, ["fructans"], "ge-fruit"),
+  pomegranates: q(52, ["fructans"], "ge-fruit"),
+  chestnuts: w(),
+  asianpears: H(["fructose", "sorbitol"]),
+  clementines: w({
     en: "Monash removed its clementine entry. Mandarins are low up to 96 g (fructose above).",
     de: "Monash hat den Eintrag für Clementinen entfernt. Mandarinen sind bis 96 g arm (darüber Fruktose)."
   }, "ge-fruit"),
-  pomelo: S({ en: "Not tested. Grapefruit is low up to 120 g.", de: "Nicht getestet. Grapefruit ist bis 120 g arm." }, "ge-fruit"),
-  radicchio: S(),
-  fennel: S(),
-  chileancherries: q(["fructose", "sorbitol"]),
+  pomelo: w({ en: "Not tested. Grapefruit is low up to 120 g.", de: "Nicht getestet. Grapefruit ist bis 120 g arm." }, "ge-fruit"),
+  radicchio: w(),
+  fennel: w(),
+  chileancherries: H(["fructose", "sorbitol"]),
   kiwi: { rating: "low", upTo: 275, types: ["fructans"], src: "ge-fruit", note: { en: "Green kiwi up to 275 g; gold up to 178 g.", de: "Grüne Kiwi bis 275 g, gelbe bis 178 g." } },
-  meyer: S({ en: "Not tested as a fruit. Lemon juice is low up to 177 g.", de: "Als Frucht nicht getestet. Zitronensaft ist bis 177 g arm." }, "ge-fruit"),
-  caracara: U(151, ["fructose"], "ge-fruit", { en: "Cara Cara is a navel orange; navel oranges are low up to 151 g.", de: "Cara Cara ist eine Navelorange; Navelorangen sind bis 151 g arm." }),
-  bloodoranges: S({ en: "Not tested. Navel oranges are low up to 151 g.", de: "Nicht getestet. Navelorangen sind bis 151 g arm." }, "ge-fruit"),
-  sumo: S({ en: "Not tested. Mandarins are low up to 96 g.", de: "Nicht getestet. Mandarinen sind bis 96 g arm." }, "ge-fruit"),
-  artichokes: q(["fructans"]),
+  meyer: w({ en: "Not tested as a fruit. Lemon juice is low up to 177 g.", de: "Als Frucht nicht getestet. Zitronensaft ist bis 177 g arm." }, "ge-fruit"),
+  caracara: q(151, ["fructose"], "ge-fruit", { en: "Cara Cara is a navel orange; navel oranges are low up to 151 g.", de: "Cara Cara ist eine Navelorange; Navelorangen sind bis 151 g arm." }),
+  bloodoranges: w({ en: "Not tested. Navel oranges are low up to 151 g.", de: "Nicht getestet. Navelorangen sind bis 151 g arm." }, "ge-fruit"),
+  sumo: w({ en: "Not tested. Mandarins are low up to 96 g.", de: "Nicht getestet. Mandarinen sind bis 96 g arm." }, "ge-fruit"),
+  artichokes: H(["fructans"]),
   ataulfo: { rating: "high", upTo: 8, types: ["fructose"], src: "ge-fruit", note: { en: "Mango is low FODMAP only up to 8 g.", de: "Mango ist nur bis 8 g FODMAP-arm." } },
   alphonso: { rating: "high", upTo: 8, types: ["fructose"], src: "ge-fruit", note: { en: "Mango is low FODMAP only up to 8 g.", de: "Mango ist nur bis 8 g FODMAP-arm." } },
-  fava: S(),
-  lychee: S(),
-  apricots: S(),
-  quince: S(),
+  fava: w(),
+  lychee: w(),
+  apricots: w(),
+  quince: w(),
   pricklypear: { rating: "low", at: 166, src: "ge-fruit" },
-  jujube: S(),
-  cherimoya: S(),
-  koreanmelon: S(),
-  greenalmonds: S(),
-  durian: U(500, void 0, "ge-fruit"),
-  mangosteen: U(102, ["fructans"], "ge-fruit"),
-  rambutan: S({ en: "Published sources disagree, so none is shown here.", de: "Die veröffentlichten Quellen widersprechen sich, daher steht hier keine." }),
-  longan: S(),
-  dates: S({ en: "Fresh dates have not been tested. Dried pitted dates are low up to 45 g.", de: "Frische Datteln wurden nicht getestet. Getrocknete, entsteinte sind bis 45 g arm." }, "ge-fruit")
+  jujube: w(),
+  cherimoya: w(),
+  koreanmelon: w(),
+  greenalmonds: w(),
+  durian: q(500, void 0, "ge-fruit"),
+  mangosteen: q(102, ["fructans"], "ge-fruit"),
+  rambutan: w({ en: "Published sources disagree, so none is shown here.", de: "Die veröffentlichten Quellen widersprechen sich, daher steht hier keine." }),
+  longan: w(),
+  dates: w({ en: "Fresh dates have not been tested. Dried pitted dates are low up to 45 g.", de: "Frische Datteln wurden nicht getestet. Getrocknete, entsteinte sind bis 45 g arm." }, "ge-fruit")
 };
-function wt({ item: n }) {
-  var c;
-  const { lang: s, t } = te(), a = xt[n.id], r = t.fodmap;
+function at({ item: s }) {
+  var l;
+  const { lang: i, t } = ee(), a = tt[s.id], r = t.fodmap;
   if (!a) return /* @__PURE__ */ e.jsx("p", { className: "fine", children: r.untested });
-  const l = (c = a.types) == null ? void 0 : c.map((h) => r.types[h]).join(", "), o = a.src ? kt[a.src] : null, i = (h) => {
-    const [m, p] = h.split("-").map(Number);
-    return new Intl.DateTimeFormat(s === "de" ? "de-DE" : "en-CA", { month: "long", year: "numeric" }).format(new Date(m, p - 1, 1));
+  const c = (l = a.types) == null ? void 0 : l.map((f) => r.types[f]).join(", "), o = a.src ? st[a.src] : null, n = (f) => {
+    const [m, g] = f.split("-").map(Number);
+    return new Intl.DateTimeFormat(i === "de" ? "de-DE" : "en-CA", { month: "long", year: "numeric" }).format(new Date(m, g - 1, 1));
   };
   return /* @__PURE__ */ e.jsxs("div", { className: "fodmap", children: [
     /* @__PURE__ */ e.jsxs("p", { className: "fodmap-line", children: [
       /* @__PURE__ */ e.jsx("span", { className: `pill fodmap-${a.rating}`, children: r.rating[a.rating] }),
       a.upTo != null && a.rating !== "untested" && /* @__PURE__ */ e.jsxs("span", { className: "fodmap-serve", children: [
         r.upTo(a.upTo),
-        l && a.rating !== "high" && /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
+        c && a.rating !== "high" && /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
           " · ",
-          r.above(l)
+          r.above(c)
         ] })
       ] }),
       a.at != null && /* @__PURE__ */ e.jsx("span", { className: "fodmap-serve", children: r.at(a.at) }),
-      a.rating === "high" && a.upTo == null && l && /* @__PURE__ */ e.jsx("span", { className: "fodmap-serve", children: l })
+      a.rating === "high" && a.upTo == null && c && /* @__PURE__ */ e.jsx("span", { className: "fodmap-serve", children: c })
     ] }),
-    a.note && /* @__PURE__ */ e.jsx("p", { className: "note", children: a.note[s] }),
+    a.note && /* @__PURE__ */ e.jsx("p", { className: "note", children: a.note[i] }),
     a.rating === "untested" && !a.note && /* @__PURE__ */ e.jsx("p", { className: "fine", children: r.untested }),
     o && /* @__PURE__ */ e.jsxs("p", { className: "fine", children: [
       r.source,
@@ -2552,7 +1345,7 @@ function wt({ item: n }) {
       /* @__PURE__ */ e.jsx("a", { href: o.url, target: "_blank", rel: "noopener noreferrer", children: o.label }),
       o.date && /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
         " (",
-        i(o.date),
+        n(o.date),
         ")"
       ] }),
       ". ",
@@ -2560,118 +1353,118 @@ function wt({ item: n }) {
     ] })
   ] });
 }
-function vt({ source: n, month: s }) {
-  const { t, months: a } = te();
-  return /* @__PURE__ */ e.jsx("div", { className: "strip", "aria-hidden": !0, children: a.map((r, l) => {
-    const o = fn(n, l);
-    return /* @__PURE__ */ e.jsx("div", { className: `cell ${o}${l === s ? " now" : ""}`, title: `${r}: ${t.status[o]}`, children: r[0] }, r);
+function rt({ source: s, month: i }) {
+  const { t, months: a } = ee();
+  return /* @__PURE__ */ e.jsx("div", { className: "strip", "aria-hidden": !0, children: a.map((r, c) => {
+    const o = ws(s, c);
+    return /* @__PURE__ */ e.jsx("div", { className: `cell ${o}${c === i ? " now" : ""}`, title: `${r}: ${t.status[o]}`, children: r[0] }, r);
   }) });
 }
-const jt = /* @__PURE__ */ new Set(["maple", "ramps", "fiddleheads", "pawpaw", "groundcherries", "morels", "chanterelles"]);
-function yt(n) {
-  return n.origin === "import" ? "import" : jt.has(n.id) ? "local" : "foodland";
+const nt = /* @__PURE__ */ new Set(["maple", "ramps", "fiddleheads", "pawpaw", "groundcherries", "morels", "chanterelles"]);
+function it(s) {
+  return s.origin === "import" ? "import" : nt.has(s.id) ? "local" : "foodland";
 }
-function rn(n) {
-  return n.name.replace(/\s*\(.*\)/, "").toLowerCase();
+function ss(s) {
+  return s.name.replace(/\s*\(.*\)/, "").toLowerCase();
 }
-function Mt({ base: n, month: s, pinned: t, onClose: a }) {
-  const r = te(), { t: l, mon: o, months: i } = r, c = r.item(n), { status: h, source: m } = we(c, s), p = h === "off" || h === "storage" ? Gn(c, s) : null, g = Dn(c.where);
+function ot({ base: s, month: i, pinned: t, onClose: a }) {
+  const r = ee(), { t: c, mon: o, months: n } = r, l = r.item(s), { status: f, source: m } = ke(l, i), g = f === "off" || f === "storage" ? Ms(l, i) : null, p = Ls(l.where);
   return /* @__PURE__ */ e.jsxs("div", { className: "detail", children: [
     /* @__PURE__ */ e.jsxs("div", { className: "detail-head", children: [
-      /* @__PURE__ */ e.jsx(ze, { item: c, size: 76 }),
+      /* @__PURE__ */ e.jsx(Fe, { item: l, size: 76 }),
       /* @__PURE__ */ e.jsxs("div", { children: [
-        /* @__PURE__ */ e.jsx("div", { className: "eyebrow", children: l.origin[c.origin] }),
-        /* @__PURE__ */ e.jsx("h2", { children: c.name }),
-        /* @__PURE__ */ e.jsxs("span", { className: `pill ${h}`, children: [
-          l.statusIn(l.status[h], o[s]),
-          h !== "off" && c.origin !== "local" ? ` · ${m.region}` : ""
+        /* @__PURE__ */ e.jsx("div", { className: "eyebrow", children: c.origin[l.origin] }),
+        /* @__PURE__ */ e.jsx("h2", { children: l.name }),
+        /* @__PURE__ */ e.jsxs("span", { className: `pill ${f}`, children: [
+          c.statusIn(c.status[f], o[i]),
+          f !== "off" && l.origin !== "local" ? ` · ${m.region}` : ""
         ] }),
-        p !== null && /* @__PURE__ */ e.jsx("span", { className: "next", children: l.freshAgain(i[(s + p) % 12]) })
+        g !== null && /* @__PURE__ */ e.jsx("span", { className: "next", children: c.freshAgain(n[(i + g) % 12]) })
       ] }),
-      t && /* @__PURE__ */ e.jsx("button", { className: "close", onClick: a, "aria-label": l.closeDetails, children: "×" })
+      t && /* @__PURE__ */ e.jsx("button", { className: "close", onClick: a, "aria-label": c.closeDetails, children: "×" })
     ] }),
-    /* @__PURE__ */ e.jsx("p", { className: "blurb", children: c.blurb }),
+    /* @__PURE__ */ e.jsx("p", { className: "blurb", children: l.blurb }),
     /* @__PURE__ */ e.jsxs("section", { children: [
-      /* @__PURE__ */ e.jsx("h3", { children: l.season }),
-      c.sources.map((k) => {
-        var f;
+      /* @__PURE__ */ e.jsx("h3", { children: c.season }),
+      l.sources.map((j) => {
+        var h;
         return /* @__PURE__ */ e.jsxs("div", { className: "source", children: [
           /* @__PURE__ */ e.jsxs("div", { className: "source-head", children: [
-            /* @__PURE__ */ e.jsx("strong", { children: k.region }),
+            /* @__PURE__ */ e.jsx("strong", { children: j.region }),
             /* @__PURE__ */ e.jsxs("span", { children: [
-              r.range(k.months),
-              (f = k.peak) != null && f.length ? ` · ${l.peakWord} ${r.range(k.peak)}` : ""
+              r.range(j.months),
+              (h = j.peak) != null && h.length ? ` · ${c.peakWord} ${r.range(j.peak)}` : ""
             ] })
           ] }),
-          /* @__PURE__ */ e.jsx(vt, { source: k, month: s }),
-          k.note && /* @__PURE__ */ e.jsx("p", { className: "note", children: k.note })
-        ] }, k.region);
+          /* @__PURE__ */ e.jsx(rt, { source: j, month: i }),
+          j.note && /* @__PURE__ */ e.jsx("p", { className: "note", children: j.note })
+        ] }, j.region);
       }),
       /* @__PURE__ */ e.jsxs("div", { className: "strip-key", children: [
         /* @__PURE__ */ e.jsx("span", { className: "k peak" }),
         " ",
-        l.key.peak,
+        c.key.peak,
         " ",
         /* @__PURE__ */ e.jsx("span", { className: "k season" }),
         " ",
-        l.key.season,
+        c.key.season,
         " ",
         /* @__PURE__ */ e.jsx("span", { className: "k storage" }),
         " ",
-        l.key.storage
+        c.key.storage
       ] }),
-      /* @__PURE__ */ e.jsx("p", { className: "fine", children: l.seasonSource[yt(c)] })
+      /* @__PURE__ */ e.jsx("p", { className: "fine", children: c.seasonSource[it(l)] })
     ] }),
     /* @__PURE__ */ e.jsxs("section", { className: "two", children: [
       /* @__PURE__ */ e.jsxs("div", { children: [
-        /* @__PURE__ */ e.jsx("h3", { children: l.picking }),
-        /* @__PURE__ */ e.jsx("p", { children: c.pick })
+        /* @__PURE__ */ e.jsx("h3", { children: c.picking }),
+        /* @__PURE__ */ e.jsx("p", { children: l.pick })
       ] }),
       /* @__PURE__ */ e.jsxs("div", { children: [
-        /* @__PURE__ */ e.jsx("h3", { children: l.keeping }),
-        /* @__PURE__ */ e.jsx("p", { children: c.keep })
+        /* @__PURE__ */ e.jsx("h3", { children: c.keeping }),
+        /* @__PURE__ */ e.jsx("p", { children: l.keep })
       ] })
     ] }),
     /* @__PURE__ */ e.jsxs("section", { children: [
-      /* @__PURE__ */ e.jsx("h3", { children: l.nutrition.title }),
-      /* @__PURE__ */ e.jsx(pt, { item: n })
+      /* @__PURE__ */ e.jsx("h3", { children: c.nutrition.title }),
+      /* @__PURE__ */ e.jsx(Xs, { item: s })
     ] }),
     /* @__PURE__ */ e.jsxs("section", { children: [
-      /* @__PURE__ */ e.jsx("h3", { children: l.fodmap.title }),
-      /* @__PURE__ */ e.jsx(wt, { item: n })
+      /* @__PURE__ */ e.jsx("h3", { children: c.fodmap.title }),
+      /* @__PURE__ */ e.jsx(at, { item: s })
     ] }),
     /* @__PURE__ */ e.jsxs("section", { children: [
-      /* @__PURE__ */ e.jsx("h3", { children: l.deals.title }),
-      /* @__PURE__ */ e.jsx(ht, { item: n })
+      /* @__PURE__ */ e.jsx("h3", { children: c.deals.title }),
+      /* @__PURE__ */ e.jsx(Us, { item: s })
     ] }),
     /* @__PURE__ */ e.jsxs("section", { children: [
-      /* @__PURE__ */ e.jsx("h3", { children: l.whereToLook }),
-      c.where.includes("southasian") && /* @__PURE__ */ e.jsx("p", { className: "note", children: l.southAsianNote }),
+      /* @__PURE__ */ e.jsx("h3", { children: c.whereToLook }),
+      l.where.includes("southasian") && /* @__PURE__ */ e.jsx("p", { className: "note", children: c.southAsianNote }),
       /* @__PURE__ */ e.jsxs("div", { className: "area favorites", children: [
         /* @__PURE__ */ e.jsxs("div", { className: "area-head", children: [
-          /* @__PURE__ */ e.jsx("strong", { children: l.yourStores }),
-          /* @__PURE__ */ e.jsx("a", { href: qe(rn(n), "M4P"), target: "_blank", rel: "noreferrer", children: l.flyerDeals })
+          /* @__PURE__ */ e.jsx("strong", { children: c.yourStores }),
+          /* @__PURE__ */ e.jsx("a", { href: qe(ss(s), "M4P"), target: "_blank", rel: "noreferrer", children: c.flyerDeals })
         ] }),
-        /* @__PURE__ */ e.jsx("ul", { className: "stores", children: hn.map((k) => /* @__PURE__ */ e.jsx(on, { raw: k }, k.id)) })
+        /* @__PURE__ */ e.jsx("ul", { className: "stores", children: os.map((j) => /* @__PURE__ */ e.jsx(ts, { raw: j }, j.id)) })
       ] }),
       /* @__PURE__ */ e.jsxs("details", { className: "more-stores", children: [
-        /* @__PURE__ */ e.jsx("summary", { children: l.moreStores }),
-        Pn.map(({ area: k, postal: f }) => {
-          const u = g.filter((y) => y.area === k);
-          return u.length === 0 ? null : /* @__PURE__ */ e.jsxs("div", { className: "area", children: [
+        /* @__PURE__ */ e.jsx("summary", { children: c.moreStores }),
+        As.map(({ area: j, postal: h }) => {
+          const d = p.filter((y) => y.area === j);
+          return d.length === 0 ? null : /* @__PURE__ */ e.jsxs("div", { className: "area", children: [
             /* @__PURE__ */ e.jsxs("div", { className: "area-head", children: [
-              /* @__PURE__ */ e.jsx("strong", { children: k }),
-              /* @__PURE__ */ e.jsx("a", { href: qe(rn(n), f), target: "_blank", rel: "noreferrer", children: l.flyerDeals })
+              /* @__PURE__ */ e.jsx("strong", { children: j }),
+              /* @__PURE__ */ e.jsx("a", { href: qe(ss(s), h), target: "_blank", rel: "noreferrer", children: c.flyerDeals })
             ] }),
-            /* @__PURE__ */ e.jsx("ul", { className: "stores", children: u.map((y) => /* @__PURE__ */ e.jsx(on, { raw: y }, y.id)) })
-          ] }, k);
+            /* @__PURE__ */ e.jsx("ul", { className: "stores", children: d.map((y) => /* @__PURE__ */ e.jsx(ts, { raw: y }, y.id)) })
+          ] }, j);
         })
       ] })
     ] })
   ] });
 }
-function on({ raw: n }) {
-  const s = te(), { t } = s, a = s.store(n);
+function ts({ raw: s }) {
+  const i = ee(), { t } = i, a = i.store(s);
   return /* @__PURE__ */ e.jsxs("li", { children: [
     /* @__PURE__ */ e.jsxs("div", { children: [
       /* @__PURE__ */ e.jsxs("span", { className: "store-name", children: [
@@ -2682,70 +1475,70 @@ function on({ raw: n }) {
       a.note && /* @__PURE__ */ e.jsx("span", { className: "store-note", children: a.note })
     ] }),
     /* @__PURE__ */ e.jsxs("div", { className: "store-links", children: [
-      /* @__PURE__ */ e.jsx("a", { href: On(n), target: "_blank", rel: "noreferrer", children: t.map }),
+      /* @__PURE__ */ e.jsx("a", { href: Ss(s), target: "_blank", rel: "noreferrer", children: t.map }),
       a.url && /* @__PURE__ */ e.jsx("a", { href: a.url, target: "_blank", rel: "noreferrer", children: a.urlKind === "site" ? t.website : t.flyer })
     ] })
   ] });
 }
-function je({ items: n, onPick: s }) {
-  const t = te();
-  return n.length ? /* @__PURE__ */ e.jsx("div", { className: "chips", children: n.map((a) => /* @__PURE__ */ e.jsxs("button", { className: "chip", onClick: () => s(a), children: [
-    /* @__PURE__ */ e.jsx(ze, { item: a, size: 26 }),
+function be({ items: s, onPick: i }) {
+  const t = ee();
+  return s.length ? /* @__PURE__ */ e.jsx("div", { className: "chips", children: s.map((a) => /* @__PURE__ */ e.jsxs("button", { className: "chip", onClick: () => i(a), children: [
+    /* @__PURE__ */ e.jsx(Fe, { item: a, size: 26 }),
     t.item(a).name
   ] }, a.id)) }) : /* @__PURE__ */ e.jsx("p", { className: "fine", children: t.t.nothing });
 }
-function St({ month: n, visible: s, onPick: t }) {
-  const { t: a, months: r } = te(), l = pe.filter((f) => s.has(f.id)), o = (f) => l.filter(f), i = (f, u = n) => we(f, u).status, c = (n + 1) % 12, h = o((f) => f.origin === "local" && i(f) === "peak"), m = o((f) => f.origin === "local" && i(f) === "season"), p = o((f) => f.origin === "import" && (i(f) === "peak" || i(f) === "season")), g = o((f) => f.origin === "local" && i(f) === "storage"), k = o((f) => f.origin !== "yearround" && (i(f) === "off" || i(f) === "storage") && ["peak", "season"].includes(i(f, c)));
+function lt({ month: s, visible: i, onPick: t }) {
+  const { t: a, months: r } = ee(), c = je.filter((h) => i.has(h.id)), o = (h) => c.filter(h), n = (h, d = s) => ke(h, d).status, l = (s + 1) % 12, f = o((h) => h.origin === "local" && n(h) === "peak"), m = o((h) => h.origin === "local" && n(h) === "season"), g = o((h) => h.origin === "import" && (n(h) === "peak" || n(h) === "season")), p = o((h) => h.origin === "local" && n(h) === "storage"), j = o((h) => h.origin !== "yearround" && (n(h) === "off" || n(h) === "storage") && ["peak", "season"].includes(n(h, l)));
   return /* @__PURE__ */ e.jsxs("div", { className: "overview", children: [
     /* @__PURE__ */ e.jsx("div", { className: "eyebrow", children: a.whatToBuy }),
-    /* @__PURE__ */ e.jsx("h2", { children: r[n] }),
+    /* @__PURE__ */ e.jsx("h2", { children: r[s] }),
     /* @__PURE__ */ e.jsx("p", { className: "blurb", children: a.intro }),
     /* @__PURE__ */ e.jsxs("section", { children: [
       /* @__PURE__ */ e.jsx("h3", { children: a.deals.overview }),
-      /* @__PURE__ */ e.jsx(mt, { items: l, onPick: t })
+      /* @__PURE__ */ e.jsx(Vs, { items: c, onPick: t })
     ] }),
     /* @__PURE__ */ e.jsxs("section", { children: [
       /* @__PURE__ */ e.jsx("h3", { children: a.peakLocal }),
-      /* @__PURE__ */ e.jsx(je, { items: h, onPick: t })
+      /* @__PURE__ */ e.jsx(be, { items: f, onPick: t })
     ] }),
     /* @__PURE__ */ e.jsxs("section", { children: [
       /* @__PURE__ */ e.jsx("h3", { children: a.alsoLocal }),
-      /* @__PURE__ */ e.jsx(je, { items: m, onPick: t })
+      /* @__PURE__ */ e.jsx(be, { items: m, onPick: t })
     ] }),
     /* @__PURE__ */ e.jsxs("section", { children: [
       /* @__PURE__ */ e.jsx("h3", { children: a.importsPrime }),
-      /* @__PURE__ */ e.jsx(je, { items: p, onPick: t })
+      /* @__PURE__ */ e.jsx(be, { items: g, onPick: t })
     ] }),
     /* @__PURE__ */ e.jsxs("section", { children: [
       /* @__PURE__ */ e.jsx("h3", { children: a.fromStorage }),
-      /* @__PURE__ */ e.jsx(je, { items: g, onPick: t })
+      /* @__PURE__ */ e.jsx(be, { items: p, onPick: t })
     ] }),
     /* @__PURE__ */ e.jsxs("section", { children: [
       /* @__PURE__ */ e.jsx("h3", { children: a.nutrition.stars }),
-      /* @__PURE__ */ e.jsx(bt, { items: [...h, ...m, ...p], onPick: t })
+      /* @__PURE__ */ e.jsx(et, { items: [...f, ...m, ...g], onPick: t })
     ] }),
     /* @__PURE__ */ e.jsxs("section", { children: [
-      /* @__PURE__ */ e.jsx("h3", { children: a.arriving(r[c]) }),
-      /* @__PURE__ */ e.jsx(je, { items: k, onPick: t })
+      /* @__PURE__ */ e.jsx("h3", { children: a.arriving(r[l]) }),
+      /* @__PURE__ */ e.jsx(be, { items: j, onPick: t })
     ] })
   ] });
 }
-function Ct({ item: n, pinned: s, month: t, visible: a, onPick: r, onClose: l }) {
-  return /* @__PURE__ */ e.jsx("aside", { className: `sidebar${n ? " has-item" : ""}${n && s ? " is-pinned" : ""}`, children: n ? /* @__PURE__ */ e.jsx(Mt, { base: n, month: t, pinned: s, onClose: l }, n.id) : /* @__PURE__ */ e.jsx(St, { month: t, visible: a, onPick: r }) });
+function ct({ item: s, pinned: i, month: t, visible: a, onPick: r, onClose: c }) {
+  return /* @__PURE__ */ e.jsx("aside", { className: `sidebar${s ? " has-item" : ""}${s && i ? " is-pinned" : ""}`, children: s ? /* @__PURE__ */ e.jsx(ot, { base: s, month: t, pinned: i, onClose: c }, s.id) : /* @__PURE__ */ e.jsx(lt, { month: t, visible: a, onPick: r }) });
 }
-const Ve = [
+const Te = [
   { id: "toronto", name: { de: "Toronto", en: "Toronto" }, tz: "America/Toronto", lat: 43.65, lon: -79.38 },
   { id: "seoul", name: { de: "Seoul", en: "Seoul" }, tz: "Asia/Seoul", lat: 37.57, lon: 126.98 },
   { id: "milan", name: { de: "Mailand", en: "Milan" }, tz: "Europe/Rome", lat: 45.46, lon: 9.19 }
-], It = 15 * 60 * 1e3, Mn = Ve.map((n) => n.lat).join(","), Sn = Ve.map((n) => n.lon).join(","), At = `https://api.open-meteo.com/v1/forecast?latitude=${Mn}&longitude=${Sn}&current=temperature_2m,apparent_temperature,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min,uv_index_max&forecast_days=1&timezone=auto`, $t = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${Mn}&longitude=${Sn}&current=us_aqi,uv_index&timezone=auto`;
-async function Lt() {
-  const [n, s] = await Promise.all([
-    fetch(At).then((r) => r.ok ? r.json() : Promise.reject(r.status)),
+], dt = 15 * 60 * 1e3, gs = Te.map((s) => s.lat).join(","), xs = Te.map((s) => s.lon).join(","), ut = `https://api.open-meteo.com/v1/forecast?latitude=${gs}&longitude=${xs}&current=temperature_2m,apparent_temperature,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min,uv_index_max&forecast_days=1&timezone=auto`, ft = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${gs}&longitude=${xs}&current=us_aqi,uv_index&timezone=auto`;
+async function ht() {
+  const [s, i] = await Promise.all([
+    fetch(ut).then((r) => r.ok ? r.json() : Promise.reject(r.status)),
     // air quality is a nice-to-have; weather still shows if it fails
-    fetch($t).then((r) => r.ok ? r.json() : null).catch(() => null)
-  ]), t = Array.isArray(n) ? n : [n], a = s ? Array.isArray(s) ? s : [s] : null;
-  return t.map((r, l) => {
-    var o, i, c, h;
+    fetch(ft).then((r) => r.ok ? r.json() : null).catch(() => null)
+  ]), t = Array.isArray(s) ? s : [s], a = i ? Array.isArray(i) ? i : [i] : null;
+  return t.map((r, c) => {
+    var o, n, l, f;
     return {
       temp: r.current.temperature_2m,
       feels: r.current.apparent_temperature,
@@ -2754,37 +1547,37 @@ async function Lt() {
       hi: r.daily.temperature_2m_max[0],
       lo: r.daily.temperature_2m_min[0],
       uvMax: r.daily.uv_index_max[0],
-      uv: ((i = (o = a == null ? void 0 : a[l]) == null ? void 0 : o.current) == null ? void 0 : i.uv_index) ?? null,
-      aqi: ((h = (c = a == null ? void 0 : a[l]) == null ? void 0 : c.current) == null ? void 0 : h.us_aqi) ?? null
+      uv: ((n = (o = a == null ? void 0 : a[c]) == null ? void 0 : o.current) == null ? void 0 : n.uv_index) ?? null,
+      aqi: ((f = (l = a == null ? void 0 : a[c]) == null ? void 0 : l.current) == null ? void 0 : f.us_aqi) ?? null
     };
   });
 }
-function Kt(n) {
-  return n === 0 || n === 1 ? "clear" : n === 2 ? "partly" : n === 3 ? "cloudy" : n === 45 || n === 48 ? "fog" : n >= 51 && n <= 57 ? "drizzle" : n >= 61 && n <= 67 || n >= 80 && n <= 82 ? "rain" : n >= 71 && n <= 77 || n === 85 || n === 86 ? "snow" : n >= 95 ? "storm" : "cloudy";
+function pt(s) {
+  return s === 0 || s === 1 ? "clear" : s === 2 ? "partly" : s === 3 ? "cloudy" : s === 45 || s === 48 ? "fog" : s >= 51 && s <= 57 ? "drizzle" : s >= 61 && s <= 67 || s >= 80 && s <= 82 ? "rain" : s >= 71 && s <= 77 || s === 85 || s === 86 ? "snow" : s >= 95 ? "storm" : "cloudy";
 }
-const Nt = {
+const mt = {
   de: { clear: "Klar", partly: "Teils bewölkt", cloudy: "Bewölkt", fog: "Nebel", drizzle: "Nieselregen", rain: "Regen", snow: "Schnee", storm: "Gewitter" },
   en: { clear: "Clear", partly: "Partly cloudy", cloudy: "Cloudy", fog: "Fog", drizzle: "Drizzle", rain: "Rain", snow: "Snow", storm: "Thunderstorm" }
 };
-function Ft(n, s) {
-  const t = s === "de";
-  return n <= 50 ? { label: t ? "Gut" : "Good", color: "#4f9a3a" } : n <= 100 ? { label: t ? "Mäßig" : "Moderate", color: "#d9a62a" } : n <= 150 ? { label: t ? "Ungesund für Empfindliche" : "Unhealthy for sensitive groups", color: "#e0762a" } : n <= 200 ? { label: t ? "Ungesund" : "Unhealthy", color: "#c8382e" } : n <= 300 ? { label: t ? "Sehr ungesund" : "Very unhealthy", color: "#7a3a8a" } : { label: t ? "Gefährlich" : "Hazardous", color: "#6a1a2a" };
+function gt(s, i) {
+  const t = i === "de";
+  return s <= 50 ? { label: t ? "Gut" : "Good", color: "#4f9a3a" } : s <= 100 ? { label: t ? "Mäßig" : "Moderate", color: "#d9a62a" } : s <= 150 ? { label: t ? "Ungesund für Empfindliche" : "Unhealthy for sensitive groups", color: "#e0762a" } : s <= 200 ? { label: t ? "Ungesund" : "Unhealthy", color: "#c8382e" } : s <= 300 ? { label: t ? "Sehr ungesund" : "Very unhealthy", color: "#7a3a8a" } : { label: t ? "Gefährlich" : "Hazardous", color: "#6a1a2a" };
 }
-function zt(n, s) {
-  const t = s === "de";
-  return n < 3 ? { label: t ? "Niedrig" : "Low", color: "#4f9a3a" } : n < 6 ? { label: t ? "Mäßig" : "Moderate", color: "#d9a62a" } : n < 8 ? { label: t ? "Hoch" : "High", color: "#e0762a" } : n < 11 ? { label: t ? "Sehr hoch" : "Very high", color: "#c8382e" } : { label: t ? "Extrem" : "Extreme", color: "#7a3a8a" };
+function xt(s, i) {
+  const t = i === "de";
+  return s < 3 ? { label: t ? "Niedrig" : "Low", color: "#4f9a3a" } : s < 6 ? { label: t ? "Mäßig" : "Moderate", color: "#d9a62a" } : s < 8 ? { label: t ? "Hoch" : "High", color: "#e0762a" } : s < 11 ? { label: t ? "Sehr hoch" : "Very high", color: "#c8382e" } : { label: t ? "Extrem" : "Extreme", color: "#7a3a8a" };
 }
-function Tt({ sky: n, day: s }) {
-  const t = /* @__PURE__ */ e.jsx("circle", { cx: "11", cy: "11", r: "5", fill: "#f2b632", stroke: "#a8843c", strokeWidth: "0.8" }), a = /* @__PURE__ */ e.jsx("path", { d: "M14 4.5a6.5 6.5 0 1 0 5 9.5 5.2 5.2 0 0 1-5-9.5Z", fill: "#e8dcb4", stroke: "#a8843c", strokeWidth: "0.8" }), r = (i = 0, c = "#e6e2da") => /* @__PURE__ */ e.jsx("path", { d: `M8 ${20 + i}h11a4 4 0 0 0 0-8 5.5 5.5 0 0 0-10.4-1.6A3.8 3.8 0 0 0 8 ${20 + i}Z`, fill: c, stroke: "#8a8478", strokeWidth: "0.8" }), l = (i, c) => Array.from({ length: i }, (h, m) => /* @__PURE__ */ e.jsx("line", { x1: 9 + m * 4, y1: 22, x2: 8 + m * 4, y2: 25, stroke: c, strokeWidth: "1.4", strokeLinecap: "round" }, m)), o = (() => {
-    switch (n) {
+function jt({ sky: s, day: i }) {
+  const t = /* @__PURE__ */ e.jsx("circle", { cx: "11", cy: "11", r: "5", fill: "#f2b632", stroke: "#a8843c", strokeWidth: "0.8" }), a = /* @__PURE__ */ e.jsx("path", { d: "M14 4.5a6.5 6.5 0 1 0 5 9.5 5.2 5.2 0 0 1-5-9.5Z", fill: "#e8dcb4", stroke: "#a8843c", strokeWidth: "0.8" }), r = (n = 0, l = "#e6e2da") => /* @__PURE__ */ e.jsx("path", { d: `M8 ${20 + n}h11a4 4 0 0 0 0-8 5.5 5.5 0 0 0-10.4-1.6A3.8 3.8 0 0 0 8 ${20 + n}Z`, fill: l, stroke: "#8a8478", strokeWidth: "0.8" }), c = (n, l) => Array.from({ length: n }, (f, m) => /* @__PURE__ */ e.jsx("line", { x1: 9 + m * 4, y1: 22, x2: 8 + m * 4, y2: 25, stroke: l, strokeWidth: "1.4", strokeLinecap: "round" }, m)), o = (() => {
+    switch (s) {
       case "clear":
-        return s ? /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
+        return i ? /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
           t,
-          [0, 45, 90, 135, 180, 225, 270, 315].map((i) => /* @__PURE__ */ e.jsx("line", { x1: "11", y1: "2.5", x2: "11", y2: "4.2", stroke: "#f2b632", strokeWidth: "1.4", strokeLinecap: "round", transform: `rotate(${i} 11 11)` }, i))
+          [0, 45, 90, 135, 180, 225, 270, 315].map((n) => /* @__PURE__ */ e.jsx("line", { x1: "11", y1: "2.5", x2: "11", y2: "4.2", stroke: "#f2b632", strokeWidth: "1.4", strokeLinecap: "round", transform: `rotate(${n} 11 11)` }, n))
         ] }) : a;
       case "partly":
         return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-          s ? t : a,
+          i ? t : a,
           r(2)
         ] });
       case "cloudy":
@@ -2797,17 +1590,17 @@ function Tt({ sky: n, day: s }) {
       case "drizzle":
         return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
           r(-3),
-          l(3, "#6a9ac8")
+          c(3, "#6a9ac8")
         ] });
       case "rain":
         return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
           r(-3, "#c9c4ba"),
-          l(4, "#3f7ab8")
+          c(4, "#3f7ab8")
         ] });
       case "snow":
         return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
           r(-3),
-          [9, 13, 17].map((i) => /* @__PURE__ */ e.jsx("circle", { cx: i, cy: 23.5, r: "1.3", fill: "#fff", stroke: "#8aa4b8", strokeWidth: "0.6" }, i))
+          [9, 13, 17].map((n) => /* @__PURE__ */ e.jsx("circle", { cx: n, cy: 23.5, r: "1.3", fill: "#fff", stroke: "#8aa4b8", strokeWidth: "0.6" }, n))
         ] });
       case "storm":
         return /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
@@ -2818,449 +1611,414 @@ function Tt({ sky: n, day: s }) {
   })();
   return /* @__PURE__ */ e.jsx("svg", { viewBox: "0 0 28 28", width: "34", height: "34", "aria-hidden": !0, children: o });
 }
-function Wt(n = 15e3) {
-  const [s, t] = v.useState(() => /* @__PURE__ */ new Date());
-  return v.useEffect(() => {
-    const a = setInterval(() => t(/* @__PURE__ */ new Date()), n);
+function vt(s = 15e3) {
+  const [i, t] = k.useState(() => /* @__PURE__ */ new Date());
+  return k.useEffect(() => {
+    const a = setInterval(() => t(/* @__PURE__ */ new Date()), s);
     return () => clearInterval(a);
-  }, [n]), s;
+  }, [s]), i;
 }
-function Bt() {
-  const [n, s] = v.useState(null), [t, a] = v.useState(!1);
-  return v.useEffect(() => {
+function bt() {
+  const [s, i] = k.useState(null), [t, a] = k.useState(!1);
+  return k.useEffect(() => {
     let r = !0;
-    const l = () => Lt().then((i) => {
-      r && (s(i), a(!1));
+    const c = () => ht().then((n) => {
+      r && (i(n), a(!1));
     }).catch(() => r && a(!0));
-    l();
-    const o = setInterval(l, It);
+    c();
+    const o = setInterval(c, dt);
     return () => {
       r = !1, clearInterval(o);
     };
-  }, []), { data: n, failed: t };
+  }, []), { data: s, failed: t };
 }
-const Dt = { toronto: "tl", seoul: "tr", milan: "br" }, Pt = 600;
-function Ot() {
-  const { lang: n, t: s } = te(), t = Wt(), { data: a, failed: r } = Bt(), [l, o] = v.useState(null), [i, c] = v.useState(null);
-  v.useEffect(() => {
-    const g = i == null ? void 0 : i.parentElement, k = g == null ? void 0 : g.querySelector("svg.wheel");
-    if (!g || !k) return;
-    const f = () => {
-      const y = k.getBoundingClientRect(), w = g.getBoundingClientRect(), $ = Math.min(y.width, y.height);
-      o({ left: y.left - w.left + (y.width - $) / 2, top: y.top - w.top + (y.height - $) / 2, size: $ });
+const yt = { toronto: "tl", seoul: "tr", milan: "br" }, kt = 600;
+function Mt() {
+  const { lang: s, t: i } = ee(), t = vt(), { data: a, failed: r } = bt(), [c, o] = k.useState(null), [n, l] = k.useState(null);
+  k.useEffect(() => {
+    const p = n == null ? void 0 : n.parentElement, j = p == null ? void 0 : p.querySelector("svg.wheel");
+    if (!p || !j) return;
+    const h = () => {
+      const y = j.getBoundingClientRect(), b = p.getBoundingClientRect(), N = Math.min(y.width, y.height);
+      o({ left: y.left - b.left + (y.width - N) / 2, top: y.top - b.top + (y.height - N) / 2, size: N });
     };
-    f();
-    const u = new ResizeObserver(f);
-    return u.observe(g), u.observe(k), () => u.disconnect();
-  }, [i]);
-  const h = n === "de" ? "de-DE" : "en-CA", m = !!l && l.size >= Pt, p = (g, k) => {
-    const f = new Intl.DateTimeFormat(h, { hour: "2-digit", minute: "2-digit", timeZone: g.tz }).format(t), u = a == null ? void 0 : a[k], y = u ? Kt(u.code) : null, w = (u == null ? void 0 : u.aqi) != null ? Ft(u.aqi, n) : null, $ = u ? zt(Math.round(Math.max(u.uv ?? 0, u.uvMax)), n) : null, L = u ? `${g.name[n]} · ${s.world.feels} ${Math.round(u.feels)}° · ↑${Math.round(u.hi)}° ↓${Math.round(u.lo)}°` + (u.aqi != null && w ? ` · AQI ${Math.round(u.aqi)} (${w.label})` : "") + ($ ? ` · UV ${u.uv != null ? Math.round(u.uv) : "–"}, ${s.world.uvMax} ${Math.round(u.uvMax)} (${$.label})` : "") : g.name[n];
-    return /* @__PURE__ */ e.jsxs("div", { className: `wx-city${m ? ` wx-${Dt[g.id]}` : ""}`, title: L, children: [
+    h();
+    const d = new ResizeObserver(h);
+    return d.observe(p), d.observe(j), () => d.disconnect();
+  }, [n]);
+  const f = s === "de" ? "de-DE" : "en-CA", m = !!c && c.size >= kt, g = (p, j) => {
+    const h = new Intl.DateTimeFormat(f, { hour: "2-digit", minute: "2-digit", timeZone: p.tz }).format(t), d = a == null ? void 0 : a[j], y = d ? pt(d.code) : null, b = (d == null ? void 0 : d.aqi) != null ? gt(d.aqi, s) : null, N = d ? xt(Math.round(Math.max(d.uv ?? 0, d.uvMax)), s) : null, L = d ? `${p.name[s]} · ${i.world.feels} ${Math.round(d.feels)}° · ↑${Math.round(d.hi)}° ↓${Math.round(d.lo)}°` + (d.aqi != null && b ? ` · AQI ${Math.round(d.aqi)} (${b.label})` : "") + (N ? ` · UV ${d.uv != null ? Math.round(d.uv) : "–"}, ${i.world.uvMax} ${Math.round(d.uvMax)} (${N.label})` : "") : p.name[s];
+    return /* @__PURE__ */ e.jsxs("div", { className: `wx-city${m ? ` wx-${yt[p.id]}` : ""}`, title: L, children: [
       /* @__PURE__ */ e.jsxs("div", { className: "wx-head", children: [
-        /* @__PURE__ */ e.jsx("span", { className: "wx-name", children: g.name[n] }),
-        /* @__PURE__ */ e.jsx("span", { className: "wx-time", children: f })
+        /* @__PURE__ */ e.jsx("span", { className: "wx-name", children: p.name[s] }),
+        /* @__PURE__ */ e.jsx("span", { className: "wx-time", children: h })
       ] }),
-      u && y ? /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
+      d && y ? /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
         /* @__PURE__ */ e.jsxs("div", { className: "wx-now", children: [
-          /* @__PURE__ */ e.jsx(Tt, { sky: y, day: u.isDay }),
+          /* @__PURE__ */ e.jsx(jt, { sky: y, day: d.isDay }),
           /* @__PURE__ */ e.jsxs("span", { className: "wx-temp", children: [
-            Math.round(u.temp),
+            Math.round(d.temp),
             "°"
           ] }),
-          /* @__PURE__ */ e.jsx("span", { className: "wx-sky", children: Nt[n][y] })
+          /* @__PURE__ */ e.jsx("span", { className: "wx-sky", children: mt[s][y] })
         ] }),
         /* @__PURE__ */ e.jsxs("div", { className: "wx-air", children: [
-          w && u.aqi != null && /* @__PURE__ */ e.jsxs("span", { children: [
-            /* @__PURE__ */ e.jsx("i", { style: { background: w.color } }),
+          b && d.aqi != null && /* @__PURE__ */ e.jsxs("span", { children: [
+            /* @__PURE__ */ e.jsx("i", { style: { background: b.color } }),
             "AQI ",
-            Math.round(u.aqi)
+            Math.round(d.aqi)
           ] }),
-          $ && /* @__PURE__ */ e.jsxs("span", { children: [
-            /* @__PURE__ */ e.jsx("i", { style: { background: $.color } }),
+          N && /* @__PURE__ */ e.jsxs("span", { children: [
+            /* @__PURE__ */ e.jsx("i", { style: { background: N.color } }),
             "UV ",
-            u.uv != null ? Math.round(u.uv) : "–"
+            d.uv != null ? Math.round(d.uv) : "–"
           ] })
         ] })
-      ] }) : /* @__PURE__ */ e.jsx("div", { className: "wx-air", children: r ? s.world.unavailable : s.world.loading })
-    ] }, g.id);
+      ] }) : /* @__PURE__ */ e.jsx("div", { className: "wx-air", children: r ? i.world.unavailable : i.world.loading })
+    ] }, p.id);
   };
   return /* @__PURE__ */ e.jsx(
     "div",
     {
-      ref: c,
+      ref: l,
       className: m ? "wx-box" : "wx-row",
-      style: m && l ? { left: l.left, top: l.top, width: l.size, height: l.size } : void 0,
-      "aria-label": s.world.title,
+      style: m && c ? { left: c.left, top: c.top, width: c.size, height: c.size } : void 0,
+      "aria-label": i.world.title,
       role: "group",
-      children: Ve.map(p)
+      children: Te.map(g)
     }
   );
 }
-const Q = Math.PI / 180, Et = 864e5, Gt = 2440588, Rt = 2451545, Ne = Q * 23.4397, Cn = (n) => n.valueOf() / Et - 0.5 + Gt - Rt, In = (n, s) => Math.atan2(Math.sin(n) * Math.cos(Ne) - Math.tan(s) * Math.sin(Ne), Math.cos(n)), An = (n, s) => Math.asin(Math.sin(s) * Math.cos(Ne) + Math.cos(s) * Math.sin(Ne) * Math.sin(n)), $n = (n, s, t) => Math.atan2(Math.sin(n), Math.cos(n) * Math.sin(s) - Math.tan(t) * Math.cos(s)), Ln = (n, s, t) => Math.asin(Math.sin(s) * Math.sin(t) + Math.cos(s) * Math.cos(t) * Math.cos(n)), Kn = (n, s) => Q * (280.16 + 360.9856235 * n) - s;
-function Nn(n) {
-  const s = Q * (357.5291 + 0.98560028 * n), t = Q * (1.9148 * Math.sin(s) + 0.02 * Math.sin(2 * s) + 3e-4 * Math.sin(3 * s)), a = s + t + Q * 102.9372 + Math.PI;
-  return { dec: An(a, 0), ra: In(a, 0) };
-}
-function Zt(n) {
-  const s = Q * (218.316 + 13.176396 * n), t = Q * (134.963 + 13.064993 * n), a = Q * (93.272 + 13.22935 * n), r = s + Q * 6.289 * Math.sin(t), l = Q * 5.128 * Math.sin(a);
-  return { ra: In(r, l), dec: An(r, l), dist: 385001 - 20905 * Math.cos(t) };
-}
-function ln(n, s, t) {
-  const a = Q * 79.38, r = Q * s, l = Cn(n), o = Nn(l), i = Kn(l, a) - o.ra;
-  return { altitude: Ln(i, r, o.dec) / Q, azimuth: $n(i, r, o.dec) / Q };
-}
-function Fe(n, s, t) {
-  const a = Q * 79.38, r = Q * s, l = Cn(n), o = Zt(l), i = Kn(l, a) - o.ra;
-  let c = Ln(i, r, o.dec);
-  c > 0 && (c += 2967e-7 / Math.tan(c + 312536e-8 / (c + 0.08901179)));
-  const h = Math.atan2(Math.sin(i), Math.tan(r) * Math.cos(o.dec) - Math.sin(o.dec) * Math.cos(i)), m = Nn(l), p = 149598e3, g = Math.acos(Math.sin(m.dec) * Math.sin(o.dec) + Math.cos(m.dec) * Math.cos(o.dec) * Math.cos(m.ra - o.ra)), k = Math.atan2(p * Math.sin(g), o.dist - p * Math.cos(g)), f = Math.atan2(
-    Math.cos(m.dec) * Math.sin(m.ra - o.ra),
-    Math.sin(m.dec) * Math.cos(o.dec) - Math.cos(m.dec) * Math.sin(o.dec) * Math.cos(m.ra - o.ra)
-  );
+const he = 43.65, pe = -79.38, wt = 30, Ct = 15 * 60 * 1e3, It = `https://api.open-meteo.com/v1/forecast?latitude=${he}&longitude=${pe}&current=weather_code,cloud_cover,rain,showers,snowfall,wind_speed_10m,wind_direction_10m&timezone=auto`, as = 446, M = 540, Ie = 493;
+async function $t() {
+  const s = await fetch(It);
+  if (!s.ok) throw new Error(String(s.status));
+  const i = (await s.json()).current;
   return {
-    altitude: c / Q,
-    azimuth: $n(i, r, o.dec) / Q,
-    fraction: (1 + Math.cos(k)) / 2,
-    phase: 0.5 + 0.5 * k * (f < 0 ? -1 : 1) / Math.PI,
-    // Measured from the zenith, eastward. Facing south, east is to the left,
-    // so on screen that is counter-clockwise: negate for canvas rotation.
-    limbAngle: -(f - h)
+    code: i.weather_code,
+    cloud: i.cloud_cover,
+    rain: (i.rain ?? 0) + (i.showers ?? 0),
+    snow: i.snowfall ?? 0,
+    windSpeed: i.wind_speed_10m,
+    windDir: i.wind_direction_10m
   };
 }
-function Ht(n) {
-  const s = (n % 1 + 1) % 1;
-  return s < 0.03 || s > 0.97 ? "new" : s < 0.22 ? "waxingCrescent" : s < 0.28 ? "firstQuarter" : s < 0.47 ? "waxingGibbous" : s < 0.53 ? "full" : s < 0.72 ? "waningGibbous" : s < 0.78 ? "lastQuarter" : "waningCrescent";
-}
-const ge = 43.65, Qt = -79.38, _t = 30, Vt = 15 * 60 * 1e3, Ut = `https://api.open-meteo.com/v1/forecast?latitude=${ge}&longitude=${Qt}&current=weather_code,cloud_cover,rain,showers,snowfall,wind_speed_10m,wind_direction_10m&timezone=auto`, cn = 446, M = 540, Ie = 493;
-async function qt() {
-  const n = await fetch(Ut);
-  if (!n.ok) throw new Error(String(n.status));
-  const s = (await n.json()).current;
-  return {
-    code: s.weather_code,
-    cloud: s.cloud_cover,
-    rain: (s.rain ?? 0) + (s.showers ?? 0),
-    snow: s.snowfall ?? 0,
-    windSpeed: s.wind_speed_10m,
-    windDir: s.wind_direction_10m
-  };
-}
-const A = (n) => [parseInt(n.slice(1, 3), 16), parseInt(n.slice(3, 5), 16), parseInt(n.slice(5, 7), 16)], J = (n, s, t) => [n[0] + (s[0] - n[0]) * t, n[1] + (s[1] - n[1]) * t, n[2] + (s[2] - n[2]) * t], ie = (n, s = 1) => `rgba(${n[0] | 0},${n[1] | 0},${n[2] | 0},${s})`, X = (n, s = 0, t = 1) => Math.max(s, Math.min(t, n)), de = [
-  [-18, A("#070d22"), A("#121d3a")],
-  [-10, A("#121c40"), A("#3a3560")],
-  [-4, A("#2c3a72"), A("#c07068")],
-  [1, A("#48609c"), A("#f0a46c")],
-  [8, A("#5a88c6"), A("#f3cf9a")],
-  [20, A("#4f8ed6"), A("#bcdaf0")],
-  [60, A("#3f84d4"), A("#b0d4f0")]
+const $ = (s) => [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16)], U = (s, i, t) => [s[0] + (i[0] - s[0]) * t, s[1] + (i[1] - s[1]) * t, s[2] + (i[2] - s[2]) * t], re = (s, i = 1) => `rgba(${s[0] | 0},${s[1] | 0},${s[2] | 0},${i})`, Y = (s, i = 0, t = 1) => Math.max(i, Math.min(t, s)), ce = [
+  [-18, $("#070d22"), $("#121d3a")],
+  [-10, $("#121c40"), $("#3a3560")],
+  [-4, $("#2c3a72"), $("#c07068")],
+  [1, $("#48609c"), $("#f0a46c")],
+  [8, $("#5a88c6"), $("#f3cf9a")],
+  [20, $("#4f8ed6"), $("#bcdaf0")],
+  [60, $("#3f84d4"), $("#b0d4f0")]
 ];
-function Jt(n) {
-  if (n <= de[0][0]) return [de[0][1], de[0][2]];
-  for (let t = 1; t < de.length; t++) {
-    const [a, r, l] = de[t], [o, i, c] = de[t - 1];
-    if (n <= a) {
-      const h = (n - o) / (a - o);
-      return [J(i, r, h), J(c, l, h)];
+function Nt(s) {
+  if (s <= ce[0][0]) return [ce[0][1], ce[0][2]];
+  for (let t = 1; t < ce.length; t++) {
+    const [a, r, c] = ce[t], [o, n, l] = ce[t - 1];
+    if (s <= a) {
+      const f = (s - o) / (a - o);
+      return [U(n, r, f), U(l, c, f)];
     }
   }
-  const s = de[de.length - 1];
-  return [s[1], s[2]];
+  const i = ce[ce.length - 1];
+  return [i[1], i[2]];
 }
-function Yt(n) {
-  return n <= 3 ? n <= 1 ? "clear" : "cloudy" : n === 45 || n === 48 ? "fog" : n >= 51 && n <= 57 ? "drizzle" : n >= 61 && n <= 67 || n >= 80 && n <= 82 ? "rain" : n >= 71 && n <= 77 || n === 85 || n === 86 ? "snow" : n >= 95 ? "storm" : "cloudy";
+function Lt(s) {
+  return s <= 3 ? s <= 1 ? "clear" : "cloudy" : s === 45 || s === 48 ? "fog" : s >= 51 && s <= 57 ? "drizzle" : s >= 61 && s <= 67 || s >= 80 && s <= 82 ? "rain" : s >= 71 && s <= 77 || s === 85 || s === 86 ? "snow" : s >= 95 ? "storm" : "cloudy";
 }
-function Ze(n) {
-  let s = n >>> 0;
+function Qe(s) {
+  let i = s >>> 0;
   return () => {
-    s = s + 1831565813 >>> 0;
-    let t = s;
+    i = i + 1831565813 >>> 0;
+    let t = i;
     return t = Math.imul(t ^ t >>> 15, t | 1), t ^= t + Math.imul(t ^ t >>> 7, t | 61), ((t ^ t >>> 14) >>> 0) / 4294967296;
   };
 }
-function un(n, s) {
-  const t = n * Math.PI / 180, a = s * Math.PI / 180;
+function rs(s, i) {
+  const t = s * Math.PI / 180, a = i * Math.PI / 180;
   return Math.atan2(Math.sin(t), Math.sin(a) * Math.cos(t));
 }
-const Xt = (n) => X(0.22 + (n + 4) / 5 * 0.78, 0.22, 1);
-function es(n, s) {
-  const t = Ze(s);
-  return Array.from({ length: n }, (a, r) => {
-    const l = 0.8 + t() * 0.7, o = Array.from({ length: 5 + Math.floor(t() * 4) }, (i, c) => ({
-      dx: (c - 3) * 22 * l + (t() - 0.5) * 14,
-      dy: -Math.abs((t() - 0.3) * 18 * l),
-      r: (18 + t() * 16) * l
+const At = (s) => Y(0.22 + (s + 4) / 5 * 0.78, 0.22, 1);
+function St(s, i) {
+  const t = Qe(i);
+  return Array.from({ length: s }, (a, r) => {
+    const c = 0.8 + t() * 0.7, o = Array.from({ length: 5 + Math.floor(t() * 4) }, (n, l) => ({
+      dx: (l - 3) * 22 * c + (t() - 0.5) * 14,
+      dy: -Math.abs((t() - 0.3) * 18 * c),
+      r: (18 + t() * 16) * c
     }));
-    return { x: -M + (r + t() * 0.7) / Math.max(1, n) * M * 2, y: -M + 40 + t() * (M * 1.4), s: l, puffs: o };
+    return { x: -M + (r + t() * 0.7) / Math.max(1, s) * M * 2, y: -M + 40 + t() * (M * 1.4), s: c, puffs: o };
   });
 }
-const Ue = "#a8843c", ns = "#e8c878";
-function ts(n, s) {
-  n.fillStyle = "rgba(20,12,0,0.28)", n.beginPath(), n.ellipse(3, 6, s, s * 0.96, 0, 0, Math.PI * 2), n.fill();
+const ze = "#a8843c", Ft = "#e8c878";
+function Wt(s, i) {
+  s.fillStyle = "rgba(20,12,0,0.28)", s.beginPath(), s.ellipse(3, 6, i, i * 0.96, 0, 0, Math.PI * 2), s.fill();
 }
-function Fn(n, s) {
-  n.fillStyle = "rgba(255,255,255,0.55)", n.beginPath(), n.ellipse(-s * 0.38, -s * 0.42, s * 0.32, s * 0.16, -0.6, 0, Math.PI * 2), n.fill(), n.fillStyle = "rgba(255,255,255,0.5)", n.beginPath(), n.arc(-s * 0.05, -s * 0.62, s * 0.07, 0, Math.PI * 2), n.fill();
+function js(s, i) {
+  s.fillStyle = "rgba(255,255,255,0.55)", s.beginPath(), s.ellipse(-i * 0.38, -i * 0.42, i * 0.32, i * 0.16, -0.6, 0, Math.PI * 2), s.fill(), s.fillStyle = "rgba(255,255,255,0.5)", s.beginPath(), s.arc(-i * 0.05, -i * 0.62, i * 0.07, 0, Math.PI * 2), s.fill();
 }
-function ss(n, s) {
-  n.lineWidth = 3.4, n.strokeStyle = Ue, n.beginPath(), n.arc(0, 0, s, 0, Math.PI * 2), n.stroke(), n.lineWidth = 1.2, n.strokeStyle = ns, n.beginPath(), n.arc(0, 0, s - 0.6, Math.PI * 1.05, Math.PI * 1.65), n.stroke();
+function Bt(s, i) {
+  s.lineWidth = 3.4, s.strokeStyle = ze, s.beginPath(), s.arc(0, 0, i, 0, Math.PI * 2), s.stroke(), s.lineWidth = 1.2, s.strokeStyle = Ft, s.beginPath(), s.arc(0, 0, i - 0.6, Math.PI * 1.05, Math.PI * 1.65), s.stroke();
 }
-function as(n, s, t, a, r, l, o) {
-  n.save(), n.translate(s, t), n.globalAlpha = l, n.save(), n.rotate(o);
-  for (let c = 0; c < 16; c++) {
-    const h = c % 2 === 0, m = c / 16 * Math.PI * 2, p = a + (h ? 22 : 12), g = h ? 0.16 : 0.12;
-    n.beginPath(), n.moveTo(Math.cos(m - g) * (a + 3), Math.sin(m - g) * (a + 3)), n.lineTo(Math.cos(m) * p, Math.sin(m) * p), n.lineTo(Math.cos(m + g) * (a + 3), Math.sin(m + g) * (a + 3)), n.closePath(), n.fillStyle = ie(J(A("#f6c14a"), A("#f08a3c"), r * 0.8)), n.fill(), n.lineWidth = 1.6, n.strokeStyle = Ue, n.stroke();
+function Pt(s, i, t, a, r, c, o) {
+  s.save(), s.translate(i, t), s.globalAlpha = c, s.save(), s.rotate(o);
+  for (let l = 0; l < 16; l++) {
+    const f = l % 2 === 0, m = l / 16 * Math.PI * 2, g = a + (f ? 22 : 12), p = f ? 0.16 : 0.12;
+    s.beginPath(), s.moveTo(Math.cos(m - p) * (a + 3), Math.sin(m - p) * (a + 3)), s.lineTo(Math.cos(m) * g, Math.sin(m) * g), s.lineTo(Math.cos(m + p) * (a + 3), Math.sin(m + p) * (a + 3)), s.closePath(), s.fillStyle = re(U($("#f6c14a"), $("#f08a3c"), r * 0.8)), s.fill(), s.lineWidth = 1.6, s.strokeStyle = ze, s.stroke();
   }
-  n.restore(), ts(n, a);
-  const i = n.createRadialGradient(-a * 0.3, -a * 0.35, a * 0.1, 0, 0, a);
-  i.addColorStop(0, ie(J(A("#fff2b8"), A("#ffd08a"), r))), i.addColorStop(0.6, ie(J(A("#f8c548"), A("#f59a40"), r))), i.addColorStop(1, ie(J(A("#e8a020"), A("#d8642a"), r))), n.fillStyle = i, n.beginPath(), n.arc(0, 0, a, 0, Math.PI * 2), n.fill(), Fn(n, a), ss(n, a), n.restore();
+  s.restore(), Wt(s, a);
+  const n = s.createRadialGradient(-a * 0.3, -a * 0.35, a * 0.1, 0, 0, a);
+  n.addColorStop(0, re(U($("#fff2b8"), $("#ffd08a"), r))), n.addColorStop(0.6, re(U($("#f8c548"), $("#f59a40"), r))), n.addColorStop(1, re(U($("#e8a020"), $("#d8642a"), r))), s.fillStyle = n, s.beginPath(), s.arc(0, 0, a, 0, Math.PI * 2), s.fill(), js(s, a), Bt(s, a), s.restore();
 }
-const rs = [
+const Dt = [
   [0.32, -0.28, 0.17],
   [-0.12, 0.34, 0.13],
   [0.42, 0.3, 0.09],
   [-0.38, -0.05, 0.1],
   [0.05, -0.02, 0.07]
 ];
-function is(n, s, t, a, r, l, o, i) {
-  if (n.save(), n.translate(s, t), n.globalAlpha = o, i > 0) {
-    const c = n.createRadialGradient(0, 0, a, 0, 0, a * 4);
-    c.addColorStop(0, `rgba(240,232,205,${0.32 * i * Math.max(0.25, r)})`), c.addColorStop(1, "rgba(240,232,205,0)"), n.fillStyle = c, n.beginPath(), n.arc(0, 0, a * 4, 0, Math.PI * 2), n.fill();
+function Et(s, i, t, a, r, c, o, n) {
+  if (s.save(), s.translate(i, t), s.globalAlpha = o, n > 0) {
+    const l = s.createRadialGradient(0, 0, a, 0, 0, a * 4);
+    l.addColorStop(0, `rgba(240,232,205,${0.32 * n * Math.max(0.25, r)})`), l.addColorStop(1, "rgba(240,232,205,0)"), s.fillStyle = l, s.beginPath(), s.arc(0, 0, a * 4, 0, Math.PI * 2), s.fill();
   }
-  if (n.fillStyle = "rgba(232,224,196,0.14)", n.beginPath(), n.arc(0, 0, a, 0, Math.PI * 2), n.fill(), n.lineWidth = 1, n.strokeStyle = "rgba(168,132,60,0.45)", n.stroke(), r > 0.02) {
-    n.rotate(l);
-    const c = a * (1 - 2 * r), h = () => {
-      n.beginPath(), n.arc(0, 0, a, -Math.PI / 2, Math.PI / 2), n.ellipse(0, 0, Math.max(0.5, Math.abs(c)), a, 0, Math.PI / 2, -Math.PI / 2, c > 0), n.closePath();
+  if (s.fillStyle = "rgba(232,224,196,0.14)", s.beginPath(), s.arc(0, 0, a, 0, Math.PI * 2), s.fill(), s.lineWidth = 1, s.strokeStyle = "rgba(168,132,60,0.45)", s.stroke(), r > 0.02) {
+    s.rotate(c);
+    const l = a * (1 - 2 * r), f = () => {
+      s.beginPath(), s.arc(0, 0, a, -Math.PI / 2, Math.PI / 2), s.ellipse(0, 0, Math.max(0.5, Math.abs(l)), a, 0, Math.PI / 2, -Math.PI / 2, l > 0), s.closePath();
     };
-    n.save(), n.translate(2.5, 5), h(), n.fillStyle = "rgba(20,12,0,0.25)", n.fill(), n.restore(), h(), n.save(), n.clip(), n.rotate(-l);
-    const m = n.createRadialGradient(-a * 0.3, -a * 0.35, a * 0.1, 0, 0, a);
-    m.addColorStop(0, "#fffbea"), m.addColorStop(1, "#e8d9a6"), n.fillStyle = m, n.fillRect(-a, -a, a * 2, a * 2);
-    for (const [p, g, k] of rs)
-      n.fillStyle = "rgba(176,156,104,0.35)", n.beginPath(), n.arc(p * a, g * a, k * a, 0, Math.PI * 2), n.fill();
-    Fn(n, a), n.restore(), h(), n.lineJoin = "round", n.lineWidth = 3, n.strokeStyle = Ue, n.stroke();
+    s.save(), s.translate(2.5, 5), f(), s.fillStyle = "rgba(20,12,0,0.25)", s.fill(), s.restore(), f(), s.save(), s.clip(), s.rotate(-c);
+    const m = s.createRadialGradient(-a * 0.3, -a * 0.35, a * 0.1, 0, 0, a);
+    m.addColorStop(0, "#fffbea"), m.addColorStop(1, "#e8d9a6"), s.fillStyle = m, s.fillRect(-a, -a, a * 2, a * 2);
+    for (const [g, p, j] of Dt)
+      s.fillStyle = "rgba(176,156,104,0.35)", s.beginPath(), s.arc(g * a, p * a, j * a, 0, Math.PI * 2), s.fill();
+    js(s, a), s.restore(), f(), s.lineJoin = "round", s.lineWidth = 3, s.strokeStyle = ze, s.stroke();
   }
-  n.restore();
+  s.restore();
 }
-const dn = NaN, os = Date.now(), xe = () => new Date(Number.isNaN(dn) ? Date.now() : dn + (Date.now() - os));
-function ls() {
-  const [n, s] = v.useState(() => Fe(xe(), ge));
-  return v.useEffect(() => {
-    const t = setInterval(() => s(Fe(xe(), ge)), 6e5);
+const ns = NaN, Kt = Date.now(), xe = () => new Date(Number.isNaN(ns) ? Date.now() : ns + (Date.now() - Kt));
+function Zt() {
+  const [s, i] = k.useState(() => Ae(xe(), he, pe));
+  return k.useEffect(() => {
+    const t = setInterval(() => i(Ae(xe(), he, pe)), 6e5);
     return () => clearInterval(t);
-  }, []), n;
+  }, []), s;
 }
-function cs() {
-  const n = v.useRef(null), s = v.useRef(null);
-  return v.useEffect(() => {
+function Ot() {
+  const s = k.useRef(null), i = k.useRef(null);
+  return k.useEffect(() => {
     let t = !0;
-    const a = () => qt().then((l) => t && (s.current = l)).catch(() => {
+    const a = () => $t().then((c) => t && (i.current = c)).catch(() => {
     });
     a();
-    const r = setInterval(a, Vt);
+    const r = setInterval(a, Ct);
     return () => {
       t = !1, clearInterval(r);
     };
-  }, []), v.useEffect(() => {
-    var Y;
-    const t = n.current, a = t == null ? void 0 : t.parentElement;
+  }, []), k.useEffect(() => {
+    var V;
+    const t = s.current, a = t == null ? void 0 : t.parentElement;
     if (!t || !a) return;
     const r = t.getContext("2d");
     if (!r) return;
-    const l = !!((Y = window.matchMedia) != null && Y.call(window, "(prefers-reduced-motion: reduce)").matches);
-    let o = 600, i = 1;
-    const c = () => {
+    const c = !!((V = window.matchMedia) != null && V.call(window, "(prefers-reduced-motion: reduce)").matches);
+    let o = 600, n = 1;
+    const l = () => {
       const F = a.querySelector("svg.wheel");
       if (!F) return;
-      const O = F.getBoundingClientRect(), Z = a.getBoundingClientRect();
-      i = Math.min(window.devicePixelRatio || 1, 2), o = Math.max(100, Math.round(Math.min(O.width, O.height))), t.style.left = `${O.left - Z.left + (O.width - o) / 2}px`, t.style.top = `${O.top - Z.top + (O.height - o) / 2}px`, t.style.width = t.style.height = `${o}px`, t.width = t.height = Math.round(o * i);
+      const Z = F.getBoundingClientRect(), _ = a.getBoundingClientRect();
+      n = Math.min(window.devicePixelRatio || 1, 2), o = Math.max(100, Math.round(Math.min(Z.width, Z.height))), t.style.left = `${Z.left - _.left + (Z.width - o) / 2}px`, t.style.top = `${Z.top - _.top + (Z.height - o) / 2}px`, t.style.width = t.style.height = `${o}px`, t.width = t.height = Math.round(o * n);
     };
-    c();
-    const h = new ResizeObserver(c);
-    h.observe(a);
+    l();
+    const f = new ResizeObserver(l);
+    f.observe(a);
     const m = a.querySelector("svg.wheel");
-    m && h.observe(m);
-    const p = Ze(7), g = Array.from({ length: 160 }, () => {
-      const F = p() * Math.PI * 2, O = cn + 8 + p() * (M - cn - 12);
-      return { x: Math.cos(F) * O, y: Math.sin(F) * O, r: 0.8 + p() * 1.6, p: p() * 6.28 };
-    }), k = Ze(11), f = Array.from({ length: 360 }, () => ({ x: k(), y: k(), v: 0.8 + k() * 0.4, p: k() * 6.28 }));
-    let u = [], y = -1, w = 0, $ = performance.now() + 8e3, L = null, G = performance.now() + 4e4 + Math.random() * 9e4, b = { at: -1 / 0, sun: ln(xe(), ge), moon: Fe(xe(), ge) }, C = 0, B = 0, T = performance.now();
+    m && f.observe(m);
+    const g = Qe(7), p = Array.from({ length: 160 }, () => {
+      const F = g() * Math.PI * 2, Z = as + 8 + g() * (M - as - 12);
+      return { x: Math.cos(F) * Z, y: Math.sin(F) * Z, r: 0.8 + g() * 1.6, p: g() * 6.28 };
+    }), j = Qe(11), h = Array.from({ length: 360 }, () => ({ x: j(), y: j(), v: 0.8 + j() * 0.4, p: j() * 6.28 }));
+    let d = [], y = -1, b = 0, N = performance.now() + 8e3, L = null, Q = performance.now() + 4e4 + Math.random() * 9e4, x = { at: -1 / 0, sun: Ge(xe(), he, pe), moon: Ae(xe(), he, pe) }, C = 0, D = 0, B = performance.now();
     const I = (F) => {
-      if (C = requestAnimationFrame(I), F - B < 1e3 / (l ? 0.02 : _t)) return;
-      const O = Math.min(0.1, (F - T) / 1e3);
-      B = F, T = F;
-      const Z = l ? 0 : F / 1e3;
-      F - b.at > 3e4 && (b = { at: F, sun: ln(xe(), ge), moon: Fe(xe(), ge) });
-      const { sun: E, moon: Te } = b, H = s.current, _ = H ? Yt(H.code) : "clear", ee = H ? X(H.cloud / 100) : 0, le = _ === "rain" || _ === "drizzle" || _ === "snow" || _ === "storm", ce = X(ee * (le ? 0.97 : _ === "fog" ? 0.9 : 0.6)), x = X((-E.altitude - 3) / 12), ne = o * i / (M * 2);
-      r.setTransform(ne, 0, 0, ne, o * i / 2, o * i / 2), r.clearRect(-M, -M, M * 2, M * 2), r.save(), r.beginPath(), r.arc(0, 0, M, 0, Math.PI * 2), r.clip();
-      let [he, be] = Jt(E.altitude);
-      const Me = x > 0.5 ? [A("#15171c"), A("#272a30")] : [A("#979ca2"), A("#c9cbcd")];
-      he = J(he, J(Me[0], he, x * 0.3), ce), be = J(be, J(Me[1], be, x * 0.3), ce);
-      const Wn = J(be, A("#1a1712"), 0.55), Se = r.createLinearGradient(0, -M, 0, M);
-      Se.addColorStop(0, ie(he)), Se.addColorStop(0.5, ie(be)), Se.addColorStop(1, ie(Wn)), r.fillStyle = Se, r.fillRect(-M, -M, M * 2, M * 2);
-      const We = x * (1 - ee) ** 1.5;
-      if (We > 0.02) {
+      if (C = requestAnimationFrame(I), F - D < 1e3 / (c ? 0.02 : wt)) return;
+      const Z = Math.min(0.1, (F - B) / 1e3);
+      D = F, B = F;
+      const _ = c ? 0 : F / 1e3;
+      F - x.at > 3e4 && (x = { at: F, sun: Ge(xe(), he, pe), moon: Ae(xe(), he, pe) });
+      const { sun: O, moon: We } = x, T = i.current, z = T ? Lt(T.code) : "clear", J = T ? Y(T.cloud / 100) : 0, ie = z === "rain" || z === "drizzle" || z === "snow" || z === "storm", oe = Y(J * (ie ? 0.97 : z === "fog" ? 0.9 : 0.6)), v = Y((-O.altitude - 3) / 12), X = o * n / (M * 2);
+      r.setTransform(X, 0, 0, X, o * n / 2, o * n / 2), r.clearRect(-M, -M, M * 2, M * 2), r.save(), r.beginPath(), r.arc(0, 0, M, 0, Math.PI * 2), r.clip();
+      let [de, me] = Nt(O.altitude);
+      const Me = v > 0.5 ? [$("#15171c"), $("#272a30")] : [$("#979ca2"), $("#c9cbcd")];
+      de = U(de, U(Me[0], de, v * 0.3), oe), me = U(me, U(Me[1], me, v * 0.3), oe);
+      const ys = U(me, $("#1a1712"), 0.55), we = r.createLinearGradient(0, -M, 0, M);
+      we.addColorStop(0, re(de)), we.addColorStop(0.5, re(me)), we.addColorStop(1, re(ys)), r.fillStyle = we, r.fillRect(-M, -M, M * 2, M * 2);
+      const Be = v * (1 - J) ** 1.5;
+      if (Be > 0.02) {
         r.fillStyle = "#fff8e8";
-        for (const K of g) {
-          const z = X(-K.y / 200 + 0.4);
-          r.globalAlpha = We * z * (0.6 + 0.4 * Math.sin(Z * 0.8 + K.p * 3)), r.beginPath(), r.arc(K.x, K.y, K.r, 0, Math.PI * 2), r.fill();
+        for (const A of p) {
+          const W = Y(-A.y / 200 + 0.4);
+          r.globalAlpha = Be * W * (0.6 + 0.4 * Math.sin(_ * 0.8 + A.p * 3)), r.beginPath(), r.arc(A.x, A.y, A.r, 0, Math.PI * 2), r.fill();
         }
-        if (r.globalAlpha = 1, !l && We > 0.5 && F > G && (L = { t0: F, a: -Math.PI * (0.25 + Math.random() * 0.5) }, G = F + 6e4 + Math.random() * 12e4), L) {
-          const K = (F - L.t0) / 1200;
-          if (K >= 1) L = null;
+        if (r.globalAlpha = 1, !c && Be > 0.5 && F > Q && (L = { t0: F, a: -Math.PI * (0.25 + Math.random() * 0.5) }, Q = F + 6e4 + Math.random() * 12e4), L) {
+          const A = (F - L.t0) / 1200;
+          if (A >= 1) L = null;
           else {
-            const z = L.a + K * 0.18, D = Math.cos(z) * 500, W = Math.sin(z) * 500, P = Math.cos(z - 0.1) * 500, R = Math.sin(z - 0.1) * 500, se = r.createLinearGradient(P, R, D, W);
-            se.addColorStop(0, "rgba(255,248,232,0)"), se.addColorStop(1, `rgba(255,248,232,${0.85 * Math.sin(Math.PI * K)})`), r.strokeStyle = se, r.lineWidth = 2, r.beginPath(), r.moveTo(P, R), r.lineTo(D, W), r.stroke();
+            const W = L.a + A * 0.18, E = Math.cos(W) * 500, P = Math.sin(W) * 500, K = Math.cos(W - 0.1) * 500, R = Math.sin(W - 0.1) * 500, se = r.createLinearGradient(K, R, E, P);
+            se.addColorStop(0, "rgba(255,248,232,0)"), se.addColorStop(1, `rgba(255,248,232,${0.85 * Math.sin(Math.PI * A)})`), r.strokeStyle = se, r.lineWidth = 2, r.beginPath(), r.moveTo(K, R), r.lineTo(E, P), r.stroke();
           }
         }
       }
       {
-        const K = un(E.altitude, E.azimuth), z = Math.cos(K) * Ie, D = -Math.sin(K) * Ie, W = Xt(E.altitude) * (E.altitude > 0 ? 1 - ee * 0.8 : 1), P = X(1 - E.altitude / 15), R = J(A("#fff4d0"), A("#ffb070"), P);
-        if (E.altitude > -4) {
-          const ke = r.createRadialGradient(z, D, 20, z, D, 130);
-          ke.addColorStop(0, ie(R, 0.55 * W)), ke.addColorStop(1, ie(R, 0)), r.fillStyle = ke, r.beginPath(), r.arc(z, D, 130, 0, Math.PI * 2), r.fill();
+        const A = rs(O.altitude, O.azimuth), W = Math.cos(A) * Ie, E = -Math.sin(A) * Ie, P = At(O.altitude) * (O.altitude > 0 ? 1 - J * 0.8 : 1), K = Y(1 - O.altitude / 15), R = U($("#fff4d0"), $("#ffb070"), K);
+        if (O.altitude > -4) {
+          const ge = r.createRadialGradient(W, E, 20, W, E, 130);
+          ge.addColorStop(0, re(R, 0.55 * P)), ge.addColorStop(1, re(R, 0)), r.fillStyle = ge, r.beginPath(), r.arc(W, E, 130, 0, Math.PI * 2), r.fill();
         }
-        const se = E.altitude > 0 ? 1 : X(0.4 + (E.altitude + 4) / 4 * 0.6, 0.4, 1);
-        as(r, z, D, 26, P, se, l ? 0 : Z * 0.04);
+        const se = O.altitude > 0 ? 1 : Y(0.4 + (O.altitude + 4) / 4 * 0.6, 0.4, 1);
+        Pt(r, W, E, 26, K, se, c ? 0 : _ * 0.04);
       }
       {
-        const K = un(E.altitude, E.azimuth) + Math.PI, z = Math.cos(K) * Ie, D = -Math.sin(K) * Ie, W = Math.sin(K), P = W > 0 ? 1 : X(0.4 + (W + 0.07) * 8.5, 0.4, 1), R = Math.atan2(-D, -z);
-        is(r, z, D, 24, Te.fraction, R, P, W > 0 ? x * (1 - ee) : 0);
+        const A = rs(O.altitude, O.azimuth) + Math.PI, W = Math.cos(A) * Ie, E = -Math.sin(A) * Ie, P = Math.sin(A), K = P > 0 ? 1 : Y(0.4 + (P + 0.07) * 8.5, 0.4, 1), R = Math.atan2(-E, -W);
+        Et(r, W, E, 24, We.fraction, R, K, P > 0 ? v * (1 - J) : 0);
       }
-      const Ce = H ? Math.round(ee * 14) + (le ? 3 : 0) : 0;
-      if (Ce !== y && (u = es(Ce, 3 + Ce), y = Ce), u.length && H) {
-        const K = Math.sin(H.windDir * Math.PI / 180) * X(H.windSpeed, 4, 60) * 0.35, z = J(A("#ffffff"), A("#9aa2ac"), ce), D = J(A("#3a4256"), A("#1c2028"), ce), W = X(1 - Math.abs(E.altitude - 2) / 8) * (1 - ce), P = J(J(z, D, x), A("#f0a07a"), W * 0.45);
-        r.fillStyle = ie(P, 0.6 + ce * 0.3);
-        for (const R of u) {
-          R.x += K * O * (0.8 + R.s * 0.3), R.x > M + 150 && (R.x = -M - 150), R.x < -M - 150 && (R.x = M + 150);
+      const Ce = T ? Math.round(J * 14) + (ie ? 3 : 0) : 0;
+      if (Ce !== y && (d = St(Ce, 3 + Ce), y = Ce), d.length && T) {
+        const A = Math.sin(T.windDir * Math.PI / 180) * Y(T.windSpeed, 4, 60) * 0.35, W = U($("#ffffff"), $("#9aa2ac"), oe), E = U($("#3a4256"), $("#1c2028"), oe), P = Y(1 - Math.abs(O.altitude - 2) / 8) * (1 - oe), K = U(U(W, E, v), $("#f0a07a"), P * 0.45);
+        r.fillStyle = re(K, 0.6 + oe * 0.3);
+        for (const R of d) {
+          R.x += A * Z * (0.8 + R.s * 0.3), R.x > M + 150 && (R.x = -M - 150), R.x < -M - 150 && (R.x = M + 150);
           for (const se of R.puffs)
             r.beginPath(), r.arc(R.x + se.dx, R.y + se.dy, se.r, 0, Math.PI * 2), r.fill();
         }
       }
-      if (_ === "storm" && !l) {
-        F > $ && (w = F, $ = F + 12e3 + Math.random() * 25e3);
-        const K = (F - w) / 1e3, z = K < 0.6 ? Math.max(0, Math.sin(K * 18)) * (1 - K / 0.6) : 0;
-        z > 0 && (r.fillStyle = `rgba(235,235,255,${0.2 * z})`, r.fillRect(-M, -M, M * 2, M * 2));
+      if (z === "storm" && !c) {
+        F > N && (b = F, N = F + 12e3 + Math.random() * 25e3);
+        const A = (F - b) / 1e3, W = A < 0.6 ? Math.max(0, Math.sin(A * 18)) * (1 - A / 0.6) : 0;
+        W > 0 && (r.fillStyle = `rgba(235,235,255,${0.2 * W})`, r.fillRect(-M, -M, M * 2, M * 2));
       }
-      if (_ === "fog") {
-        const K = x > 0.5 ? "120,128,140" : "226,228,230";
-        for (let z = 0; z < 5; z++) {
-          const D = -M + 90 + z * 200, W = Z * (6 + z * 3) % (M * 2) - M, P = r.createLinearGradient(0, D - 60, 0, D + 60);
-          P.addColorStop(0, `rgba(${K},0)`), P.addColorStop(0.5, `rgba(${K},0.5)`), P.addColorStop(1, `rgba(${K},0)`), r.fillStyle = P, r.fillRect(W - M * 2, D - 60, M * 4, 120);
+      if (z === "fog") {
+        const A = v > 0.5 ? "120,128,140" : "226,228,230";
+        for (let W = 0; W < 5; W++) {
+          const E = -M + 90 + W * 200, P = _ * (6 + W * 3) % (M * 2) - M, K = r.createLinearGradient(0, E - 60, 0, E + 60);
+          K.addColorStop(0, `rgba(${A},0)`), K.addColorStop(0.5, `rgba(${A},0.5)`), K.addColorStop(1, `rgba(${A},0)`), r.fillStyle = K, r.fillRect(P - M * 2, E - 60, M * 4, 120);
         }
       }
-      if (H && (_ === "rain" || _ === "drizzle" || _ === "storm")) {
-        const K = _ === "drizzle" ? 90 : Math.round(X(80 + H.rain * 70, 100, 360)), z = Math.sin(H.windDir * Math.PI / 180) * X(H.windSpeed, 0, 50) * 0.01, D = _ === "drizzle" ? 10 : 24;
-        r.strokeStyle = x > 0.5 ? "rgba(175,190,215,0.7)" : "rgba(235,242,250,0.8)", r.lineWidth = _ === "drizzle" ? 1.6 : 2.4, r.beginPath();
-        for (let W = 0; W < K; W++) {
-          const P = f[W];
-          P.y += O * P.v * (_ === "drizzle" ? 0.35 : 0.8), P.y > 1 && (P.y -= 1);
-          const R = ((P.x + P.y * z) % 1 + 1) % 1, se = -M + R * M * 2, ke = -M + P.y * (M * 2 + D) - D;
-          r.moveTo(se, ke), r.lineTo(se + z * D * 2, ke + D);
+      if (T && (z === "rain" || z === "drizzle" || z === "storm")) {
+        const A = z === "drizzle" ? 90 : Math.round(Y(80 + T.rain * 70, 100, 360)), W = Math.sin(T.windDir * Math.PI / 180) * Y(T.windSpeed, 0, 50) * 0.01, E = z === "drizzle" ? 10 : 24;
+        r.strokeStyle = v > 0.5 ? "rgba(175,190,215,0.7)" : "rgba(235,242,250,0.8)", r.lineWidth = z === "drizzle" ? 1.6 : 2.4, r.beginPath();
+        for (let P = 0; P < A; P++) {
+          const K = h[P];
+          K.y += Z * K.v * (z === "drizzle" ? 0.35 : 0.8), K.y > 1 && (K.y -= 1);
+          const R = ((K.x + K.y * W) % 1 + 1) % 1, se = -M + R * M * 2, ge = -M + K.y * (M * 2 + E) - E;
+          r.moveTo(se, ge), r.lineTo(se + W * E * 2, ge + E);
         }
         r.stroke();
       }
-      if (H && _ === "snow") {
-        const K = Math.round(X(100 + H.snow * 150, 100, 360)), z = Math.sin(H.windDir * Math.PI / 180) * X(H.windSpeed, 0, 40) * 4e-3;
+      if (T && z === "snow") {
+        const A = Math.round(Y(100 + T.snow * 150, 100, 360)), W = Math.sin(T.windDir * Math.PI / 180) * Y(T.windSpeed, 0, 40) * 4e-3;
         r.fillStyle = "rgba(255,255,255,0.9)";
-        for (let D = 0; D < K; D++) {
-          const W = f[D];
-          W.y += O * W.v * 0.06, W.y > 1 && (W.y -= 1);
-          const P = ((W.x + W.y * z + Math.sin(Z * 0.6 + W.p) * 0.01) % 1 + 1) % 1;
-          r.beginPath(), r.arc(-M + P * M * 2, -M + W.y * M * 2, 2.6 + W.v * 2.4, 0, Math.PI * 2), r.fill();
+        for (let E = 0; E < A; E++) {
+          const P = h[E];
+          P.y += Z * P.v * 0.06, P.y > 1 && (P.y -= 1);
+          const K = ((P.x + P.y * W + Math.sin(_ * 0.6 + P.p) * 0.01) % 1 + 1) % 1;
+          r.beginPath(), r.arc(-M + K * M * 2, -M + P.y * M * 2, 2.6 + P.v * 2.4, 0, Math.PI * 2), r.fill();
         }
       }
       r.restore(), r.save(), r.globalCompositeOperation = "destination-out";
-      const Be = r.createRadialGradient(0, 0, M - 46, 0, 0, M);
-      Be.addColorStop(0, "rgba(0,0,0,0)"), Be.addColorStop(1, "rgba(0,0,0,1)"), r.fillStyle = Be, r.fillRect(-M, -M, M * 2, M * 2), r.restore();
+      const Pe = r.createRadialGradient(0, 0, M - 46, 0, 0, M);
+      Pe.addColorStop(0, "rgba(0,0,0,0)"), Pe.addColorStop(1, "rgba(0,0,0,1)"), r.fillStyle = Pe, r.fillRect(-M, -M, M * 2, M * 2), r.restore();
     };
     return C = requestAnimationFrame(I), () => {
-      cancelAnimationFrame(C), h.disconnect();
+      cancelAnimationFrame(C), f.disconnect();
     };
-  }, []), /* @__PURE__ */ e.jsx("canvas", { ref: n, className: "sky-halo", "aria-hidden": !0 });
+  }, []), /* @__PURE__ */ e.jsx("canvas", { ref: s, className: "sky-halo", "aria-hidden": !0 });
 }
-const zn = "campfire-season-theme";
-function Tn() {
+const vs = "campfire-season-theme";
+function bs() {
   try {
-    const n = localStorage.getItem(zn);
-    if (n === "light" || n === "dark") return n;
+    const s = localStorage.getItem(vs);
+    if (s === "light" || s === "dark") return s;
   } catch {
   }
   return "dark";
 }
-function us(n, s = 900) {
-  const [t, a] = v.useState(n), r = v.useRef(n);
-  return v.useEffect(() => {
-    const l = r.current, o = n - l;
+function Qt(s, i = 900) {
+  const [t, a] = k.useState(s), r = k.useRef(s);
+  return k.useEffect(() => {
+    const c = r.current, o = s - c;
     if (Math.abs(o) < 0.01) return;
-    const i = performance.now();
-    let c = 0;
-    const h = (m) => {
-      const p = Math.min(1, (m - i) / s), g = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
-      r.current = l + o * g, a(r.current), p < 1 && (c = requestAnimationFrame(h));
+    const n = performance.now();
+    let l = 0;
+    const f = (m) => {
+      const g = Math.min(1, (m - n) / i), p = g < 0.5 ? 4 * g * g * g : 1 - Math.pow(-2 * g + 2, 3) / 2;
+      r.current = c + o * p, a(r.current), g < 1 && (l = requestAnimationFrame(f));
     };
-    return c = requestAnimationFrame(h), () => cancelAnimationFrame(c);
-  }, [n, s]), t;
+    return l = requestAnimationFrame(f), () => cancelAnimationFrame(l);
+  }, [s, i]), t;
 }
-function ds({ root: n }) {
-  var ce;
-  const s = (/* @__PURE__ */ new Date()).getMonth(), [t, a] = v.useState(s), [r, l] = v.useState(-Oe(s)), o = us(r), [i, c] = v.useState(null), [h, m] = v.useState(null), [p, g] = v.useState(null), [k, f] = v.useState(!0), [u, y] = v.useState(!0), [w, $] = v.useState(!0), [L, G] = v.useState("all"), [b, C] = v.useState(Tn), B = v.useMemo(() => gn("en"), []), T = ls(), { t: I } = B;
-  v.useEffect(() => {
-    n.dataset.theme = b;
+function Rt({ root: s }) {
+  var oe;
+  const i = (/* @__PURE__ */ new Date()).getMonth(), [t, a] = k.useState(i), [r, c] = k.useState(-Ee(i)), o = Qt(r), [n, l] = k.useState(null), [f, m] = k.useState(null), [g, p] = k.useState(null), [j, h] = k.useState(!0), [d, y] = k.useState(!0), [b, N] = k.useState(!0), [L, Q] = k.useState("all"), [x, C] = k.useState(bs), D = k.useMemo(() => Cs("en"), []), B = Zt(), { t: I } = D;
+  k.useEffect(() => {
+    s.dataset.theme = x;
     try {
-      localStorage.setItem(zn, b);
+      localStorage.setItem(vs, x);
     } catch {
     }
-  }, [n, b]);
-  const Y = v.useCallback((x) => {
-    const ne = (x % 12 + 12) % 12;
-    a(ne), l((he) => {
-      const Me = ((-Oe(ne) - he) % 360 + 540) % 360 - 180;
-      return he + Me;
+  }, [s, x]);
+  const V = k.useCallback((v) => {
+    const X = (v % 12 + 12) % 12;
+    a(X), c((de) => {
+      const Me = ((-Ee(X) - de) % 360 + 540) % 360 - 180;
+      return de + Me;
     });
-  }, []), F = (x) => {
-    if (!(x.target instanceof HTMLElement && ["INPUT", "TEXTAREA"].includes(x.target.tagName))) {
-      if (x.key === "ArrowRight") Y(t + 1);
-      else if (x.key === "ArrowLeft") Y(t - 1);
-      else if (x.key === "Escape") m(null);
+  }, []), F = (v) => {
+    if (!(v.target instanceof HTMLElement && ["INPUT", "TEXTAREA"].includes(v.target.tagName))) {
+      if (v.key === "ArrowRight") V(t + 1);
+      else if (v.key === "ArrowLeft") V(t - 1);
+      else if (v.key === "Escape") m(null);
       else return;
-      x.preventDefault();
+      v.preventDefault();
     }
-  }, O = v.useMemo(
+  }, Z = k.useMemo(
     () => new Set(
-      pe.filter((x) => !(x.origin === "local" && !k || x.origin === "import" && !u || x.origin === "yearround" && !w || L === "fruit" && x.kind !== "fruit" || L === "veg" && x.kind !== "veg")).map((x) => x.id)
+      je.filter((v) => !(v.origin === "local" && !j || v.origin === "import" && !d || v.origin === "yearround" && !b || L === "fruit" && v.kind !== "fruit" || L === "veg" && v.kind !== "veg")).map((v) => v.id)
     ),
-    [k, u, w, L]
-  ), Z = v.useMemo(() => {
-    var x;
-    return !!((x = window.matchMedia) != null && x.call(window, "(hover: hover)").matches);
-  }, []), E = v.useCallback(
-    (x, ne) => {
-      Z && (c(x), g(ne ? { x: ne.clientX, y: ne.clientY } : null));
+    [j, d, b, L]
+  ), _ = k.useMemo(() => {
+    var v;
+    return !!((v = window.matchMedia) != null && v.call(window, "(hover: hover)").matches);
+  }, []), O = k.useCallback(
+    (v, X) => {
+      _ && (l(v), p(X ? { x: X.clientX, y: X.clientY } : null));
     },
-    [Z]
-  ), Te = v.useCallback((x) => g({ x: x.clientX, y: x.clientY }), []), H = v.useCallback(() => {
-    c(null), g(null);
-  }, []), _ = v.useCallback((x) => m((ne) => (ne == null ? void 0 : ne.id) === x.id ? null : x), []), ee = i ?? h, le = i ? we(i, t) : null;
-  return /* @__PURE__ */ e.jsx(Vn, { value: B, children: /* @__PURE__ */ e.jsx(tt, { children: /* @__PURE__ */ e.jsxs("div", { className: "app", tabIndex: 0, onKeyDown: F, children: [
-    /* @__PURE__ */ e.jsx(et, {}),
+    [_]
+  ), We = k.useCallback((v) => p({ x: v.clientX, y: v.clientY }), []), T = k.useCallback(() => {
+    l(null), p(null);
+  }, []), z = k.useCallback((v) => m((X) => (X == null ? void 0 : X.id) === v.id ? null : v), []), J = n ?? f, ie = n ? ke(n, t) : null;
+  return /* @__PURE__ */ e.jsx(Is, { value: D, children: /* @__PURE__ */ e.jsx(Zs, { children: /* @__PURE__ */ e.jsxs("div", { className: "app", tabIndex: 0, onKeyDown: F, children: [
+    /* @__PURE__ */ e.jsx(Es, {}),
     /* @__PURE__ */ e.jsxs("header", { className: "top", children: [
       /* @__PURE__ */ e.jsx("div", { className: "brand", children: /* @__PURE__ */ e.jsx("h1", { children: I.title }) }),
       /* @__PURE__ */ e.jsxs("div", { className: "month-nav", children: [
-        /* @__PURE__ */ e.jsx("button", { onClick: () => Y(t - 1), "aria-label": I.prevMonth, children: "‹" }),
-        /* @__PURE__ */ e.jsx("span", { className: "month-name", children: B.months[t] }),
-        /* @__PURE__ */ e.jsx("button", { onClick: () => Y(t + 1), "aria-label": I.nextMonth, children: "›" }),
-        t !== s && /* @__PURE__ */ e.jsx("button", { className: "today", onClick: () => Y(s), children: I.today })
+        /* @__PURE__ */ e.jsx("button", { onClick: () => V(t - 1), "aria-label": I.prevMonth, children: "‹" }),
+        /* @__PURE__ */ e.jsx("span", { className: "month-name", children: D.months[t] }),
+        /* @__PURE__ */ e.jsx("button", { onClick: () => V(t + 1), "aria-label": I.nextMonth, children: "›" }),
+        t !== i && /* @__PURE__ */ e.jsx("button", { className: "today", onClick: () => V(i), children: I.today })
       ] }),
       /* @__PURE__ */ e.jsxs("div", { className: "filters", children: [
-        /* @__PURE__ */ e.jsxs("button", { className: `toggle gold${k ? " on" : ""}`, onClick: () => f((x) => !x), children: [
+        /* @__PURE__ */ e.jsxs("button", { className: `toggle gold${j ? " on" : ""}`, onClick: () => h((v) => !v), children: [
           /* @__PURE__ */ e.jsx("span", { className: "dot" }),
           " ",
           I.ontario
         ] }),
-        /* @__PURE__ */ e.jsxs("button", { className: `toggle copper${u ? " on" : ""}`, onClick: () => y((x) => !x), children: [
+        /* @__PURE__ */ e.jsxs("button", { className: `toggle copper${d ? " on" : ""}`, onClick: () => y((v) => !v), children: [
           /* @__PURE__ */ e.jsx("span", { className: "dot" }),
           " ",
           I.imported
         ] }),
-        /* @__PURE__ */ e.jsxs("button", { className: `toggle silver${w ? " on" : ""}`, onClick: () => $((x) => !x), children: [
+        /* @__PURE__ */ e.jsxs("button", { className: `toggle silver${b ? " on" : ""}`, onClick: () => N((v) => !v), children: [
           /* @__PURE__ */ e.jsx("span", { className: "dot" }),
           " ",
           I.allYear
@@ -3269,37 +2027,37 @@ function ds({ root: n }) {
           "button",
           {
             className: "theme-toggle",
-            onClick: () => C((x) => x === "dark" ? "light" : "dark"),
-            "aria-label": b === "dark" ? I.toLight : I.toDark,
-            title: b === "dark" ? I.toLight : I.toDark,
-            children: b === "dark" ? /* @__PURE__ */ e.jsxs("svg", { viewBox: "0 0 24 24", width: "16", height: "16", "aria-hidden": !0, children: [
+            onClick: () => C((v) => v === "dark" ? "light" : "dark"),
+            "aria-label": x === "dark" ? I.toLight : I.toDark,
+            title: x === "dark" ? I.toLight : I.toDark,
+            children: x === "dark" ? /* @__PURE__ */ e.jsxs("svg", { viewBox: "0 0 24 24", width: "16", height: "16", "aria-hidden": !0, children: [
               /* @__PURE__ */ e.jsx("circle", { cx: "12", cy: "12", r: "4.5", fill: "currentColor" }),
-              [0, 45, 90, 135, 180, 225, 270, 315].map((x) => /* @__PURE__ */ e.jsx("line", { x1: "12", y1: "2.5", x2: "12", y2: "5", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", transform: `rotate(${x} 12 12)` }, x))
+              [0, 45, 90, 135, 180, 225, 270, 315].map((v) => /* @__PURE__ */ e.jsx("line", { x1: "12", y1: "2.5", x2: "12", y2: "5", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", transform: `rotate(${v} 12 12)` }, v))
             ] }) : /* @__PURE__ */ e.jsx("svg", { viewBox: "0 0 24 24", width: "16", height: "16", "aria-hidden": !0, children: /* @__PURE__ */ e.jsx("path", { d: "M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z", fill: "currentColor" }) })
           }
         ),
-        /* @__PURE__ */ e.jsx("div", { className: "seg", children: ["all", "fruit", "veg"].map((x) => /* @__PURE__ */ e.jsx("button", { className: L === x ? "on" : "", onClick: () => G(x), children: x === "all" ? I.all : x === "fruit" ? I.fruit : I.veg }, x)) })
+        /* @__PURE__ */ e.jsx("div", { className: "seg", children: ["all", "fruit", "veg"].map((v) => /* @__PURE__ */ e.jsx("button", { className: L === v ? "on" : "", onClick: () => Q(v), children: v === "all" ? I.all : v === "fruit" ? I.fruit : I.veg }, v)) })
       ] })
     ] }),
     /* @__PURE__ */ e.jsxs("main", { className: "main cf-season-main", children: [
       /* @__PURE__ */ e.jsxs("div", { className: "wheel-wrap", children: [
-        /* @__PURE__ */ e.jsx(cs, {}),
+        /* @__PURE__ */ e.jsx(Ot, {}),
         /* @__PURE__ */ e.jsx(
-          ut,
+          qs,
           {
             month: t,
             rot: o,
-            visible: O,
-            focusId: (ee == null ? void 0 : ee.id) ?? null,
-            onHover: E,
-            onMove: Te,
-            onLeave: H,
-            onPick: _,
-            onMonth: Y,
-            dark: b === "dark"
+            visible: Z,
+            focusId: (J == null ? void 0 : J.id) ?? null,
+            onHover: O,
+            onMove: We,
+            onLeave: T,
+            onPick: z,
+            onMonth: V,
+            dark: x === "dark"
           }
         ),
-        /* @__PURE__ */ e.jsx(Ot, {}),
+        /* @__PURE__ */ e.jsx(Mt, {}),
         /* @__PURE__ */ e.jsxs("div", { className: "legend", children: [
           /* @__PURE__ */ e.jsxs("span", { children: [
             /* @__PURE__ */ e.jsx("i", { className: "sw gold" }),
@@ -3329,35 +2087,35 @@ function ds({ root: n }) {
           /* @__PURE__ */ e.jsxs("span", { className: "legend-moon", title: I.moonHelp, children: [
             /* @__PURE__ */ e.jsx("i", { className: "sw moon" }),
             " ",
-            I.moonPhase[Ht(T.phase)],
+            I.moonPhase[$s(B.phase)],
             " · ",
-            Math.round(T.fraction * 100),
+            Math.round(B.fraction * 100),
             " %"
           ] })
         ] })
       ] }),
-      /* @__PURE__ */ e.jsx(Ct, { item: ee, pinned: !!h && (ee == null ? void 0 : ee.id) === h.id, month: t, visible: O, onPick: (x) => m(x), onClose: () => m(null) })
+      /* @__PURE__ */ e.jsx(ct, { item: J, pinned: !!f && (J == null ? void 0 : J.id) === f.id, month: t, visible: Z, onPick: (v) => m(v), onClose: () => m(null) })
     ] }),
-    i && p && le && /* @__PURE__ */ e.jsxs("div", { className: "tooltip", style: { left: p.x + 16, top: p.y + 16 }, children: [
-      /* @__PURE__ */ e.jsx("strong", { children: B.item(i).name }),
-      /* @__PURE__ */ e.jsx("span", { className: `pill ${le.status}`, children: I.status[le.status] }),
+    n && g && ie && /* @__PURE__ */ e.jsxs("div", { className: "tooltip", style: { left: g.x + 16, top: g.y + 16 }, children: [
+      /* @__PURE__ */ e.jsx("strong", { children: D.item(n).name }),
+      /* @__PURE__ */ e.jsx("span", { className: `pill ${ie.status}`, children: I.status[ie.status] }),
       /* @__PURE__ */ e.jsxs("span", { className: "tip-sub", children: [
-        ((ce = B.item(i).sources[i.sources.indexOf(le.source)]) == null ? void 0 : ce.region) ?? le.source.region,
+        ((oe = D.item(n).sources[n.sources.indexOf(ie.source)]) == null ? void 0 : oe.region) ?? ie.source.region,
         " · ",
-        B.range(le.source.months)
+        D.range(ie.source.months)
       ] }),
-      /* @__PURE__ */ e.jsx("span", { className: "tip-hint", children: (h == null ? void 0 : h.id) === i.id ? I.clickUnpin : I.clickPin })
+      /* @__PURE__ */ e.jsx("span", { className: "tip-hint", children: (f == null ? void 0 : f.id) === n.id ? I.clickUnpin : I.clickPin })
     ] })
   ] }) }) });
 }
-function ms(n) {
-  const s = document.createElement("div");
-  s.className = "season-root cf-toronto cf-season", s.dataset.theme = Tn(), n.append(s);
-  const t = En(s);
-  return t.render(/* @__PURE__ */ e.jsx(ds, { root: s })), () => {
-    t.unmount(), s.remove();
+function Gt(s) {
+  const i = document.createElement("div");
+  i.className = "season-root cf-toronto cf-season", i.dataset.theme = bs(), s.append(i);
+  const t = ks(i);
+  return t.render(/* @__PURE__ */ e.jsx(Rt, { root: i })), () => {
+    t.unmount(), i.remove();
   };
 }
 export {
-  ms as mount
+  Gt as mount
 };

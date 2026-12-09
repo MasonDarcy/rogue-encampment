@@ -94,6 +94,12 @@ export const ACTIVITY_TYPES = {
     blurb: "The season wheel: what's in season in Ontario month by month, what's imported and from where, and this week's flyer prices at the stores. Turn it to any month.",
     load: () => import('./activities/season.js'),
   },
+  weather: {
+    label: 'Toronto Weather',
+    icon: 'cloud',
+    blurb: "Today in Toronto as a street through the day, midnight to midnight: each stretch has its hour's weather and light, rain and snow fall when they're forecast, and the UV and air quality run underneath. Point at any hour.",
+    load: () => import('./activities/weather.js'),
+  },
   hyrule: {
     label: 'Hyrule Tracker',
     icon: 'shield',

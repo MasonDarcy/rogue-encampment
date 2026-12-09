@@ -3,9 +3,9 @@ import react from '@vitejs/plugin-react';
 import prefixer from 'postcss-prefix-selector';
 
 /*
- * Two ES modules for Campfire, one per activity: dist ttc.js (the model railway) and season.js
- * (the season wheel), with their shared React and styles split out. Campfire loads them with
- * import() from server/public/js/activities/{ttc,season}.js.
+ * ES modules for Campfire, one per activity: ttc.js (the model railway), season.js (the season
+ * wheel) and weather.js (the weather street), with their shared React and styles split out.
+ * Campfire loads them with import() from server/public/js/activities/{ttc,season,weather}.js.
  *
  * The season page's stylesheet is written for a whole page (:root variables, html, body,
  * bare button and a rules). The activity renders inside a shadow root
@@ -36,7 +36,7 @@ export default defineConfig({
     emptyOutDir: true,
     cssCodeSplit: false,
     lib: {
-      entry: { ttc: 'src/campfire/ttc.tsx', season: 'src/campfire/season.tsx' },
+      entry: { ttc: 'src/campfire/ttc.tsx', season: 'src/campfire/season.tsx', weather: 'src/campfire/weather.tsx' },
       formats: ['es'],
     },
     rollupOptions: { output: { assetFileNames: 'toronto[extname]', chunkFileNames: '[name]-[hash].js' } },

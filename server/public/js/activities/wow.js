@@ -1,5 +1,8 @@
 import { h, toast } from '../util.js';
 import { api } from '../api.js';
+import { registerChannel } from '../audioHub.js';
+import { setView } from '../app.js';
+import { state, on } from '../state.js';
 
 /**
  * World of Warcraft: vanilla WoW (1.12) on a realm that runs on Mason's PC, played in the browser
@@ -14,19 +17,41 @@ import { api } from '../api.js';
 const CLASS_COLORS = { Warrior: '#c79c6e', Paladin: '#f58cba', Hunter: '#abd473', Rogue: '#fff569', Priest: '#ffffff', Shaman: '#0070de', Mage: '#69ccf0', Warlock: '#9482c9', Druid: '#ff7d0a' };
 const GATE_ORIGIN = 'https://wow.m450n.lol:9447';
 
-let dock = null; // { el, frame, stage, raf, moduleId }
+let dock = null; // { el, frame, stage, raf, moduleId, vol: { v, m }, mix, offModules, onMsg }
+
+// The game's volume: the mixer strip's, and silent while you're looking at another channel (you
+// stay in the world). The game page applies it to all its sounds (VanillaGL campfire-embed.ts).
+function sendVolume() {
+  if (!dock) return;
+  const silent = !dock.stage || dock.vol.m;
+  dock.frame.contentWindow?.postMessage({ campfire: 'wow-volume', volume: silent ? 0 : dock.vol.v, muted: silent }, GATE_ORIGIN);
+}
 
 function openDock(url, moduleId) {
   if (dock) return dock;
   const frame = h('iframe', { class: 'wow-frame', src: url, allow: 'autoplay; fullscreen; clipboard-write' });
   const el = h('div', { class: 'wow-dock parked' }, frame);
   document.body.appendChild(el);
-  dock = { el, frame, stage: null, raf: 0, moduleId };
+  dock = { el, frame, stage: null, raf: 0, moduleId, vol: { v: 1, m: false } };
+  const d = dock;
+  d.mix = registerChannel('wow', {
+    label: 'World of Warcraft', icon: 'sword', order: 41,
+    apply: (v, m) => { d.vol = { v, m }; if (dock === d) sendVolume(); },
+    open: () => setView({ kind: 'module', id: d.moduleId }),
+  });
+  frame.addEventListener('load', sendVolume);
+  d.onMsg = (e) => { if (e.origin === GATE_ORIGIN && e.source === frame.contentWindow && e.data?.campfire === 'wow-ready') sendVolume(); };
+  window.addEventListener('message', d.onMsg);
+  // The activity was deleted: the game goes with it.
+  d.offModules = on('modules', () => { if (dock === d && !state.modules.has(d.moduleId)) closeDock(); });
   return dock;
 }
 function closeDock() {
   if (!dock) return;
   cancelAnimationFrame(dock.raf);
+  dock.mix.remove();
+  dock.offModules();
+  window.removeEventListener('message', dock.onMsg);
   dock.el.remove();
   dock = null;
 }
@@ -69,6 +94,7 @@ export function mount(container, ctx) {
     dock.el.classList.remove('parked');
     cancelAnimationFrame(dock.raf);
     follow();
+    sendVolume();
   }
 
   function playerRow(p) {
@@ -176,6 +202,7 @@ export function mount(container, ctx) {
         dock.stage = null;
         cancelAnimationFrame(dock.raf);
         dock.el.classList.add('parked');
+        sendVolume(); // still in the world, but quiet
       }
     },
   };

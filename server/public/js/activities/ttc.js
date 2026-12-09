@@ -1,10 +1,9 @@
 import { mountToronto } from './toronto.js';
 
 /**
- * The TTC: the whole subway and LRT network as an isometric model railway, with the TTC's live
- * alerts on the lines (delays glow red, slow zones get amber signs, closed stretches turn trains
- * back). From the season page, built by tools/toronto into ./toronto/. Nothing is shared between
- * people here: everyone sees the same live feed.
+ * Toronto (type "ttc", its first name): the TTC as a model railway, the season wheel and the
+ * weather street behind tabs, opening on the TTC. See toronto.js. Nothing is shared between people
+ * here: each picks their own tab, and everyone sees the same live feeds.
  */
 export function mount(container) {
   return mountToronto(container, 'ttc');

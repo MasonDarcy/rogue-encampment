@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
-import { createRoot } from 'react-dom/client';
 import type { Produce } from '../data/types';
 import { PRODUCE } from '../data/produce';
 import { itemStatus } from '../lib/season';
@@ -12,22 +11,20 @@ import { WeatherCorners } from '../components/WeatherCorners';
 import { SkyHalo, useMoonNow } from '../components/SkyHalo';
 import { phaseName } from '../lib/astro';
 import { DealsProvider } from '../lib/DealsContext';
-import '../styles.css';
-import './campfire.css';
 
 /**
- * The season wheel (the "In season" tab of App.tsx), for Campfire's "In Season" activity
- * (server/public/js/activities/season.js): what's in season in Ontario month by month, what's
- * imported and from where, and the stores' current flyer prices. The same as the page's tab,
- * less what belongs to the page itself: no other tabs, no address-bar hash, and the arrow keys
- * work only while the wheel has focus, so they never fight Campfire's chat.
+ * The season wheel (the "In season" tab of App.tsx), for the In Season tab of Campfire's Toronto
+ * activity (toronto.tsx): what's in season in Ontario month by month, what's imported and from
+ * where, and the stores' current flyer prices. The same as the page's tab, less what belongs to
+ * the page itself: no address-bar hash, and the arrow keys work only while the wheel has focus,
+ * so they never fight Campfire's chat. The light/dark switch is the whole activity's.
  */
 
 type KindFilter = 'all' | 'fruit' | 'veg';
-type Theme = 'light' | 'dark';
+export type Theme = 'light' | 'dark';
 
 const THEME_KEY = 'campfire-season-theme';
-function initialTheme(): Theme {
+export function initialTheme(): Theme {
   try {
     const saved = localStorage.getItem(THEME_KEY);
     if (saved === 'light' || saved === 'dark') return saved;
@@ -60,7 +57,16 @@ function useTween(target: number, ms = 900) {
   return value;
 }
 
-function SeasonWheel({ root }: { root: HTMLElement }) {
+/** Remembers the light/dark choice for next time. */
+export function saveTheme(theme: Theme) {
+  try {
+    localStorage.setItem(THEME_KEY, theme);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+export function SeasonWheel({ theme, onTheme }: { theme: Theme; onTheme: (theme: Theme) => void }) {
   const today = new Date().getMonth();
   const [month, setMonthState] = useState(today);
   const [rotTarget, setRotTarget] = useState(-monthCenter(today));
@@ -74,19 +80,9 @@ function SeasonWheel({ root }: { root: HTMLElement }) {
   const [showImport, setShowImport] = useState(true);
   const [showYear, setShowYear] = useState(true);
   const [kind, setKind] = useState<KindFilter>('all');
-  const [theme, setTheme] = useState<Theme>(initialTheme);
   const L = useMemo(() => makeLang('en'), []);
   const moon = useMoonNow();
   const { t } = L;
-
-  useEffect(() => {
-    root.dataset.theme = theme;
-    try {
-      localStorage.setItem(THEME_KEY, theme);
-    } catch {
-      /* storage unavailable */
-    }
-  }, [root, theme]);
 
   const setMonth = useCallback((m: number) => {
     const next = ((m % 12) + 12) % 12;
@@ -175,7 +171,7 @@ function SeasonWheel({ root }: { root: HTMLElement }) {
               </button>
               <button
                 className="theme-toggle"
-                onClick={() => setTheme((v) => (v === 'dark' ? 'light' : 'dark'))}
+                onClick={() => onTheme(theme === 'dark' ? 'light' : 'dark')}
                 aria-label={theme === 'dark' ? t.toLight : t.toDark}
                 title={theme === 'dark' ? t.toLight : t.toDark}
               >
@@ -248,15 +244,3 @@ function SeasonWheel({ root }: { root: HTMLElement }) {
   );
 }
 
-export function mount(el: HTMLElement): () => void {
-  const root = document.createElement('div');
-  root.className = 'season-root cf-toronto cf-season';
-  root.dataset.theme = initialTheme();
-  el.append(root);
-  const r = createRoot(root);
-  r.render(<SeasonWheel root={root} />);
-  return () => {
-    r.unmount();
-    root.remove();
-  };
-}

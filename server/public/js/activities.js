@@ -83,20 +83,23 @@ export const ACTIVITY_TYPES = {
     load: () => import('./activities/wow.js'),
   },
   ttc: {
-    label: 'The TTC',
+    label: 'Toronto',
     icon: 'train',
-    blurb: "Toronto's whole subway and LRT network as a little model railway, live: delays glow red, slow zones get amber signs and trains turn back where a line is closed. Drag around, zoom, click a sign for the TTC's own alert.",
+    blurb: "Three views of the city: the whole TTC subway and LRT network as a little model railway with live alerts, the season wheel (what's in season in Ontario, this week's flyer prices), and today's weather as a street through the day.",
     load: () => import('./activities/ttc.js'),
   },
+  // In Season and Toronto Weather are tabs of Toronto now; these open older ones on their tab.
   season: {
     label: 'In Season',
     icon: 'leaf',
+    hidden: true,
     blurb: "The season wheel: what's in season in Ontario month by month, what's imported and from where, and this week's flyer prices at the stores. Turn it to any month.",
     load: () => import('./activities/season.js'),
   },
   weather: {
     label: 'Toronto Weather',
     icon: 'cloud',
+    hidden: true,
     blurb: "Today in Toronto as a street through the day, midnight to midnight: each stretch has its hour's weather and light, rain and snow fall when they're forecast, and the UV and air quality run underneath. Point at any hour.",
     load: () => import('./activities/weather.js'),
   },
@@ -266,6 +269,7 @@ export function createActivityDialog(onCreated, initial = 'whiteboard') {
   const renderCards = () => {
     cards.innerHTML = '';
     for (const [key, t] of Object.entries(ACTIVITY_TYPES)) {
+      if (t.hidden) continue;
       const radio = h('input', { type: 'radio', name: 'acttype', checked: key === selected });
       radio.addEventListener('change', () => { selected = key; name.placeholder = t.label; renderCards(); });
       cards.appendChild(h('label', { class: `radio-card ${key === selected ? 'selected' : ''}` }, icon(t.icon, 28),

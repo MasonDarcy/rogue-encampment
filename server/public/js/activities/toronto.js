@@ -1,11 +1,13 @@
 /**
- * Loads one of the Toronto bundles (tools/toronto: npm run build -> ./toronto/) and mounts it.
+ * Toronto: the season page's three views of the city (the TTC as a model railway, the season
+ * wheel, the weather street) behind tabs. Built by tools/toronto (npm run build) into ./toronto/;
+ * this loads it and mounts it, opening on the given tab.
  * It lives in a shadow root with its own copy of the stylesheet, so the season page's styles and
  * Campfire's never touch: both have a .main, a .toggle, a .dot, a .legend and more.
  */
 const CSS = '/js/activities/toronto/toronto.css';
 
-export function mountToronto(container, which) {
+export function mountToronto(container, tab) {
   const host = document.createElement('div');
   host.className = 'toronto-host';
   container.append(host);
@@ -16,8 +18,8 @@ export function mountToronto(container, which) {
   shadow.append(mountPoint);
   let unmount = null;
   let gone = false;
-  import(`./toronto/${which}.js`)
-    .then((m) => { if (!gone) unmount = m.mount(mountPoint); })
+  import('./toronto/toronto.js')
+    .then((m) => { if (!gone) unmount = m.mount(mountPoint, tab); })
     .catch(() => { mountPoint.textContent = 'Couldn\'t load this activity. Try reloading Campfire.'; });
   return {
     destroy() {

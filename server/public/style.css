@@ -1670,6 +1670,10 @@ input[type=range] { accent-color: var(--brand); width: 100%; }
 .pn-title { display: flex; align-items: center; min-width: 0; }
 .pn-title > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .pn-title .pn-tag { flex: none; }
+.pn-faces { display: inline-flex; flex: none; margin-left: 8px; }
+.pn-faces .avatar { box-shadow: 0 0 0 1.5px var(--bg, #000); }
+.pn-faces .avatar + .avatar { margin-left: -4px; }
+.pn-btn.off { border-style: dashed; color: var(--pd); }
 .pn-when { color: var(--pd); font-size: 11px; }
 .pn-size { grid-column: 1; height: 2px; max-width: 56px; background: var(--p); opacity: .45; }
 .pn-tag { font-style: normal; font-size: 9px; letter-spacing: .12em; padding: 0 4px; margin-left: 6px; border: 1px solid currentColor; vertical-align: 1px; }

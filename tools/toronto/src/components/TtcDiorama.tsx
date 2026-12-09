@@ -3,6 +3,7 @@ import { alertText, fetchTtc, type TtcAlert, type TtcFeed } from '../lib/ttc';
 import { LINES, type Line, type LineId } from '../lib/network';
 import { readNetwork, type LineState, type Stretch, type Trouble } from '../lib/networkAlerts';
 import { crunch } from '../lib/pixelate';
+import { useRemote, useSharedStore } from '../campfire/shared';
 import { useNarrow } from '../lib/useNarrow';
 import { DAY, DioramaArt, HomesArt, NIGHT } from './diorama/art';
 import { Bird } from './diorama/Bird';
@@ -67,6 +68,10 @@ const day = (iso: string | null) =>
 
 type Pop = { x: number; y: number; title: string; items: { line?: Line; alert: TtcAlert; text: string }[] };
 type Viewport = { tx: number; ty: number; z: number };
+/** Where the map is looking, the same on any screen: the scene point at the middle, and the zoom. */
+type Cam = { x: number; y: number; z: number };
+const isCam = (v: unknown): v is Cam =>
+  !!v && typeof v === 'object' && ['x', 'y', 'z'].every((k) => Number.isFinite((v as Record<string, unknown>)[k]));
 
 const pct = (x: number, y: number) => ({ left: `${(x / SCENE_W) * 100}%`, top: `${(y / SCENE_H) * 100}%` });
 
@@ -259,9 +264,41 @@ function TtcModel({ dark }: { dark: boolean }) {
     lookAt(p.x, p.y, Math.max(Z_MIN, Math.min(1.1, el.clientWidth / (worldW * 0.42))), view !== null);
   }, [lookAt, worldW, view]);
 
+  /* ── looking together (in Campfire): where the map looks is shared, see campfire/shared.tsx ── */
+  const shared = useSharedStore();
+  // the next view change came from the group (or is the first one), so isn't sent back
+  const fromGroup = useRef(false);
+  const camOf = useCallback(
+    (v: Viewport): Cam | null => {
+      const el = box.current;
+      if (!el) return null;
+      const r = (n: number) => Math.round(n * 100) / 100;
+      return { x: r((el.clientWidth / 2 - v.tx) / (BASE * v.z)), y: r((el.clientHeight / 2 - v.ty) / (BASE * v.z)), z: r(v.z) };
+    },
+    [],
+  );
+  useRemote('ttc.cam', (c) => {
+    if (!isCam(c)) return;
+    fromGroup.current = true;
+    lookAt(c.x, c.y, c.z, true);
+  });
   useEffect(() => {
-    if (!view) home();
-  }, [view, home]);
+    if (!view) return;
+    if (fromGroup.current) {
+      fromGroup.current = false;
+      return;
+    }
+    const c = camOf(view);
+    if (c) shared.set('ttc.cam', c);
+  }, [view, camOf, shared]);
+
+  useEffect(() => {
+    if (view) return;
+    const c = shared.get('ttc.cam');
+    fromGroup.current = true;
+    if (isCam(c)) lookAt(c.x, c.y, c.z, false);
+    else home();
+  }, [view, home, lookAt, shared]);
 
   const zoomBy = (f: number, cx?: number, cy?: number) => {
     const el = box.current;

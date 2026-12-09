@@ -130,3 +130,104 @@
   display: block;
   margin: 10px auto 0;
 }
+
+/* looking together (shared.tsx): the bar with the tabs, faces on each tab, follow / free look */
+.season-root .cf-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  position: relative;
+}
+
+.season-root .cf-bar .cf-tabs {
+  margin-left: 0;
+  margin-right: 0;
+}
+
+.season-root .cf-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.season-root .cf-faces {
+  display: inline-flex;
+}
+
+.season-root .cf-faces .cf-face + .cf-face {
+  margin-left: -6px;
+}
+
+.season-root .cf-face {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: 50%;
+  overflow: hidden;
+  color: #fff;
+  font: 700 10px/1 var(--sans);
+  letter-spacing: 0;
+  box-shadow: 0 0 0 2px var(--paper);
+}
+
+.season-root .cf-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.season-root .cf-follow {
+  position: absolute;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--ink);
+  font: 500 12.5px/1.4 var(--sans);
+  cursor: pointer;
+}
+
+.season-root .cf-follow-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #4fb86a;
+  box-shadow: 0 0 6px #4fb86a;
+}
+
+.season-root .cf-follow.is-free .cf-follow-dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--ink-soft);
+}
+
+@media (max-width: 900px) {
+  .season-root .cf-follow {
+    position: static;
+  }
+}
+
+/* someone else's pointer on the weather street */
+.season-root .cf-peer-hover {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 2px dashed;
+  opacity: 0.85;
+  pointer-events: none;
+  transition: left 0.09s linear;
+  z-index: 4;
+}
+
+.season-root .cf-peer-hover .cf-face {
+  position: absolute;
+  top: 34px;
+  left: 0;
+  transform: translateX(-50%);
+}

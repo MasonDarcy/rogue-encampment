@@ -61,7 +61,7 @@ export const ACTIVITY_TYPES = {
   patchnotes: {
     label: 'PATCH//NOTES',
     icon: 'terminal',
-    blurb: 'Every change to Campfire, straight from the code history, on a phosphor terminal: what changed, when, and where in the code.',
+    blurb: 'Every change to Campfire, straight from the code history, on a phosphor terminal: what changed, when, and where in the code. Pick a build and everyone follows (or reads on their own).',
     load: () => import('./activities/patchnotes.js'),
   },
   netwatch: {
@@ -85,7 +85,7 @@ export const ACTIVITY_TYPES = {
   ttc: {
     label: 'Toronto',
     icon: 'train',
-    blurb: "Three views of the city: the whole TTC subway and LRT network as a little model railway with live alerts, the season wheel (what's in season in Ontario, this week's flyer prices), and today's weather as a street through the day.",
+    blurb: "Three views of the city: the whole TTC subway and LRT network as a little model railway with live alerts, the season wheel (what's in season in Ontario, this week's flyer prices), and today's weather as a street through the day, with the city's news. Looked at together: anyone can switch tabs, turn the wheel or move the map, and everyone follows (or looks on their own).",
     load: () => import('./activities/ttc.js'),
   },
   // In Season and Toronto Weather are tabs of Toronto now; these open older ones on their tab.

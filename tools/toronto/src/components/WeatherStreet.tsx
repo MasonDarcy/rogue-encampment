@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useLang } from '../i18n/LangContext';
 import { crunch } from '../lib/pixelate';
 import { Dystopia } from './street/Dystopia';
+import { PeerPointers, useShareHover } from '../campfire/PeerPointers';
 import { useNarrow } from '../lib/useNarrow';
 import {
   AQI_COLOUR,
@@ -388,6 +389,7 @@ export function WeatherStreet({ nobody = false, rundown = false }: { nobody?: bo
   const band = (of: (h: Hour) => string) =>
     day ? `linear-gradient(to right, ${day.hours.map((h) => `${of(h)} ${((h.hour + 0.5) / 24) * 100}%`).join(', ')})` : 'none';
 
+  useShareHover(hover);
   const onMove = (e: MouseEvent<HTMLDivElement>) => {
     const r = sceneRef.current?.getBoundingClientRect();
     if (!r) return;
@@ -556,6 +558,7 @@ export function WeatherStreet({ nobody = false, rundown = false }: { nobody?: bo
                 </>
               )}
 
+              {art && <PeerPointers left={pct} />}
               {hover !== null && hoverHour && (
                 <div className="street-hover" style={{ left: pct(hover) }}>
                   <span>

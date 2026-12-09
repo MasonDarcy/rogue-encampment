@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
+import { useShared } from './shared';
 
 /*
  * Toronto's news under the Weather tab's street, newest first: CBC Toronto, Global News and
  * CityNews, which Campfire's server fetches and merges (GET /api/toronto/news, server/src/toronto.js).
- * A page of them shows at first and more are a click away. It refreshes every ten minutes.
+ * A page of them shows at first and more are a click away. It refreshes every ten minutes. The
+ * source picked is shared with everyone following (./shared.tsx).
  */
 
 interface Story {
@@ -32,7 +34,7 @@ export function TorontoFeed() {
   const [items, setItems] = useState<Story[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [shown, setShown] = useState(PAGE);
-  const [source, setSource] = useState(ALL);
+  const [source, setSource] = useShared('news.source', ALL);
   const [now, setNow] = useState(Date.now());
 
   useEffect(() => {

@@ -11,6 +11,7 @@ import { WeatherCorners } from '../components/WeatherCorners';
 import { SkyHalo, useMoonNow } from '../components/SkyHalo';
 import { phaseName } from '../lib/astro';
 import { DealsProvider } from '../lib/DealsContext';
+import { useShared } from './shared';
 
 /**
  * The season wheel (the "In season" tab of App.tsx), for the In Season tab of Campfire's Toronto
@@ -68,31 +69,34 @@ export function saveTheme(theme: Theme) {
 
 export function SeasonWheel({ theme, onTheme }: { theme: Theme; onTheme: (theme: Theme) => void }) {
   const today = new Date().getMonth();
-  const [month, setMonthState] = useState(today);
-  const [rotTarget, setRotTarget] = useState(-monthCenter(today));
+  // shared with everyone in the activity (./shared.tsx): the month, what's pinned, the filters
+  const [month, setMonthShared] = useShared('season.month', today);
+  const [rotTarget, setRotTarget] = useState(-monthCenter(month));
   const rot = useTween(rotTarget);
 
   const [hovered, setHovered] = useState<Produce | null>(null);
-  const [pinned, setPinned] = useState<Produce | null>(null);
+  const [pinnedId, setPinnedId] = useShared<string | null>('season.pinned', null);
+  const pinned = useMemo(() => PRODUCE.find((p) => p.id === pinnedId) ?? null, [pinnedId]);
+  const setPinned = useCallback((p: Produce | null) => setPinnedId(p?.id ?? null), [setPinnedId]);
   const [tip, setTip] = useState<{ x: number; y: number } | null>(null);
 
-  const [showLocal, setShowLocal] = useState(true);
-  const [showImport, setShowImport] = useState(true);
-  const [showYear, setShowYear] = useState(true);
-  const [kind, setKind] = useState<KindFilter>('all');
+  const [showLocal, setShowLocal] = useShared('season.local', true);
+  const [showImport, setShowImport] = useShared('season.import', true);
+  const [showYear, setShowYear] = useShared('season.year', true);
+  const [kind, setKind] = useShared<KindFilter>('season.kind', 'all');
   const L = useMemo(() => makeLang('en'), []);
   const moon = useMoonNow();
   const { t } = L;
 
-  const setMonth = useCallback((m: number) => {
-    const next = ((m % 12) + 12) % 12;
-    setMonthState(next);
+  const setMonth = useCallback((m: number) => setMonthShared(((m % 12) + 12) % 12), [setMonthShared]);
+  // the wheel turns the short way round to the month, whoever chose it
+  useEffect(() => {
     setRotTarget((cur) => {
-      const target = -monthCenter(next);
+      const target = -monthCenter(month);
       const diff = ((((target - cur) % 360) + 540) % 360) - 180;
       return cur + diff;
     });
-  }, []);
+  }, [month]);
 
   const onKey = (e: KeyboardEvent) => {
     if (e.target instanceof HTMLElement && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
@@ -133,7 +137,7 @@ export function SeasonWheel({ theme, onTheme }: { theme: Theme; onTheme: (theme:
     setHovered(null);
     setTip(null);
   }, []);
-  const onPick = useCallback((item: Produce) => setPinned((p) => (p?.id === item.id ? null : item)), []);
+  const onPick = useCallback((item: Produce) => setPinnedId((id) => (id === item.id ? null : item.id)), [setPinnedId]);
 
   const shown = hovered ?? pinned;
   const tipInfo = hovered ? itemStatus(hovered, month) : null;

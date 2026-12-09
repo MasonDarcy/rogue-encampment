@@ -1,4 +1,4 @@
-import { h, add } from '../util.js';
+import { h, add, avatar } from '../util.js';
 import { skinPicker } from './termSkins.js';
 
 /**
@@ -6,8 +6,11 @@ import { skinPicker } from './termSkins.js';
  *
  * Left: the build timeline, newest first, grouped by day; NEW marks builds since you last looked,
  * LIVE marks what the server is running. Right: the selected build, its notes and where the code
- * changed. The data comes from /api/patchnotes (server/src/patchnotes.js). Nothing here is shared
- * between viewers, so there's no server-side state.
+ * changed. The data comes from /api/patchnotes (server/src/patchnotes.js).
+ *
+ * Read together, like WIKI//TERM: the selected build is shared (server/src/modules/view.js, key
+ * "sel", the build's hash), so picking one moves everyone following; FREE LOOK reads on your own.
+ * Each person's face sits by the build they're on (ephemeral, never stored). The search is yours.
  */
 
 const SEEN_KEY = 'campfire.patchnotes.seen';
@@ -21,12 +24,23 @@ function ago(iso) {
   return `${Math.round(s / 86400)} days ago`;
 }
 
+const SEND_MS = 120;
+const HEARTBEAT_MS = 15000;
+const STALE_MS = 45000;
+
 export function mount(container, ctx) {
   let data = null, sel = 0, query = '';
   let destroyed = false;
   const timers = [];
+  const me = ctx.me.id;
+  const group = { sel: ctx.snapshot?.view?.sel ?? null, by: ctx.snapshot?.by ?? null };
+  let follow = true;
+  const others = new Map(); // userId -> { sel, free, at }
+  const name = (uid) => ctx.user(uid)?.displayName ?? 'someone';
+  const followBtn = h('button', { class: 'pn-btn pn-follow', onclick: () => setFollow(!follow) });
   const lastSeen = localStorage.getItem(SEEN_KEY);
 
+  const foot = h('div', { class: 'pn-foot' });
   const search = h('input', { class: 'pn-search', placeholder: 'grep the history…', spellcheck: false, maxLength: 60 });
   const head = h('div', { class: 'pn-head' });
   const list = h('div', { class: 'pn-list' });
@@ -35,10 +49,11 @@ export function mount(container, ctx) {
     h('div', { class: 'pn-top' },
       h('div', { class: 'pn-logo' }, 'PATCH', h('span', null, '//'), 'NOTES'),
       h('div', { class: 'pn-search-wrap' }, h('span', { class: 'pn-prompt' }, 'grep>'), search),
+      followBtn,
       h('span', { class: 'pn-skin-slot' })),
     head,
     h('div', { class: 'pn-body' }, list, detail),
-    h('div', { class: 'pn-foot' }, '↑↓ / J K browse · every line comes from the project\'s git history'),
+    foot,
     h('div', { class: 'pn-scanlines' }));
   const skin = skinPicker(root, 'patchnotes', 'amber', { btnClass: 'pn-btn' });
   root.querySelector('.pn-skin-slot').replaceWith(skin);
@@ -57,7 +72,9 @@ export function mount(container, ctx) {
     data = d;
     renderHead();
     renderList();
-    select(0);
+    const start = group.sel ? d.builds.findIndex((b) => b.hash === group.sel) : -1;
+    select(Math.max(0, start), { quiet: true });
+    renderFoot();
     if (d.builds[0]) localStorage.setItem(SEEN_KEY, d.builds[0].hash);
   }).catch((e) => { pre.textContent += `> ERROR: ${e.message}\n`; });
 
@@ -90,7 +107,7 @@ export function mount(container, ctx) {
       shown++;
       if (day(b.date) !== lastDay) { lastDay = day(b.date); list.appendChild(h('div', { class: 'pn-day' }, `── ${lastDay} ──`)); }
       const w = Math.max(2, Math.round((Math.log10(1 + b.added + b.removed) / Math.log10(1 + max)) * 60));
-      list.appendChild(h('button', { class: `pn-item ${i === sel ? 'on' : ''}`, 'data-i': i, onclick: () => select(i) },
+      list.appendChild(h('button', { class: `pn-item ${i === sel ? 'on' : ''}`, 'data-i': i, 'data-hash': b.hash, onclick: () => select(i) },
         h('span', { class: 'pn-hash' }, b.short),
         h('span', { class: 'pn-title' }, h('span', null, b.title),
           b.hash === data.live ? h('em', { class: 'pn-tag live' }, 'LIVE') : null,
@@ -99,16 +116,96 @@ export function mount(container, ctx) {
         h('span', { class: 'pn-size', style: { width: `${w}px` }, title: `+${b.added} / -${b.removed} lines` })));
     });
     if (!shown) list.appendChild(h('div', { class: 'pn-dim pn-pad' }, `> no builds match "${query}"`));
+    renderFaces();
   }
 
   // ---------------- one build ----------------
-  function select(i) {
+  /** Shows build i; unless quiet (it came from the group), it moves everyone following too. */
+  function select(i, { quiet = false } = {}) {
     if (!data?.builds[i]) return;
+    const changed = i !== sel || !detail.querySelector('.pn-h1');
     sel = i;
     for (const el of list.querySelectorAll('.pn-item')) el.classList.toggle('on', Number(el.dataset.i) === i);
     list.querySelector('.pn-item.on')?.scrollIntoView({ block: 'nearest' });
-    renderDetail(data.builds[i], i);
+    if (changed) renderDetail(data.builds[i], i);
+    const hash = data.builds[i].hash;
+    announce();
+    if (!quiet && follow && group.sel !== hash) {
+      group.sel = hash;
+      group.by = me;
+      share();
+      renderFoot();
+    }
   }
+
+  // ---------------- reading together ----------------
+  let sendTimer = null, lastSent = 0;
+  function share() {
+    const send = () => { sendTimer = null; lastSent = performance.now(); ctx.send({ t: 'set', key: 'sel', value: group.sel }).catch(() => {}); };
+    if (performance.now() - lastSent > SEND_MS) send();
+    else if (!sendTimer) sendTimer = setTimeout(send, SEND_MS);
+  }
+  // Ephemeral messages are "volatile" (one sent while the last is still going out is dropped),
+  // so changes made together go out as one.
+  let announcing = null;
+  function announce() {
+    if (announcing) return;
+    announcing = setTimeout(() => { announcing = null; ctx.ephemeral({ t: 'me', sel: data?.builds[sel]?.hash ?? null, free: !follow }); }, 40);
+  }
+  function setFollow(on) {
+    follow = on;
+    followBtn.textContent = follow ? '◉ FOLLOWING GROUP' : '○ FREE LOOK';
+    followBtn.classList.toggle('off', !follow);
+    followBtn.title = follow ? 'You see the build the group is on, and picking one moves everyone. Click to read on your own.' : 'You\'re reading on your own. Click to rejoin the group.';
+    if (follow && data && group.sel) {
+      const i = data.builds.findIndex((b) => b.hash === group.sel);
+      if (i >= 0) select(i, { quiet: true });
+    }
+    announce();
+    renderFoot();
+  }
+  function renderFoot() {
+    const who = group.by && group.by !== me ? ` · LAST PICK :: @${name(group.by).toUpperCase()}` : '';
+    foot.textContent = `↑↓ / J K browse · ${follow ? 'FOLLOWING THE GROUP' : 'FREE LOOK'}${who} · every line comes from the project's git history`;
+  }
+  function renderFaces() {
+    for (const el of list.querySelectorAll('.pn-faces')) el.remove();
+    const at = new Map();
+    for (const [uid, o] of others) {
+      if (Date.now() - o.at > STALE_MS || !o.sel) continue;
+      if (!at.has(o.sel)) at.set(o.sel, []);
+      at.get(o.sel).push([uid, o]);
+    }
+    for (const [hash, who] of at) {
+      const item = list.querySelector(`.pn-item[data-hash="${CSS.escape(hash)}"]`);
+      if (!item) continue;
+      item.querySelector('.pn-title').append(h('span', { class: 'pn-faces' }, ...who.slice(0, 4).map(([uid, o]) => {
+        const a = avatar(ctx.user(uid), 16);
+        a.title = `${name(uid)}${o.free ? ' (free look)' : ''}`;
+        return a;
+      })));
+    }
+  }
+  ctx.onOp((op) => {
+    if (op?.t !== 'set' || op.key !== 'sel') return;
+    group.sel = op.value;
+    group.by = op.by ?? null;
+    renderFoot();
+    if (!follow || !data) return;
+    const i = data.builds.findIndex((b) => b.hash === op.value);
+    if (i >= 0) select(i, { quiet: true });
+  });
+  ctx.onEphemeral((d, from) => {
+    if (from === me) return;
+    if (d?.t === 'bye') others.delete(from);
+    else if (d?.t === 'me') {
+      if (!others.has(from)) timers.push(setTimeout(announce, 200));
+      others.set(from, { sel: typeof d.sel === 'string' ? d.sel : null, free: !!d.free, at: Date.now() });
+    } else return;
+    renderFaces();
+  });
+  const beat = setInterval(() => { announce(); renderFaces(); }, HEARTBEAT_MS);
+  setFollow(true);
   function renderDetail(b, i) {
     for (const t of timers.splice(0)) clearTimeout(t);
     detail.innerHTML = '';
@@ -169,6 +266,9 @@ export function mount(container, ctx) {
     destroy() {
       destroyed = true;
       for (const t of timers) clearTimeout(t);
+      clearInterval(beat);
+      clearTimeout(announcing);
+      clearTimeout(sendTimer);
       document.removeEventListener('keydown', onKey);
       skin.destroy();
       root.remove();

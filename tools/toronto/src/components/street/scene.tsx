@@ -582,7 +582,7 @@ export function StreetArt({ day, month, rundown = false }: { day: Day; month: nu
         );
       })}
 
-      {rundown && <RundownGlow dark={1 - stripAt(2242).L} />}
+      {rundown && <RundownGlow darkAt={(x) => 1 - stripAt(x).L} />}
 
       {/* the pavement's weather: wet and shining, frosted, or under snow */}
       <rect x={0} y={GROUND} width={W} height={H - GROUND} fill="url(#wet)" />

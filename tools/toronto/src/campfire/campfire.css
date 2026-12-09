@@ -34,3 +34,66 @@
 .season-root .street-scene.is-rundown .street-art {
   filter: saturate(0.55) sepia(0.18) contrast(1.06) brightness(0.92);
 }
+
+/* what moves on the rundown street (Dystopia.tsx) */
+.season-root .dys {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.season-root .dys-sprite {
+  position: absolute;
+  transform: translateX(-50%);
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.season-root .dys-flip {
+  transform: translateX(-50%) scaleX(-1);
+}
+
+.season-root .dys-smokes {
+  position: absolute;
+  inset: 0;
+}
+
+.season-root .dys-smoke {
+  position: absolute;
+  width: 1.1%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: rgba(70, 66, 62, 0.55);
+  filter: blur(2px);
+  opacity: 0;
+  animation: dys-smoke 4.5s ease-out forwards;
+}
+
+@keyframes dys-smoke {
+  0% { opacity: 0; transform: translate(-50%, 0) scale(0.5); }
+  15% { opacity: 0.8; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--dx, 6px) * 4), -90px) scale(2.6); }
+}
+
+.season-root .dys-siren {
+  position: absolute;
+  width: 18%;
+  aspect-ratio: 3 / 1;
+  transform: translate(-50%, 50%);
+  border-radius: 50%;
+  mix-blend-mode: screen;
+  transition: opacity 0.6s;
+  animation: dys-siren 0.7s steps(1) infinite;
+}
+
+@keyframes dys-siren {
+  0% { background: radial-gradient(closest-side, rgba(255, 40, 40, 0.45), transparent); }
+  50% { background: radial-gradient(closest-side, rgba(40, 90, 255, 0.45), transparent); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .season-root .dys-smoke,
+  .season-root .dys-siren {
+    display: none;
+  }
+}

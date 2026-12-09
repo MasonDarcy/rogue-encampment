@@ -25,7 +25,16 @@ const TENTS = [2010, 2120];
 const BARREL = 2225;
 const CART = 2270;
 const FENCE: [number, number] = [380, 520];
-const BAGS = [110, 940, 1560, 2340];
+const BAGS = [24, 960, 1560, 2340];
+/** The street's fires, besides the barrel: a pile of tires and a trash can. Their flames move (Dystopia.tsx). */
+export const TIRES = 150;
+export const CAN = 880;
+/** Where each fire's flames sit: the middle of what's burning, and the height of its top. */
+export const FIRES: { x: number; top: number; size: number }[] = [
+  { x: BARREL + 17, top: GROUND - 36, size: 1 },
+  { x: CAN + 16, top: GROUND - 30, size: 0.9 },
+  { x: TIRES + 34, top: GROUND - 22, size: 1.3 },
+];
 
 /** Which shops have closed: the ones behind the people, and about half of the rest. */
 export function boarded(buildings: Building[]): Set<number> {
@@ -239,15 +248,48 @@ function Cart({ x }: { x: number }) {
   );
 }
 
-/** A rusty oil drum with a fire in it; the flames are drawn by RundownGlow, after dark. */
+/** A rusty oil drum with a fire in it; the flames move (Dystopia.tsx) and glow after dark (RundownGlow). */
 function Barrel({ x }: { x: number }) {
   return (
     <g>
-      <rect x={x} y={GROUND - 36} width={34} height={50} rx={3} fill="#6a3a22" />
+      <rect x={x} y={GROUND - 36} width={34} height={50} rx={3} fill="#8a4a2a" />
+      <ellipse cx={x + 17} cy={GROUND - 36} rx={17} ry={4} fill="#ffb040" />
+      <rect x={x + 22} y={GROUND - 34} width={8} height={40} fill="#e07030" opacity={0.45} />
       {[GROUND - 26, GROUND - 6].map((y) => (
         <rect key={y} x={x - 1} y={y} width={36} height={4} fill="#4a2414" />
       ))}
       <rect x={x + 4} y={GROUND - 30} width={6} height={36} fill="#8a5a32" opacity={0.6} />
+    </g>
+  );
+}
+
+/** A pile of old tires, burning. */
+function Tires({ x }: { x: number }) {
+  return (
+    <g>
+      {[[0, 0], [26, 0], [52, 0], [13, -16], [39, -16], [26, -30]].map(([dx, dy], i) => (
+        <g key={i}>
+          <ellipse cx={x + 12 + dx} cy={GROUND + 6 + dy} rx={16} ry={9} fill="#151515" />
+          <ellipse cx={x + 12 + dx} cy={GROUND + 4 + dy} rx={7} ry={3.5} fill="#2e2a26" />
+        </g>
+      ))}
+      <ellipse cx={x + 38} cy={GROUND + 12} rx={46} ry={5} fill="#000" opacity={0.3} />
+    </g>
+  );
+}
+
+/** A dented metal trash can, burning. */
+function Can({ x }: { x: number }) {
+  return (
+    <g>
+      <path d={`M${x},${GROUND - 30} L${x + 32},${GROUND - 30} L${x + 29},${GROUND + 14} L${x + 3},${GROUND + 14} Z`} fill="#8e9296" />
+      {[GROUND - 18, GROUND - 2].map((y) => (
+        <rect key={y} x={x + 1} y={y} width={30} height={3} fill="#4e5256" />
+      ))}
+      <rect x={x - 2} y={GROUND - 33} width={36} height={4} fill="#3a3c40" />
+      <ellipse cx={x + 16} cy={GROUND - 33} rx={16} ry={3.5} fill="#ffb040" />
+      <rect x={x + 20} y={GROUND - 29} width={8} height={42} fill="#e07030" opacity={0.4} />
+      <path d={`M${x + 8},${GROUND - 10} l6,4 l-3,6`} stroke="#3a3c40" strokeWidth={2} fill="none" />
     </g>
   );
 }
@@ -322,7 +364,7 @@ export function RundownStreet({ corners }: { corners: Corner[] }) {
       <Slumped x={SLUMPED} />
       <Tent x={TENTS[0]} cloth="#3a6a8a" tarp="#2f5fa8" />
       <Tent x={TENTS[1]} cloth="#8a7a3a" tarp="#5a6a4a" />
-      <Barrel x={BARREL} />
+      <Tires x={TIRES} />
       <Cart x={CART} />
       {/* litter: cups, wrappers, papers, a few bottles */}
       {Array.from({ length: 70 }, (_, i) => {
@@ -339,15 +381,17 @@ export function RundownStreet({ corners }: { corners: Corner[] }) {
   );
 }
 
-/** After dark: the burn barrel's fire and its light on the tents. Drawn over the night's shade. */
-export function RundownGlow({ dark }: { dark: number }) {
-  if (dark < 0.2) return null;
-  const x = BARREL + 17;
+/** The fires: what is burning, and after dark their light. Drawn over the night's shade and the lit windows behind them. */
+export function RundownGlow({ darkAt }: { darkAt: (x: number) => number }) {
   return (
-    <g opacity={Math.min(1, dark * 1.4)}>
-      <ellipse cx={x} cy={GROUND - 20} rx={130} ry={70} fill="url(#fire)" />
-      <path d={`M${x - 14},${GROUND - 36} q4,-26 10,-10 q4,-24 10,-4 q6,-18 8,14 Z`} fill="#ff8a2a" />
-      <path d={`M${x - 8},${GROUND - 36} q4,-16 8,-4 q4,-12 6,4 Z`} fill="#ffe07a" />
+    <g>
+      <Barrel x={BARREL} />
+      <Can x={CAN} />
+      {FIRES.map((f) => {
+        const dark = darkAt(f.x);
+        if (dark < 0.2) return null;
+        return <ellipse key={f.x} cx={f.x} cy={f.top + 10} rx={130 * f.size} ry={70 * f.size} fill="url(#fire)" opacity={Math.min(1, dark * 1.4)} />;
+      })}
     </g>
   );
 }

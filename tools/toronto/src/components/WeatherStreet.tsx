@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useLang } from '../i18n/LangContext';
 import { crunch } from '../lib/pixelate';
+import { Dystopia } from './street/Dystopia';
 import { useNarrow } from '../lib/useNarrow';
 import {
   AQI_COLOUR,
@@ -537,6 +538,7 @@ export function WeatherStreet({ nobody = false, rundown = false }: { nobody?: bo
                   </span>
                   </>
                   )}
+                  {rundown && <Dystopia />}
                   {/* the bus, in the near lane, passes in front of her */}
                   {bus && (
                     <img

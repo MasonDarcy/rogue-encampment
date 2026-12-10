@@ -198,15 +198,27 @@ export function mount(container, ctx) {
     main.appendChild(datasheet(u));
   }
 
-  const stat = (label, v) => h('div', { class: 'wk-stat' }, h('span', null, label), h('b', null, v || '–'));
+  // A stat is plain text; a few in the data carry stray HTML (e.g. an icon), so keep only their text.
+  const statText = (v) => (v && v.includes('<') ? plain(v) : v);
+  const stat = (label, v, title = '') => h('div', { class: 'wk-stat', title }, h('span', null, label), h('b', null, statText(v) || '–'));
+  // Hit rolls read as the roll needed: 10th/11th edition data gives skill as a bare "3", shown as "3+".
+  const ROLL_KEYS = new Set(['BS', 'WS', 'hit', 'wnd']);
+  const asRoll = (v) => (/^\d$/.test(v ?? '') ? `${v}+` : v);
+  const SKILL_TIPS = {
+    BS: 'Ballistic Skill: roll this or higher on a D6 to hit',
+    WS: 'Weapon Skill: roll this or higher on a D6 to hit',
+    hit: 'Roll this or higher on a D6 to hit',
+    wnd: 'Roll this or higher on a D6 to wound',
+  };
   function weaponTable(ws, melee) {
     if (!ws.length) return null;
-    const cols = P.weaponCols.filter(([k]) => !(melee && k === 'range' && ws.every((w) => !w[k] || /melee/i.test(w[k]))));
+    const cols = P.weaponCols.filter(([k]) => !(melee && k === 'range' && ws.every((w) => !w[k] || /melee/i.test(w[k]))))
+      .map(([k, label]) => (label === 'BS/WS' ? [k, melee ? 'WS' : 'BS', melee ? SKILL_TIPS.WS : SKILL_TIPS.BS] : [k, label, SKILL_TIPS[k] ?? '']));
     return h('table', { class: 'wk-weapons' },
-      h('thead', null, h('tr', null, h('th', null, melee ? 'Melee weapons' : 'Ranged weapons'), cols.map(([, label]) => h('th', null, label)))),
+      h('thead', null, h('tr', null, h('th', null, melee ? 'Melee weapons' : 'Ranged weapons'), cols.map(([, label, tip]) => h('th', { title: tip }, label)))),
       h('tbody', null, ws.map((w) => h('tr', null,
         h('td', null, h('b', null, w.name), w.kw ? rich(w.kw, 'wk-wkw') : null),
-        cols.map(([k]) => h('td', null, w[k] ?? ''))))));
+        cols.map(([k]) => h('td', null, statText(ROLL_KEYS.has(k) ? asRoll(w[k]) : w[k]) ?? ''))))));
   }
   const section = (title, ...kids) => h('section', { class: 'wk-sec' }, h('h3', null, title), ...kids);
   const fold = (summary, content, open = false) => h('details', { class: 'wk-fold', open }, h('summary', null, summary), content);
@@ -275,8 +287,8 @@ export function mount(container, ctx) {
   function statlines(u) {
     return u.models.map((m) => h('div', { class: 'wk-statline' },
       u.models.length > 1 && m.name ? h('div', { class: 'wk-mname' }, m.name) : null,
-      P.statCols.filter(([k]) => B.family !== 'aos' || k !== 'Ward' || m[k]).map(([k, label]) => stat(label, m[k])),
-      m.inv ? h('div', { class: 'wk-stat wk-inv', title: plain(m.invNote) }, h('span', null, 'Invuln'), h('b', null, m.inv)) : null,
+      P.statCols.filter(([k]) => B.family !== 'aos' || k !== 'Ward' || m[k]).map(([k, label]) => stat(label, ROLL_KEYS.has(k) ? asRoll(m[k]) : m[k], SKILL_TIPS[k] ?? '')),
+      m.inv ? h('div', { class: 'wk-stat wk-inv', title: plain(m.invNote) }, h('span', null, 'Invuln'), h('b', null, asRoll(m.inv))) : null,
       m.base ? h('div', { class: 'wk-base wk-dim' }, `Base: ${m.base}${m.baseNote ? ` (${plain(m.baseNote)})` : ''}`) : null));
   }
 

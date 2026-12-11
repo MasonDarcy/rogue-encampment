@@ -10,7 +10,7 @@ import { h } from '../util.js';
  * classes into ours.
  */
 
-const KEEP = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'BR', 'P', 'UL', 'OL', 'LI', 'SPAN', 'DIV', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TD', 'TH', 'H4', 'H5', 'SUP', 'SUB']);
+const KEEP = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'BR', 'P', 'UL', 'OL', 'LI', 'SPAN', 'DIV', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TD', 'TH', 'H4', 'H5', 'SUP', 'SUB', 'BLOCKQUOTE']);
 const HEADINGS = new Set(['H1', 'H2', 'H3']);
 const DROP = new Set(['SCRIPT', 'STYLE', 'IMG', 'IFRAME', 'OBJECT', 'EMBED', 'SVG', 'MATH', 'TEMPLATE', 'LINK', 'META', 'FORM', 'INPUT', 'BUTTON', 'TEXTAREA', 'SELECT', 'VIDEO', 'AUDIO', 'SOURCE', 'NOSCRIPT', 'CANVAS']);
 
@@ -93,4 +93,48 @@ export function coreRules(html, { pre = false } = {}) {
     toc.push({ id: hd.id, level: hd.tagName === 'H2' ? 2 : 3, text });
   }
   return { el, toc };
+}
+
+// ---------- the fan wikis' articles (a unit's Lore and Images tabs) ----------
+// What isn't lore: the wiki's contents box, info boxes, tables, pictures (the Images tab shows
+// them), galleries, footnote marks and navigation boxes.
+const WIKI_JUNK = ['.toc', 'aside', 'table', 'figure', '.thumb', '.gallery', '.wikia-gallery', 'sup', '.reference', '.references', '.mw-references-wrap',
+  '.navbox', '.noprint', '.mw-empty-elt', 'style', 'script', '.mw-editsection', '.dablink', '.hatnote'];
+// Sections that are lists of links or sources, not lore.
+const WIKI_SKIP = /^(see also|sources?|gallery|galery|references|notes|external links|related articles|videos|appearances|images)$/i;
+const MAX_WIKI_TEXT = 30000;
+
+/** An article from the wiki, cleaned down to its lore: { el, cut } (cut: it was long and is shortened). */
+export function wikiArticle(html) {
+  const root = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html').body;
+  const top = root.querySelector('.mw-parser-output') ?? root;
+  for (const sel of WIKI_JUNK) for (const el of top.querySelectorAll(sel)) el.remove();
+  for (const hd of [...top.querySelectorAll('h2')]) {
+    if (!hd.isConnected || !WIKI_SKIP.test(hd.textContent.trim())) continue;
+    while (hd.nextElementSibling && hd.nextElementSibling.tagName !== 'H2') hd.nextElementSibling.remove();
+    hd.remove();
+  }
+  for (const p of top.querySelectorAll('p')) if (!p.textContent.trim()) p.remove();
+  // Long articles (a whole army, a famous hero): keep the first part, the rest is on the wiki.
+  let total = 0, cut = false;
+  for (const el of [...top.children]) {
+    if (cut) { el.remove(); continue; }
+    total += el.textContent.length;
+    if (total > MAX_WIKI_TEXT && el.tagName === 'H2') { cut = true; el.remove(); }
+  }
+  const el = h('div', { class: 'wk-rich wk-wiki' });
+  copyNodes(top, el);
+  return { el, cut };
+}
+
+/** The pictures' captions in an article: file key -> caption. */
+export function wikiCaptions(html) {
+  const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
+  const out = new Map();
+  for (const img of doc.querySelectorAll('img[data-image-key]')) {
+    const cap = img.closest('figure, .thumb, .wikia-gallery-item')?.querySelector('figcaption, .caption, .lightbox-caption');
+    const text = cap?.textContent.replace(/\s+/g, ' ').trim();
+    if (text && !out.has(img.dataset.imageKey)) out.set(img.dataset.imageKey, text);
+  }
+  return out;
 }

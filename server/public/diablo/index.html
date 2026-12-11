@@ -18,6 +18,21 @@
 
     <div id="have-mpq" hidden>
       <button id="play" class="big">Enter Tristram</button>
+      <div class="mods">
+        <label title="Explore in real time. Once monsters notice you, the fight goes in turns: on yours, walk up to 5 steps, then attack or cast (or press E to end it); then every monster gets its move and attack. Your inventory still works on your turn."><input type="checkbox" id="turn-mode"> Turn-based combat</label>
+        <label title="Once you leave town there's no way back: no stairs up from level 1, no town portals."><input type="checkbox" id="ironman"> Ironman</label>
+        <label title="How many monsters roam each newly made dungeon level (bosses and quest monsters always appear)">Monsters
+          <select id="density">
+            <option value="100">all</option>
+            <option value="75">¾</option>
+            <option value="50">half</option>
+            <option value="25">¼</option>
+          </select></label>
+      </div>
+      <div class="mods">
+        <label title="No town and no dungeon: each level is one flat page of this Wikipedia article, upright like a printed page, with monsters on it. The stairs at the bottom of a page lead to the next.">Play an article
+          <input type="text" id="wiki" placeholder="e.g. Tristram, Lich, Black Death" spellcheck="false"></label>
+      </div>
       <p class="note">Game data: <span id="mpq-name"></span> · <a href="#" id="forget">forget it</a></p>
     </div>
 
@@ -47,12 +62,16 @@
     <button id="reload">Back to the menu</button>
   </div>
 
+  <div id="still"></div>
+
   <div id="drop" hidden>Drop DIABDAT.MPQ</div>
 
   <div id="tools" hidden>
+    <button id="turn" title="Turn mode">⌛</button>
     <button id="fullscreen" title="Fullscreen (the mouse gets captured; Esc gives it back)">⛶</button>
   </div>
 
+  <script src="floortext.js"></script>
   <script src="host.js"></script>
 </body>
 </html>

@@ -1,0 +1,1012 @@
+diff --git a/.gitignore b/.gitignore
+index 233fa66..da9afa0 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -384,3 +384,6 @@ ASALocalRun/
+ *.pubxml.user
+ 
+ # End of https://www.gitignore.io/api/visualstudio
++emcc/
++Diablo.js
++Diablo.wasm
+diff --git a/Server/packet.hpp b/Server/packet.hpp
+index 5d6ca55..70f648e 100644
+--- a/Server/packet.hpp
++++ b/Server/packet.hpp
+@@ -57,7 +57,7 @@ public:
+   }
+ 
+   template<class T>
+-  typename std::enable_if<std::is_pod<T>::value>::type
++  typename std::enable_if<std::is_trivially_copyable<T>::value>::type
+   read(T& result) {
+     if (ptr_ + sizeof(T) > end_) {
+       throw parse_error();
+@@ -103,7 +103,7 @@ public:
+   }
+ 
+   template<class T>
+-  typename std::enable_if<std::is_pod<T>::value>::type
++  typename std::enable_if<std::is_trivially_copyable<T>::value>::type
+   write(const T& value) {
+     memcpy(ptr_, &value, sizeof(T));
+     ptr_ += sizeof(T);
+diff --git a/Source/campfire.cpp b/Source/campfire.cpp
+new file mode 100644
+index 0000000..57961b4
+--- /dev/null
++++ b/Source/campfire.cpp
+@@ -0,0 +1,661 @@
++// Campfire mods (single player for now):
++//
++//  - Turn-based combat, in rounds like a tabletop game. You explore in real time. Combat starts
++//    when a monster that has noticed you (it saw you: _msquelch) is within CF_COMBAT_RANGE tiles.
++//    The encounter is every monster within CF_LEAVE_RANGE of you plus every one that has noticed
++//    you; monsters outside it keep living in real time and join when they come near. A round:
++//      Your turn: walk up to CF_PLAYER_MOVES tiles, then one action (attack, cast, shoot). The turn
++//        ends after the action has played out and its missiles have landed, or when you end it
++//        (E). While you're deciding, everything in the encounter stands still.
++//      Enemy turn: every monster in the encounter takes its turn at once, using the game's own AI:
++//        up to CF_MONSTER_MOVES tiles (after that, DirOK says every way is blocked) and one attack
++//        or spell. It ends when each has acted or passed and their missiles have landed.
++//    Outside its turn a side can still react (get hit, block, die), but not decide anything.
++//    Inventory, equipment and potions work while it's your turn.
++//  - Monster density: scales the ordinary monsters placed on each newly generated dungeon level
++//    (uniques and quest monsters are left alone). Levels you've already visited keep theirs.
++//  - Ironman: once you've left town there's no way back: the stairs up from level 1, the shortcut
++//    stairs on levels 5, 9 and 13, and town portals (spell, scroll or staff) are refused.
++//
++//  - Article (CF_ARTICLE): no town and no dungeon. Each level is one flat page of a Wikipedia
++//    article, laid out by the page and drawn upright on the floor, with monsters on it; the stairs
++//    at the bottom lead to the next page. See "article pages" below.
++//
++// The page sets them with DApi_SetMods(turn, density, flags) and ends your turn with
++// DApi_CfEndTurn(). The engine calls DApi.time_state(state, movesLeft) when that changes:
++// 0 exploring, 1 your turn (playing out), 2 your turn (waiting for you), 3 enemy turn.
++// DApi_CfTest is for the automated tests.
++
++#include "diablo.h"
++
++extern PALETTEENTRY orig_palette[256]; // palette.cpp
++
++#define CF_COMBAT_RANGE 12 // tiles (a screen is about 10 across from the hero to its edge)
++#define CF_LEAVE_RANGE 16
++#define CF_PLAYER_MOVES 5
++#define CF_MONSTER_MOVES 4
++#define CF_PASS_TICKS 30       // a monster that knows about you, standing this long in its turn
++                               // without acting, passes (the AI likes to pause; unaware ones pass at once)
++#define CF_RESOLVE_TICKS 60    // at most this long waiting for a side's missiles to land
++#define CF_ENEMY_TURN_TICKS 240 // an enemy turn never lasts longer than this
++#define CF_IRONMAN 1
++#define CF_ARTICLE 2
++#define CF_NO_TOWN (CF_IRONMAN | CF_ARTICLE)
++
++enum { PHASE_NONE, PHASE_PLAYER, PHASE_ENEMY };
++enum { ST_EXPLORE, ST_PLAYING, ST_YOUR_MOVE, ST_ENEMY };
++
++int cf_turn_mode = 0; // 0 off, 1 on
++int cf_monster_density = 100;
++int cf_flags = 0;
++
++static int cf_phase = PHASE_NONE;
++static BOOL cf_waiting = FALSE; // this tick: waiting for the player's decision, the encounter holds
++static int cf_state = -1, cf_state_moves = -1; // what the page was last told
++static BYTE cf_member[MAXMONSTERS];
++// your turn
++static int cf_psteps;
++static BOOL cf_pacted, cf_pended;
++static int cf_resolve; // ticks spent waiting for missiles to land
++// enemy turn
++static BYTE cf_msteps[MAXMONSTERS], cf_macted[MAXMONSTERS], cf_mdone[MAXMONSTERS], cf_midle[MAXMONSTERS];
++static int cf_eticks;
++
++#ifdef EMSCRIPTEN
++#include <emscripten.h>
++EM_JS(void, api_time_state, (int state, int moves), {
++  if (self.DApi.time_state) self.DApi.time_state(state, moves);
++});
++#else
++static void api_time_state(int state, int moves) {
++}
++#endif
++
++static int cf_dist(int x0, int y0, int x1, int y1) {
++  int dx = abs(x0 - x1), dy = abs(y0 - y1);
++  return dx > dy ? dx : dy;
++}
++
++static BOOL cf_alive(int mi) {
++  return (monster[mi]._mhitpoints >> 6) > 0 && monster[mi]._mmode != MM_DEATH;
++}
++
++// A monster that has noticed you and would fight you.
++static BOOL cf_engaged(int mi) {
++  MonsterStruct *m = &monster[mi];
++  return mi >= MAX_PLRS // not a golem
++    && m->_msquelch != 0
++    && cf_alive(mi)
++    && m->_mgoal != MGOAL_TALKING && m->_mgoal != MGOAL_INQUIRING
++    && !(m->_mFlags & MFLAG_TARGETS_MONSTER);
++}
++
++static void cf_report(int state, int moves) {
++  if (state != cf_state || moves != cf_state_moves) {
++    cf_state = state;
++    cf_state_moves = moves;
++    api_time_state(state, moves);
++  }
++}
++
++// Spells that stay around (walls, shields, portals, golems, puddles): turns don't wait for them.
++static BOOL cf_lingers(int type) {
++  switch (type) {
++  case MIS_GUARDIAN: case MIS_FIREWALL: case MIS_FIREWALLA: case MIS_FIREWALLC: case MIS_TOWN:
++  case MIS_MANASHIELD: case MIS_GOLEM: case MIS_ETHEREALIZE: case MIS_INFRA: case MIS_STONE:
++  case MIS_ACIDPUD: case MIS_RPORTAL: case MIS_BLODBOIL:
++    return TRUE;
++  }
++  return FALSE;
++}
++
++// Is a missile of this side still flying? (player: yours; enemy: from monsters in the encounter)
++static BOOL cf_missiles_flying(BOOL enemy) {
++  for (int i = 0; i < nummissiles; i++) {
++    MissileStruct *m = &missile[missileactive[i]];
++    if (m->_miDelFlag || cf_lingers(m->_mitype))
++      continue;
++    if (enemy ? (m->_micaster == 1 && m->_misource >= 0 && m->_misource < MAXMONSTERS && cf_member[m->_misource])
++              : (m->_micaster == 0 && m->_misource == myplr))
++      return TRUE;
++  }
++  return FALSE;
++}
++
++static BOOL cf_player_idle() {
++  PlayerStruct *p = &plr[myplr];
++  return p->_pmode == PM_STAND && p->destAction == ACTION_NONE && p->walkpath[0] == WALK_NONE;
++}
++
++static void cf_start_player_turn() {
++  cf_phase = PHASE_PLAYER;
++  cf_psteps = 0;
++  cf_pacted = FALSE;
++  cf_pended = FALSE;
++  cf_resolve = 0;
++}
++
++static void cf_start_enemy_turn() {
++  cf_phase = PHASE_ENEMY;
++  memset(cf_msteps, 0, sizeof(cf_msteps));
++  memset(cf_macted, 0, sizeof(cf_macted));
++  memset(cf_mdone, 0, sizeof(cf_mdone));
++  memset(cf_midle, 0, sizeof(cf_midle));
++  cf_eticks = 0;
++  cf_resolve = 0;
++}
++
++// Called once per game tick, before anything moves. TRUE: waiting for you, so the hero and the
++// encounter hold still this tick (the cursor, inventory, triggers and quests still work).
++BOOL cf_world_waits() {
++  int i, mi, px, py;
++  BOOL active = cf_turn_mode && gbMaxPlayers == 1 && leveltype != DTYPE_TOWN && gbProcessPlayers
++    && (plr[myplr]._pHitPoints >> 6) > 0 && !plr[myplr]._pLvlChanging;
++
++  cf_waiting = FALSE;
++  BOOL combat = FALSE;
++  if (active) {
++    px = plr[myplr]._px;
++    py = plr[myplr]._py;
++    for (i = 0; i < nummonsters; i++) {
++      mi = monstactive[i];
++      if (cf_engaged(mi) && cf_dist(monster[mi]._mx, monster[mi]._my, px, py) <= (cf_phase != PHASE_NONE ? CF_LEAVE_RANGE : CF_COMBAT_RANGE)) {
++        combat = TRUE;
++        break;
++      }
++    }
++  }
++  if (!combat) {
++    cf_phase = PHASE_NONE;
++    cf_report(ST_EXPLORE, 0);
++    return FALSE;
++  }
++  for (i = 0; i < nummonsters; i++) {
++    mi = monstactive[i];
++    cf_member[mi] = cf_dist(monster[mi]._mx, monster[mi]._my, px, py) <= CF_LEAVE_RANGE || cf_engaged(mi);
++  }
++  if (cf_phase == PHASE_NONE)
++    cf_start_player_turn(); // you saw them: you go first
++
++  if (cf_phase == PHASE_ENEMY) {
++    // No decisions on the enemy's turn: whatever you clicked is dropped.
++    plr[myplr].destAction = ACTION_NONE;
++    ClrPlrPath(myplr);
++    cf_report(ST_ENEMY, 0);
++    return FALSE;
++  }
++
++  // Your turn.
++  if (!cf_player_idle()) {
++    cf_report(ST_PLAYING, CF_PLAYER_MOVES - cf_psteps);
++    return FALSE;
++  }
++  if (cf_pacted || cf_pended) {
++    if (cf_missiles_flying(FALSE) && cf_resolve++ < CF_RESOLVE_TICKS) {
++      cf_report(ST_PLAYING, CF_PLAYER_MOVES - cf_psteps); // your firebolt is still on its way
++      return FALSE;
++    }
++    cf_start_enemy_turn();
++    cf_report(ST_ENEMY, 0);
++    return FALSE;
++  }
++  cf_waiting = TRUE;
++  cf_report(ST_YOUR_MOVE, CF_PLAYER_MOVES - cf_psteps);
++  return TRUE;
++}
++
++// Called once per game tick after everything moved: keeps score of the turn.
++void cf_tick_end() {
++  int i, mi, mode;
++  if (cf_phase == PHASE_PLAYER) {
++    int pm = plr[myplr]._pmode;
++    if (pm == PM_ATTACK || pm == PM_RATTACK || pm == PM_SPELL)
++      cf_pacted = TRUE;
++    return;
++  }
++  if (cf_phase != PHASE_ENEMY)
++    return;
++  BOOL all = TRUE;
++  for (i = 0; i < nummonsters; i++) {
++    mi = monstactive[i];
++    if (!cf_member[mi] || cf_mdone[mi])
++      continue;
++    if (!cf_alive(mi)) {
++      cf_mdone[mi] = TRUE;
++      continue;
++    }
++    mode = monster[mi]._mmode;
++    if (mode == MM_ATTACK || mode == MM_RATTACK || mode == MM_SATTACK || mode == MM_RSPATTACK || mode == MM_CHARGE
++        || mode == MM_SPSTAND || mode == MM_HEAL || mode == MM_FADEIN || mode == MM_FADEOUT)
++      cf_macted[mi] = TRUE;
++    if (mode == MM_STAND || mode == MM_DELAY) {
++      if (cf_macted[mi] || ++cf_midle[mi] >= (monster[mi]._msquelch ? CF_PASS_TICKS : 1))
++        cf_mdone[mi] = TRUE;
++    } else if (mode != MM_GOTHIT) {
++      cf_midle[mi] = 0;
++    }
++    if (!cf_mdone[mi])
++      all = FALSE;
++  }
++  ++cf_eticks;
++  if ((all && (!cf_missiles_flying(TRUE) || cf_resolve++ >= CF_RESOLVE_TICKS)) || cf_eticks >= CF_ENEMY_TURN_TICKS)
++    cf_start_player_turn();
++}
++
++// In ProcessMonsters: TRUE skips this monster for this tick (waiting for your decision).
++BOOL cf_monster_waits(int mi) {
++  return cf_waiting && cf_member[mi];
++}
++
++// In ProcessMonsters: FALSE keeps this monster's AI from deciding anything this tick (it's not its
++// turn); it still plays out what it's doing (getting hit, dying, finishing a step).
++BOOL cf_monster_may_decide(int mi) {
++  if (cf_phase == PHASE_NONE || !cf_member[mi])
++    return TRUE;
++  return cf_phase == PHASE_ENEMY && !cf_mdone[mi];
++}
++
++// In DirOK: TRUE once this monster has used its moves this turn (so the AI sees no way to walk).
++BOOL cf_monster_walk_refused(int mi) {
++  return cf_phase == PHASE_ENEMY && cf_member[mi] && cf_msteps[mi] >= CF_MONSTER_MOVES;
++}
++
++// In M_WalkDir: a monster takes a step.
++void cf_monster_step(int mi) {
++  if (cf_phase == PHASE_ENEMY && cf_member[mi]) {
++    cf_msteps[mi]++;
++    cf_midle[mi] = 0;
++  }
++}
++
++// In StartWalk/2/3: TRUE refuses the hero's step (out of moves, or not your turn); otherwise counts it.
++BOOL cf_player_walk_refused(int pnum) {
++  if (pnum != myplr || cf_phase == PHASE_NONE)
++    return FALSE;
++  if (cf_phase == PHASE_ENEMY || cf_psteps >= CF_PLAYER_MOVES || cf_pacted) {
++    ClrPlrPath(pnum);
++    plr[pnum].destAction = ACTION_NONE;
++    return TRUE;
++  }
++  cf_psteps++;
++  return FALSE;
++}
++
++// In ProcessMissiles: TRUE holds this missile where it is for this tick.
++BOOL cf_missile_waits(int mi) {
++  if (!cf_waiting)
++    return FALSE;
++  MissileStruct *m = &missile[mi];
++  if (m->_micaster == 1 && m->_misource >= 0 && m->_misource < MAXMONSTERS && cf_member[m->_misource])
++    return TRUE; // fired by a monster in the encounter
++  return cf_dist(m->_mix, m->_miy, plr[myplr]._px, plr[myplr]._py) <= CF_LEAVE_RANGE;
++}
++
++static void cf_refuse() {
++  if (plr[myplr]._pClass == PC_WARRIOR) {
++    PlaySFX(PS_WARR43);
++  } else if (plr[myplr]._pClass == PC_ROGUE) {
++    PlaySFX(PS_ROGUE43);
++  } else if (plr[myplr]._pClass == PC_SORCERER) {
++    PlaySFX(PS_MAGE43);
++  }
++  InitDiabloMsg(EMSG_IRONMAN);
++}
++
++// In StartNewLvl: TRUE refuses a trip to town (and steps the hero back off the stairs).
++BOOL cf_ironman_blocks_level(int pnum, int fom, int lvl) {
++  if (!(cf_flags & CF_NO_TOWN) || pnum != myplr || currlevel == 0 || lvl != 0)
++    return FALSE;
++  if (fom != WM_DIABPREVLVL && fom != WM_DIABRTNLVL && fom != WM_DIABTOWNWARP && fom != WM_DIABTWARPUP)
++    return FALSE;
++  cf_refuse();
++  // Step back where the hero came from, or onto any free tile next to the stairs.
++  PlayerStruct *p = &plr[myplr];
++  int x = p->_poldx, y = p->_poldy;
++  if ((x == p->WorldX && y == p->WorldY) || !PosOkPlayer(myplr, x, y)) {
++    for (int dx = -1; dx <= 1; dx++)
++      for (int dy = -1; dy <= 1; dy++)
++        if ((dx || dy) && PosOkPlayer(myplr, p->WorldX + dx, p->WorldY + dy)) {
++          x = p->WorldX + dx;
++          y = p->WorldY + dy;
++          goto found;
++        }
++    return TRUE;
++  }
++found:
++  NetSendCmdLoc(TRUE, CMD_WALKXY, x, y);
++  return TRUE;
++}
++
++// In CheckPlrSpell: TRUE refuses casting Town Portal (before a scroll or charge is used).
++BOOL cf_ironman_blocks_spell(int spell) {
++  if (!(cf_flags & CF_NO_TOWN) || spell != SPL_TOWN)
++    return FALSE;
++  cf_refuse();
++  return TRUE;
++}
++
++// ---------------- article pages ----------------
++//
++// With CF_ARTICLE set every dungeon level is one flat page: right after the level is generated
++// (cf_flatten_level) its map is wiped to a CF_PAGE_W x CF_PAGE_H pixel rectangle of plain walkable
++// floor, centred on the map, with nothing but solid black around it; there are no walls, doors,
++// stairs, theme rooms or lighting, just the stairs down at the bottom of the page. Monsters, items
++// and chests are then placed on it as usual. The level art isn't drawn at all: each tile paints its
++// part of the page (in world pixels, so the text reads upright on screen) before its monsters,
++// items and hero are drawn.
++
++#define CF_PAGE_W 600
++#define CF_PAGE_H 2200
++#define CF_PAGE_X0 (-CF_PAGE_W / 2)
++#define CF_PAGE_Y0 (1776 - CF_PAGE_H / 2) // the map's middle (55.5, 55.5) is at world (0, 1776)
++#define CF_START 25                       // the hero arrives on tile (25, 25): top middle
++#define CF_STAIRS 87                      // the stairs down are on tile (87, 87): bottom middle
++
++static BYTE cf_page[CF_PAGE_H][CF_PAGE_W];
++static int cf_page_level = -1;  // the level cf_page was drawn for
++static BOOL cf_flattened = FALSE; // set by cf_flatten_level for the level being loaded
++static BOOL cf_page_active = FALSE;
++static BYTE cf_page_colors[20];
++static signed char cf_diamond[32][2]; // per row of a tile: first and last column of the diamond
++
++#ifdef EMSCRIPTEN
++EM_JS(void, api_level_ready, (int level, int type, int w, int h, int sx, int sy), {
++  if (self.DApi.level_ready) self.DApi.level_ready(level, type, w, h, sx, sy);
++});
++#else
++static void api_level_ready(int level, int type, int w, int h, int sx, int sy) {
++}
++#endif
++
++static BYTE cf_nearest_color(int r, int g, int b) {
++  // Skip the colour-cycling entries at the bottom of the palette.
++  int best = 255, bestd = 1 << 30;
++  for (int i = 32; i < 256; i++) {
++    int dr = orig_palette[i].peRed - r, dg = orig_palette[i].peGreen - g, db = orig_palette[i].peBlue - b;
++    int d = dr * dr * 3 + dg * dg * 4 + db * db * 2;
++    if (d < bestd) {
++      bestd = d;
++      best = i;
++    }
++  }
++  return (BYTE)best;
++}
++
++static void cf_init_colors() {
++  static const int paper[3] = { 214, 196, 150 };
++  static const int ink[5][3] = { { 0, 0, 0 }, { 22, 16, 10 }, { 150, 22, 12 }, { 70, 34, 8 }, { 120, 80, 40 } };
++  cf_page_colors[0] = cf_nearest_color(paper[0], paper[1], paper[2]);
++  for (int k = 1; k < 5; k++)
++    for (int a = 0; a < 4; a++) {
++      int f = a + 1; // coverage in quarters
++      int c[3];
++      for (int j = 0; j < 3; j++)
++        c[j] = (paper[j] * (4 - f) + ink[k][j] * f) / 4;
++      cf_page_colors[k * 4 + a] = cf_nearest_color(c[0], c[1], c[2]);
++    }
++  for (int a = 1; a < 4; a++)
++    cf_page_colors[a] = cf_page_colors[0];
++}
++
++static BOOL cf_on_page(int x, int y) {
++  int wx = (x - y) * 32, wy = (x + y) * 16 + 16; // the tile's middle
++  return wx - 32 >= CF_PAGE_X0 && wx + 32 <= CF_PAGE_X0 + CF_PAGE_W && wy - 16 >= CF_PAGE_Y0 && wy + 16 <= CF_PAGE_Y0 + CF_PAGE_H;
++}
++
++// In LoadGameLevel, after the level is generated and before anything is placed on it.
++void cf_flatten_level(int lvldir) {
++  cf_flattened = (cf_flags & CF_ARTICLE) && leveltype != DTYPE_TOWN && !setlevel;
++  lightflag = cf_flattened;
++  if (!cf_flattened)
++    return;
++  // The commonest open piece is the plain floor; the commonest solid one blocks everything.
++  static int count[4096];
++  memset(count, 0, sizeof(count));
++  for (int x = 0; x < MAXDUNX; x++)
++    for (int y = 0; y < MAXDUNY; y++)
++      if ((DWORD)dPiece[x][y] < 4096)
++        count[dPiece[x][y]]++;
++  int floor = 0, solid = 0;
++  for (int p = 1; p <= MAXTILES; p++) {
++    if (!nSolidTable[p] && count[p] > count[floor])
++      floor = p;
++    if (nSolidTable[p] && nBlockTable[p] && nMissileTable[p] && count[p] > count[solid])
++      solid = p;
++  }
++  if (!solid)
++    for (int p = 1; p <= MAXTILES; p++)
++      if (nSolidTable[p] && count[p] > count[solid])
++        solid = p;
++  for (int x = 0; x < MAXDUNX; x++)
++    for (int y = 0; y < MAXDUNY; y++) {
++      dPiece[x][y] = cf_on_page(x, y) ? floor : solid;
++      dFlags[x][y] = 0;
++      dArch[x][y] = 0;
++      dTransVal[x][y] = 0;
++    }
++  numthemes = 0;
++  numtrigs = 0;
++  if (currlevel < NUMLEVELS - 1) {
++    trigs[0]._tx = CF_STAIRS;
++    trigs[0]._ty = CF_STAIRS;
++    trigs[0]._tmsg = WM_DIABNEXTLVL;
++    numtrigs = 1;
++  }
++  if (lvldir != 4 && lvldir != 5) {
++    ViewX = CF_START;
++    ViewY = CF_START;
++  }
++  // No monsters are placed right where you arrive, or on the stairs.
++  for (int x = -7; x <= 7; x++)
++    for (int y = -7; y <= 7; y++) {
++      dFlags[ViewX + x][ViewY + y] |= BFLAG_POPULATED;
++      if (abs(x) <= 2 && abs(y) <= 2)
++        dFlags[CF_STAIRS + x][CF_STAIRS + y] |= BFLAG_POPULATED;
++    }
++  memset(dLight, 0, sizeof(dLight));
++}
++
++// Ordinary monsters to place on a new level, in % of the game's own number: a page is narrow
++// and open, so it gets half as many as the setting says.
++int cf_monster_percent() {
++  return cf_flattened ? cf_monster_density / 2 : cf_monster_density;
++}
++
++// Only chests, barrels and shrines stay on a page: the rest (sarcophagi, bookcases, bodies on
++// stakes...) would only cover the text.
++static void cf_prune_objects() {
++  static BYTE alive[MAXOBJECTS];
++  for (int i = nobjects - 1; i >= 0; i--) {
++    int oi = objectactive[i], t = object[oi]._otype;
++    BOOL keep = (t >= OBJ_CHEST1 && t <= OBJ_CHEST3) || (t >= OBJ_TCHEST1 && t <= OBJ_TCHEST3)
++        || t == OBJ_BARREL || t == OBJ_BARRELEX || t == OBJ_SHRINEL || t == OBJ_SHRINER;
++    if (!keep)
++      DeleteObject_(oi, i);
++  }
++  memset(alive, 0, sizeof(alive));
++  for (int i = 0; i < nobjects; i++)
++    alive[objectactive[i]] = 1;
++  for (int x = 0; x < MAXDUNX; x++)
++    for (int y = 0; y < MAXDUNY; y++) {
++      int o = dObject[x][y];
++      if (o && !alive[(o > 0 ? o : -o) - 1])
++        dObject[x][y] = 0;
++    }
++}
++
++// End of LoadGameLevel.
++void cf_level_loaded() {
++  cf_page_active = cf_flattened;
++  cf_flattened = FALSE;
++  if (cf_page_active) {
++    // Nothing of the level's own art is drawn.
++    memset(dpiece_defs_map_1, 0, sizeof(dpiece_defs_map_1));
++    memset(dpiece_defs_map_2, 0, sizeof(dpiece_defs_map_2));
++    cf_prune_objects();
++    memset(dLight, 0, sizeof(dLight));
++    memset(dPreLight, 0, sizeof(dPreLight));
++    cf_init_colors();
++    cf_page_level = -1;
++    api_level_ready(currlevel, leveltype, CF_PAGE_W, CF_PAGE_H,
++        (CF_STAIRS - CF_STAIRS) * 32 - CF_PAGE_X0, CF_STAIRS * 32 + 16 - CF_PAGE_Y0);
++  } else if ((cf_flags & CF_ARTICLE) && leveltype == DTYPE_TOWN && !setlevel && plr[myplr]._pHitPoints > 0) {
++    StartNewLvl(myplr, WM_DIABNEXTLVL, 1); // no town: straight down to the first page
++  }
++}
++
++static void cf_init_diamond() {
++  static BOOL done = FALSE;
++  if (done)
++    return;
++  done = TRUE;
++  // A floor tile is a 64x32 diamond, its top corner at (32, 0); map x runs down-right (+32, +16)
++  // and map y down-left (-32, +16).
++  for (int r = 0; r < 32; r++) {
++    cf_diamond[r][0] = 64;
++    cf_diamond[r][1] = -1;
++    for (int c = 0; c < 64; c++) {
++      float ox = c + 0.5f - 32.0f, oy = r + 0.5f;
++      float u = (ox / 32.0f + oy / 16.0f) * 0.5f;
++      float v = (oy / 16.0f - ox / 32.0f) * 0.5f;
++      if (u >= 0 && u < 1 && v >= 0 && v < 1) {
++        if (c < cf_diamond[r][0])
++          cf_diamond[r][0] = c;
++        cf_diamond[r][1] = c;
++      }
++    }
++  }
++}
++
++// At the start of each tile's content (scrollrt): mx, my map tile; dx, dy its bottom-left on screen.
++void cf_draw_floor_text(int mx, int my, int dx, int dy) {
++  if (!cf_page_active)
++    return;
++  cf_init_diamond();
++  BOOL drawn = cf_page_level == currlevel;
++  BYTE paper = cf_page_colors[0];
++  int wx0 = (mx - my) * 32 - 32 - CF_PAGE_X0, wy0 = (mx + my) * 16 - CF_PAGE_Y0;
++  int top = dy - 31;
++  for (int r = 0; r < 32; r++) {
++    int py = top + r;
++    if (py < SCREEN_Y || py >= SCREEN_Y + VIEWPORT_HEIGHT)
++      continue;
++    BYTE *row = &gpBuffer[PitchTbl[py]];
++    int wy = wy0 + r;
++    BOOL rowIn = (DWORD)wy < CF_PAGE_H;
++    for (int c = cf_diamond[r][0]; c <= cf_diamond[r][1]; c++) {
++      int px = dx + c;
++      if (px < SCREEN_X || px >= SCREEN_X + SCREEN_WIDTH)
++        continue;
++      int wx = wx0 + c;
++      if (rowIn && (DWORD)wx < CF_PAGE_W)
++        row[px] = drawn ? cf_page_colors[cf_page[wy][wx]] : paper;
++      else
++        row[px] = 0;
++    }
++  }
++}
++
++#ifdef EMSCRIPTEN
++static int cf_test_buf[16 + 8 * 64];
++
++extern "C" {
++EMSCRIPTEN_KEEPALIVE void DApi_SetMods(int turnMode, int density, int flags) {
++  cf_turn_mode = turnMode ? 1 : 0;
++  if (density < 10)
++    density = 10;
++  if (density > 200)
++    density = 200;
++  cf_monster_density = density;
++  cf_flags = flags;
++}
++
++// Article pages (see above): the page fills DApi_CfPage (CF_PAGE_W x CF_PAGE_H bytes: 0 paper,
++// 4 * kind + coverage 0..3 for ink of kind 1 text, 2 link, 3 heading, 4 ornament) and calls
++// DApi_CfPageReady(level).
++EMSCRIPTEN_KEEPALIVE BYTE *DApi_CfPage() {
++  cf_page_level = -1; // being rewritten
++  return &cf_page[0][0];
++}
++EMSCRIPTEN_KEEPALIVE void DApi_CfPageReady(int level) {
++  for (int y = 0; y < CF_PAGE_H; y++)
++    for (int x = 0; x < CF_PAGE_W; x++)
++      if (cf_page[y][x] >= 20)
++        cf_page[y][x] = 0;
++  cf_page_level = level;
++}
++
++// Ends your turn (E): whatever moves you have left are given up.
++EMSCRIPTEN_KEEPALIVE void DApi_CfEndTurn() {
++  if (cf_phase == PHASE_PLAYER)
++    cf_pended = TRUE;
++}
++
++// For the automated tests only. 1: go down to dungeon level a. 2: walk to tile (a, b). 3: state
++// (returns a pointer to ints). 4: take the stairs up to level a. 5: cast Town Portal (as if from a
++// scroll). 6: attack monster a (melee, walking there first). 7: cast Firebolt at monster a.
++EMSCRIPTEN_KEEPALIVE int DApi_CfTest(int op, int a, int b) {
++  if (!gbRunGame)
++    return 0;
++  switch (op) {
++  case 1:
++    StartNewLvl(myplr, WM_DIABNEXTLVL, a);
++    return 1;
++  case 2:
++    NetSendCmdLoc(TRUE, CMD_WALKXY, a, b);
++    return 1;
++  case 4:
++    StartNewLvl(myplr, WM_DIABPREVLVL, a);
++    return 1;
++  case 5:
++    plr[myplr]._pRSpell = SPL_TOWN;
++    plr[myplr]._pRSplType = RSPLTYPE_SCROLL;
++    CheckPlrSpell();
++    return 1;
++  case 6:
++    NetSendCmdParam1(TRUE, CMD_ATTACKID, a);
++    return 1;
++  case 7:
++    plr[myplr]._pRSpell = SPL_FIREBOLT;
++    plr[myplr]._pRSplType = RSPLTYPE_SPELL;
++    NetSendCmdParam3(TRUE, CMD_SPELLID, a, SPL_FIREBOLT, GetSpellLevel(myplr, SPL_FIREBOLT));
++    return 1;
++  case 3: {
++    int *o = cf_test_buf;
++    PlayerStruct *p = &plr[myplr];
++    o[0] = currlevel;
++    o[1] = cf_state;
++    o[2] = p->_px;
++    o[3] = p->_py;
++    o[4] = p->_pmode;
++    o[5] = p->_pHitPoints >> 6;
++    o[6] = invflag;
++    o[7] = p->InvBody[INVLOC_HAND_LEFT]._itype;
++    o[8] = pcurs;
++    o[9] = nummissiles;
++    o[10] = msgflag;
++    o[11] = p->_pAnimFrame;
++    o[13] = cf_state_moves;
++    o[14] = cf_phase;
++    o[15] = cf_missiles_flying(FALSE);
++    int n = 0;
++    for (int i = 0; i < nummonsters && n < 64; i++) {
++      int mi = monstactive[i];
++      int *q = o + 16 + 8 * n++;
++      q[0] = mi;
++      q[1] = monster[mi]._mx;
++      q[2] = monster[mi]._my;
++      q[3] = monster[mi]._mAnimFrame;
++      q[4] = monster[mi]._msquelch;
++      q[5] = monster[mi]._mhitpoints >> 6;
++      q[6] = cf_phase != PHASE_NONE && cf_member[mi];
++      q[7] = monster[mi]._mmode | (cf_msteps[mi] << 8) | (cf_mdone[mi] << 16);
++    }
++    o[12] = n;
++    return (int)(size_t)o;
++  }
++  }
++  return 0;
++}
++}
++#endif
+diff --git a/Source/diablo.cpp b/Source/diablo.cpp
+index bd2c399..7b5db7a 100644
+--- a/Source/diablo.cpp
++++ b/Source/diablo.cpp
+@@ -1041,6 +1041,7 @@ void LoadGameLevel(BOOL firstflag, int lvldir)
+ 		} else {
+ 			InitMissileGFX();
+ 		}
++		cf_flatten_level(lvldir); // Campfire article pages (campfire.cpp)
+ 
+ 		IncProgress();
+ 
+@@ -1197,6 +1198,7 @@ void LoadGameLevel(BOOL firstflag, int lvldir)
+ 
+ 	if (setlevel && setlvlnum == SL_SKELKING && quests[QTYPE_KING]._qactive == 2)
+ 		PlaySFX(USFX_SKING1);
++	cf_level_loaded(); // Campfire floor text (campfire.cpp)
+ }
+ 
+ void game_loop(BOOL bStartup)
+@@ -1235,14 +1237,19 @@ void game_logic()
+ 		CheckCursMove();
+ 		track_process();
+ 	}
+-	if (gbProcessPlayers) {
++	// Campfire turn mode (campfire.cpp): while the hero waits in combat, the hero, objects and items
++	// stand still, and ProcessMonsters/ProcessMissiles hold the encounter's monsters and missiles.
++	BOOL cfWaiting = cf_world_waits();
++	if (gbProcessPlayers && !cfWaiting) {
+ 		ProcessPlayers();
+ 	}
+ 	if (leveltype != DTYPE_TOWN) {
+ 		ProcessMonsters();
+-		ProcessObjects();
++		if (!cfWaiting)
++			ProcessObjects();
+ 		ProcessMissiles();
+-		ProcessItems();
++		if (!cfWaiting)
++			ProcessItems();
+ 		ProcessLightList();
+ 		ProcessVisionList();
+ 	} else {
+@@ -1250,6 +1257,7 @@ void game_logic()
+ 		ProcessItems();
+ 		ProcessMissiles();
+ 	}
++	cf_tick_end();
+ 
+ //#ifdef _DEBUG
+ //	if (debug_mode_key_inverted_v && GetAsyncKeyState(KeyCode::SHIFT) & 0x8000) {
+diff --git a/Source/diablo.h b/Source/diablo.h
+index 38710b4..db01573 100644
+--- a/Source/diablo.h
++++ b/Source/diablo.h
+@@ -87,6 +87,23 @@ extern int glMid3Seed[NUMLEVELS];
+ extern BOOL gbRunGameResult;
+ extern int zoomflag;
+ extern BOOL gbProcessPlayers;
++// campfire.cpp
++extern int cf_turn_mode;
++extern int cf_monster_density;
++BOOL cf_world_waits();
++BOOL cf_monster_waits(int mi);
++BOOL cf_monster_may_decide(int mi);
++BOOL cf_monster_walk_refused(int mi);
++void cf_monster_step(int mi);
++BOOL cf_player_walk_refused(int pnum);
++void cf_tick_end();
++void cf_level_loaded();
++void cf_flatten_level(int lvldir);
++int cf_monster_percent();
++void cf_draw_floor_text(int mx, int my, int dx, int dy);
++BOOL cf_missile_waits(int mi);
++BOOL cf_ironman_blocks_level(int pnum, int fom, int lvl);
++BOOL cf_ironman_blocks_spell(int spell);
+ extern int glEndSeed[NUMLEVELS];
+ extern BOOL gbLoadGame;
+ extern HINSTANCE ghInst;
+diff --git a/Source/enums.h b/Source/enums.h
+index 2d3af20..30287b2 100644
+--- a/Source/enums.h
++++ b/Source/enums.h
+@@ -1903,6 +1903,7 @@ typedef enum diablo_message {
+ 	EMSG_REQUIRES_LVL_13        = 41,
+ 	EMSG_REQUIRES_LVL_17        = 42,
+ 	EMSG_BONECHAMB              = 43,
++	EMSG_IRONMAN                = 44, // Campfire
+ } diablo_message;
+ 
+ typedef enum magic_type {
+diff --git a/Source/error.cpp b/Source/error.cpp
+index 3440214..d78bba2 100644
+--- a/Source/error.cpp
++++ b/Source/error.cpp
+@@ -5,7 +5,7 @@ char msgdelay;
+ char msgflag;
+ char msgcnt;
+ 
+-const char *MsgStrings[44] = {
++const char *MsgStrings[45] = {
+ 	"",
+ 	"No automap available in town",
+ 	"No multiplayer functions in demo",
+@@ -49,7 +49,8 @@ const char *MsgStrings[44] = {
+ 	"You must be at least level 8 to use this.",
+ 	"You must be at least level 13 to use this.",
+ 	"You must be at least level 17 to use this.",
+-	"Arcane knowledge gained!"
++	"Arcane knowledge gained!",
++	"Ironman: there is no way back to town."
+ };
+ 
+ void InitDiabloMsg(char e)
+diff --git a/Source/error.h b/Source/error.h
+index 3de9945..06ec2b5 100644
+--- a/Source/error.h
++++ b/Source/error.h
+@@ -12,6 +12,6 @@ void ClrDiabloMsg();
+ void DrawDiabloMsg();
+ 
+ /* data */
+-extern const char *MsgStrings[44];
++extern const char *MsgStrings[45];
+ 
+ #endif /* __ERROR_H__ */
+diff --git a/Source/missiles.cpp b/Source/missiles.cpp
+index 092d2fe..ddc1831 100644
+--- a/Source/missiles.cpp
++++ b/Source/missiles.cpp
+@@ -4045,6 +4045,10 @@ void ProcessMissiles()
+ 
+ 	for (i = 0; i < nummissiles; i++) {
+ 		mi = missileactive[i];
++		if (cf_missile_waits(mi)) { // Campfire turn mode (campfire.cpp): held where it is
++			PutMissile(mi);
++			continue;
++		}
+ 		missiledata[missile[mi]._mitype].mProc(missileactive[i]);
+ 		if (!(missile[mi]._miAnimFlags & MFLAG_LOCK_ANIMATION)) {
+ 			missile[mi]._miAnimCnt++;
+diff --git a/Source/monster.cpp b/Source/monster.cpp
+index 2f3a7ec..82f1012 100644
+--- a/Source/monster.cpp
++++ b/Source/monster.cpp
+@@ -981,6 +981,7 @@ void InitMonsters()
+ 		numplacemonsters = na / 30;
+ 		if (gbMaxPlayers != 1)
+ 			numplacemonsters += numplacemonsters >> 1;
++		numplacemonsters = numplacemonsters * cf_monster_percent() / 100; // Campfire (campfire.cpp)
+ 		if (nummonsters + numplacemonsters > 190)
+ 			numplacemonsters = 190 - nummonsters;
+ 		totalmonsters = nummonsters + numplacemonsters;
+@@ -2696,6 +2697,7 @@ void M_WalkDir(int i, int md)
+ 
+ 	if ((DWORD)i >= MAXMONSTERS)
+ 		app_fatal("M_WalkDir: Invalid monster %d", i);
++	cf_monster_step(i); // Campfire turn-based combat (campfire.cpp)
+ 
+ 	mwi = monster[i].MType->Anims[MA_WALK].Frames - 1;
+ 	switch (md) {
+@@ -4512,6 +4514,8 @@ void ProcessMonsters()
+ 		mi = monstactive[i];
+ 		Monst = &monster[mi];
+ 		raflag = FALSE;
++		if (cf_monster_waits(mi)) // Campfire turn mode (campfire.cpp)
++			continue;
+ 		if (gbMaxPlayers > 1) {
+ 			SetRndSeed(Monst->_mAISeed);
+ 			Monst->_mAISeed = GetRndSeed();
+@@ -4555,7 +4559,9 @@ void ProcessMonsters()
+ 			}
+ 		}
+ 		do {
+-			if (!(Monst->_mFlags & MFLAG_SEARCH)) {
++			if (!cf_monster_may_decide(mi)) {
++				// Campfire turn-based combat (campfire.cpp): not this monster's turn
++			} else if (!(Monst->_mFlags & MFLAG_SEARCH)) {
+ 				AiProc[Monst->_mAi](mi);
+ 			} else if (!MAI_Path(mi)) {
+ 				AiProc[Monst->_mAi](mi);
+@@ -4667,6 +4673,8 @@ BOOL DirOK(int i, int mdir)
+ 
+ 	if ((DWORD)i >= MAXMONSTERS)
+ 		app_fatal("DirOK: Invalid monster %d", i);
++	if (cf_monster_walk_refused(i)) // Campfire turn-based combat (campfire.cpp): out of moves
++		return FALSE;
+ 	fx = monster[i]._mx + offset_x[mdir];
+ 	fy = monster[i]._my + offset_y[mdir];
+ 	if (fy < 0 || fy >= MAXDUNY || fx < 0 || fx >= MAXDUNX || !PosOkMonst(i, fx, fy))
+diff --git a/Source/player.cpp b/Source/player.cpp
+index 989156d..04db732 100644
+--- a/Source/player.cpp
++++ b/Source/player.cpp
+@@ -1202,6 +1202,8 @@ void StartWalk(int pnum, int xvel, int yvel, int xadd, int yadd, int EndDir, int
+ 	if (!PlrDirOK(pnum, EndDir)) {
+ 		return;
+ 	}
++	if (cf_player_walk_refused(pnum)) // Campfire turn-based combat (campfire.cpp)
++		return;
+ 
+ 	plr[pnum]._px = px;
+ 	plr[pnum]._py = py;
+@@ -1271,6 +1273,8 @@ void StartWalk2(int pnum, int xvel, int yvel, int xoff, int yoff, int xadd, int
+ 	if (!PlrDirOK(pnum, EndDir)) {
+ 		return;
+ 	}
++	if (cf_player_walk_refused(pnum)) // Campfire turn-based combat (campfire.cpp)
++		return;
+ 
+ 	plr[pnum]._px = px;
+ 	plr[pnum]._py = py;
+@@ -1352,6 +1356,8 @@ void StartWalk3(int pnum, int xvel, int yvel, int xoff, int yoff, int xadd, int
+ 	if (!PlrDirOK(pnum, EndDir)) {
+ 		return;
+ 	}
++	if (cf_player_walk_refused(pnum)) // Campfire turn-based combat (campfire.cpp)
++		return;
+ 
+ 	plr[pnum]._px = px;
+ 	plr[pnum]._py = py;
+@@ -1982,6 +1988,8 @@ void StartNewLvl(int pnum, int fom, int lvl)
+     return;
+   }
+ #endif
++	if (cf_ironman_blocks_level(pnum, fom, lvl)) // Campfire (campfire.cpp)
++		return;
+ 	InitLevelChange(pnum);
+ 
+ 	if ((DWORD)pnum >= MAX_PLRS) {
+@@ -3629,6 +3637,9 @@ void CheckPlrSpell()
+ 		return;
+ 	}
+ 
++	if (cf_ironman_blocks_spell(rspell)) // Campfire (campfire.cpp)
++		return;
++
+ 	if (pcurs != CURSOR_HAND
+ 	    || MouseY >= PANEL_TOP
+ 	    || (chrflag && MouseX < 320 || invflag && MouseX > 320)
+diff --git a/Source/scrollrt.cpp b/Source/scrollrt.cpp
+index 5f413f3..37d5e42 100644
+--- a/Source/scrollrt.cpp
++++ b/Source/scrollrt.cpp
+@@ -692,6 +692,7 @@ void scrollrt_draw_clipped_dungeon(BYTE *pBuff, int sx, int sy, int dx, int dy,
+ 
+   /// ASSERT: assert((DWORD)sx < MAXDUNX);
+   /// ASSERT: assert((DWORD)sy < MAXDUNY);
++  cf_draw_floor_text(sx, sy, dx, dy); // Campfire floor text (campfire.cpp)
+   bFlag = dFlags[sx][sy];
+   bDead = dDead[sx][sy];
+   bObj = dObject[sx][sy];
+@@ -1202,6 +1203,7 @@ void scrollrt_draw_clipped_dungeon_2(BYTE *pBuff, int sx, int sy,
+ 
+   /// ASSERT: assert((DWORD)sx < MAXDUNX);
+   /// ASSERT: assert((DWORD)sy < MAXDUNY);
++  cf_draw_floor_text(sx, sy, dx, dy); // Campfire floor text (campfire.cpp)
+   bFlag = dFlags[sx][sy];
+   bDead = dDead[sx][sy];
+   bObj = dObject[sx][sy];
+@@ -1670,6 +1672,7 @@ void scrollrt_draw_dungeon(BYTE *pBuff, int sx, int sy, int capChunks,
+ 
+   /// ASSERT: assert((DWORD)sx < MAXDUNX);
+   /// ASSERT: assert((DWORD)sy < MAXDUNY);
++  cf_draw_floor_text(sx, sy, dx, dy); // Campfire floor text (campfire.cpp)
+   bFlag = dFlags[sx][sy];
+   bDead = dDead[sx][sy];
+   bObj = dObject[sx][sy];
+diff --git a/build.js b/build.js
+index b1ec545..b8f8195 100644
+--- a/build.js
++++ b/build.js
+@@ -94,7 +94,7 @@ async function run_build(flags, oname, dirs) {
+       const list = await fsp.readdir(name);
+       await Promise.all(list.map(fn => handle_file(`${name}/${fn}`)));
+     } else if (name.match(/\.(?:c|cpp|cc)$/i)) {
+-      const out = `${out_dir}/${name}.bc`;
++      const out = `${out_dir}/${name}.o`;
+       const srcTime = await file_time(name);
+       let statDst = null;
+       if (fs.existsSync(out)) {
+@@ -108,7 +108,7 @@ async function run_build(flags, oname, dirs) {
+           console.log('Compiling...');
+           firstFile = false;
+         }
+-        const cmd = `emcc ${name} -o ${out} ${name.match(/\.(?:cpp|cc)$/i) ? "--std=c++17 " : ""}-DNO_SYSTEM -DEMSCRIPTEN -Wno-logical-op-parentheses ${flags} -I.`;
++        const cmd = `emcc -c ${name} -o ${out} ${name.match(/\.(?:cpp|cc)$/i) ? "--std=c++17 -include cstdlib -include cstring -include vector -include string -include memory -include algorithm -include type_traits " : ""}-DNO_SYSTEM -DEMSCRIPTEN -Wno-logical-op-parentheses ${flags} -I.`;
+         try {
+           const {stderr} = await execute(cmd, () => console.log(`  ${name}`));
+           if (stderr) {
+@@ -146,8 +146,10 @@ async function run_build(flags, oname, dirs) {
+ 
+   console.log(`Linking ${oname}`);
+ 
+-  const cmd = `emcc ${link_list.join(" ")} -o ${oname}.js -s EXPORT_NAME="${oname}" ${flags} -s WASM=1 -s MODULARIZE=1 -s NO_FILESYSTEM=1 --post-js ./module-post.js -s ALLOW_MEMORY_GROWTH=1 -s TOTAL_MEMORY=134217728 -s DISABLE_EXCEPTION_CATCHING=0 -s BINARYEN_TRAP_MODE='clamp'`;
+-//  const cmd = `emcc ${link_list.join(" ")} -o ${oname}.js -s EXPORT_NAME="${oname}" ${flags} -s WASM=1 -s MODULARIZE=1 -s ASSERTIONS=2 -s DEMANGLE_SUPPORT=1 --post-js ./module-post.js -s TOTAL_MEMORY=536870912 -s DISABLE_EXCEPTION_CATCHING=0 -s BINARYEN_TRAP_MODE='clamp'`;
++  // Campfire: flags for current Emscripten (BINARYEN_TRAP_MODE and the module-post.js `ready`
++  // promise are gone; the factory returns a promise itself, and HEAPU8 has to be asked for).
++  const cmd = `em++ ${link_list.join(" ")} -o ${oname}.js -s EXPORT_NAME="${oname}" ${flags} -s WASM=1 -s MODULARIZE=1 -s NO_FILESYSTEM=1 -s ALLOW_MEMORY_GROWTH=1 -s INITIAL_MEMORY=134217728 -s DISABLE_EXCEPTION_CATCHING=0 -s EXPORTED_RUNTIME_METHODS=HEAPU8 -s ENVIRONMENT=worker`;
++//  const cmd = `em++ ${link_list.join(" ")} -o ${oname}.js -s EXPORT_NAME="${oname}" ${flags} -s WASM=1 -s MODULARIZE=1 -s ASSERTIONS=2 -s DEMANGLE_SUPPORT=1 --post-js ./module-post.js -s TOTAL_MEMORY=536870912 -s DISABLE_EXCEPTION_CATCHING=0 -s BINARYEN_TRAP_MODE='clamp'`;
+   const {stderr} = await execute(cmd);
+   if (stderr) {
+     console.error(stderr);
+@@ -155,6 +157,6 @@ async function run_build(flags, oname, dirs) {
+   fs.renameSync(oname + '.js', oname + '.jscc');
+ }
+ 
+-//run_build('-O3 -g -DZ_SOLO', 'Diablo', ['Source']).catch(e => console.error(e.message));
++run_build('-O3 -DZ_SOLO -s DISABLE_EXCEPTION_CATCHING=0', 'Diablo', ['Source']).catch(e => console.error(e.message));
+ //run_build('-O3 -g -DZ_SOLO -DSPAWN', 'DiabloSpawn', ['Source']).catch(e => console.error(e.message));
+-run_build('-O3 -g -DZ_SOLO', 'MpqCmp', ['Source/rmpq', 'Source/zlib', 'mpqcmp']).catch(e => console.error(e.message));
++//run_build('-O3 -g -DZ_SOLO', 'MpqCmp', ['Source/rmpq', 'Source/zlib', 'mpqcmp']).catch(e => console.error(e.message));

@@ -1,10 +1,10 @@
 Diablo engine for the Campfire "Diablo" activity.
 
-Diablo.js and Diablo.wasm are copied unchanged from diabloweb 1.0.39
-(https://github.com/d07RiV/diabloweb, commit c61ef19c, src/api/Diablo.jscc and Diablo.wasm).
-They were built from https://github.com/d07RiV/devilution, a fork of the community's
-reconstructed Diablo source (https://github.com/diasurgical/devilution).
-diabloweb has no license file.
+Diablo.js and Diablo.wasm are built for Campfire from https://github.com/d07RiV/devilution
+(commit 798b512), a fork of the community's reconstructed Diablo source
+(https://github.com/diasurgical/devilution), with Campfire's mods: turn mode, monster
+density, ironman and article pages. The changes and how to rebuild: tools/diablo-engine/ in this repo. The engine source is
+for non-commercial use only. (Until 2026-12-11 they were diabloweb 1.0.39's prebuilt files.)
 
 worker.js and host.js are adapted from diabloweb's game.worker.js, loader.js, sound.js, fs.js
 and App.js. The changes: no build step, retail only, and online play switched off (it used

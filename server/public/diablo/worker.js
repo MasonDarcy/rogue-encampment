@@ -5,21 +5,36 @@
  * with no build step, retail only (no shareware), and no network: the engine's online play went
  * through d07RiV's public servers, so it's switched off here until Campfire relays it itself.
  *
- * Messages in:  init {files, mpq (Blob), }  ·  event {func, params}  ·  pause {paused}
- * Messages out: loaded · failed · error · progress · render · audio · audioBatch · fs · cursor ·
- *               keyboard · exit · current_save
+ * The engine is rebuilt for Campfire from github.com/d07RiV/devilution (branch campfire in
+ * C:\dev\devilution; see SOURCE.txt and tools/diablo-engine/) with single-player mods, set by
+ * DApi_SetMods: turn-based combat (explore in real time; fights go in rounds, your turn then the
+ * enemies'; DApi_CfEndTurn ends yours), monster density, ironman (no way back to town) and article (no town or dungeon: each level
+ * is a flat page of a Wikipedia article, with monsters on it).
+ *
+ * Messages in:  init {files, mpq (Blob), mods}  ·  event {func, params}  ·  pause {paused}  ·
+ *               mods {turn, density, ironman, wiki}  ·  page {level, bmp}  ·  test {id, op, a, b}
+ * Messages out: loaded {mods: whether this engine has them} · failed · error · progress · render ·
+ *               audio · audioBatch · fs · cursor · keyboard · exit · current_save ·
+ *               level {level, type, w, h, sx, sy} (article pages) · time {state: 0 exploring, 1 your turn playing out, 2 your turn waiting for you, 3 enemy turn;
+ *               moves: steps you have left} · testResult
  */
 /* global Diablo */
 importScripts('Diablo.js');
 
 const ENGINE_VERSION = [1, 0, 39]; // diabloweb 1.0.39, which this engine build came from
-const WASM_SIZE = 1519717;
+let WASM_SIZE = 1300000; // about; the download's own size replaces it
 
 let files = null; // Map of lower-case file name -> Uint8Array (diabdat.mpq, saves, config.ini)
 let wasm = null;
 let renderBatch = null;
 let drawBelt = null;
 let paused = false;
+let mods = { turn: false, density: 100, ironman: false };
+let combatState = 0; // from DApi.time_state: 3 is the enemies' turn, which plays at double speed
+
+function applyMods() {
+  if (wasm?._DApi_SetMods) wasm._DApi_SetMods(mods.turn ? 1 : 0, mods.density | 0, (mods.ironman ? 1 : 0) | (mods.wiki ? 2 : 0));
+}
 
 function onError(err, action = 'error') {
   if (err instanceof Error) postMessage({ action, error: err.toString(), stack: err.stack });
@@ -29,6 +44,10 @@ function onError(err, action = 'error') {
 const DApi = {
   exit_error(error) { throw Error(error); },
   exit_game() { postMessage({ action: 'exit' }); },
+  // Article pages: a dungeon level (a w x h page, stairs at sx, sy on it) is ready for its page
+  // of the article (floortext.js).
+  level_ready(level, type, w, h, sx, sy) { postMessage({ action: 'level', level, type, w, h, sx, sy }); },
+  time_state(state, moves) { combatState = state; postMessage({ action: 'time', state, moves }); },
   current_save_id(id) { postMessage({ action: 'current_save', name: id >= 0 ? `single_${id}.sv` : null }); },
 
   get_file_size(path) {
@@ -136,6 +155,7 @@ const progress = (text, loaded, total) => postMessage({ action: 'progress', text
 async function fetchWasm(onProgress) {
   const res = await fetch('Diablo.wasm');
   if (!res.ok) throw Error(`Couldn't load the game engine (${res.status})`);
+  WASM_SIZE = Number(res.headers.get('content-length')) || WASM_SIZE;
   const reader = res.body.getReader();
   const chunks = [];
   let loaded = 0;
@@ -159,7 +179,12 @@ async function initGame(mpq) {
   update();
 
   const loadWasm = fetchWasm((n) => { wasmLoaded = Math.min(n, WASM_SIZE); update(); })
-    .then((binary) => Diablo({ wasmBinary: binary }).ready);
+    .then((binary) => {
+      // The original diabloweb build hands back a module with a `ready` promise; a current
+      // Emscripten build's factory returns the promise itself.
+      const m = Diablo({ wasmBinary: binary });
+      return m.ready || m;
+    });
   // A Blob kept in IndexedDB is read straight from disk, so this is quick after the first time.
   const loadMpq = mpq.arrayBuffer().then((buf) => { mpqLoaded = mpqTotal; update(); return buf; });
   const [engine, data] = await Promise.all([loadWasm, loadMpq]);
@@ -168,19 +193,51 @@ async function initGame(mpq) {
 
   progress('Starting…');
   wasm._DApi_Init(Math.floor(performance.now()), 0, ...ENGINE_VERSION);
+  applyMods();
 
   // The engine's clock: one tick every 50 ms (Diablo runs at 20 game ticks a second).
-  setInterval(() => { if (!paused) callApi('DApi_Render', Math.floor(performance.now())); }, 50);
+  // On the enemies' turn in turn-based combat it runs two ticks per beat, so their turn goes quicker.
+  setInterval(() => {
+    if (paused) return;
+    callApi('DApi_Render', Math.floor(performance.now()));
+    if (combatState === 3) callApi('DApi_Render', Math.floor(performance.now()));
+  }, 50);
 }
 
 self.addEventListener('message', ({ data }) => {
   switch (data.action) {
     case 'init':
       files = data.files;
-      initGame(data.mpq).then(() => postMessage({ action: 'loaded' }), (e) => onError(e, 'failed'));
+      if (data.mods) mods = { ...mods, ...data.mods };
+      initGame(data.mpq).then(() => postMessage({ action: 'loaded', mods: !!wasm._DApi_SetMods }), (e) => onError(e, 'failed'));
       break;
     case 'event':
       if (wasm) callApi(data.func, ...data.params);
+      break;
+    case 'test': {
+      // DApi_CfTest (campfire.cpp): op 3 returns a pointer to the state ints.
+      let result = null;
+      if (wasm?._DApi_CfTest) {
+        try {
+          result = wasm._DApi_CfTest(data.op, data.a | 0, data.b | 0);
+          if (data.op === 3 && result) result = Array.from(new Int32Array(wasm.HEAPU8.buffer, result, 16 + 8 * 64));
+        } catch (e) {
+          result = String(e);
+        }
+      }
+      postMessage({ action: 'testResult', id: data.id, result });
+      break;
+    }
+    case 'page':
+      if (wasm?._DApi_CfPage) {
+        const p = wasm._DApi_CfPage();
+        wasm.HEAPU8.set(data.bmp, p);
+        wasm._DApi_CfPageReady(data.level);
+      }
+      break;
+    case 'mods':
+      mods = { ...mods, ...data.mods };
+      applyMods();
       break;
     case 'pause':
       paused = !!data.paused;

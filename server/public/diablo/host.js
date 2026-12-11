@@ -142,6 +142,74 @@ document.addEventListener('drop', (e) => {
   useMpq(f);
 });
 
+// ---------- mods (the Campfire build of the engine, see worker.js) ----------
+// turn: turn-based combat (explore in real time; in a fight, time stops while you're idle).
+// density: % of the usual monsters on each newly made dungeon level. ironman: no way back to town
+// once you've left it. wiki: an article's title: no town or dungeon, each level a page of it.
+// Kept on this device.
+const MODS_KEY = 'campfire-diablo-mods';
+const DENSITIES = [100, 75, 50, 25];
+let gameMods = { turn: false, density: 100, ironman: false, wiki: '' };
+try { gameMods = { ...gameMods, ...JSON.parse(localStorage.getItem(MODS_KEY) || '{}') }; } catch (e) { /* defaults */ }
+if (!DENSITIES.includes(gameMods.density)) gameMods.density = 100;
+
+function showMods() {
+  $('turn-mode').checked = !!gameMods.turn;
+  $('ironman').checked = !!gameMods.ironman;
+  if (document.activeElement !== $('wiki')) $('wiki').value = gameMods.wiki || '';
+  $('density').value = String(gameMods.density);
+  $('turn').classList.toggle('on', !!gameMods.turn);
+  $('turn').title = gameMods.turn
+    ? 'Turn-based combat is on: in a fight, time stops while you stand still. Click for real time.'
+    : 'Real time. Click for turn-based combat: in a fight, time stops while you stand still.';
+  if (!gameMods.turn) showTime(0);
+}
+function setMods(change) {
+  gameMods = { ...gameMods, ...change };
+  try { localStorage.setItem(MODS_KEY, JSON.stringify(gameMods)); } catch (e) { /* not kept */ }
+  worker?.postMessage({ action: 'mods', mods: gameMods });
+  showMods();
+}
+$('turn-mode').addEventListener('change', (e) => setMods({ turn: e.target.checked }));
+$('ironman').addEventListener('change', (e) => setMods({ ironman: e.target.checked }));
+$('wiki').addEventListener('change', (e) => setMods({ wiki: e.target.value.trim() }));
+$('density').addEventListener('change', (e) => setMods({ density: Number(e.target.value) }));
+$('turn').addEventListener('click', (e) => { e.currentTarget.blur(); setMods({ turn: !gameMods.turn }); });
+// ---------- article: each dungeon level a flat page of a Wikipedia article (floortext.js) ----------
+const articles = new Map(); // title -> Promise of a book
+function article(title) {
+  if (!articles.has(title)) {
+    articles.set(title, fetch(`/api/wiki/page?title=${encodeURIComponent(title)}&lang=en`)
+      .then((r) => r.json().then((d) => { if (!r.ok) throw new Error(d.error || r.status); return FloorText.book(d.html, d.title); }))
+      .catch((e) => { articles.delete(title); throw e; }));
+  }
+  return articles.get(title);
+}
+async function articlePage({ level, type, w, h, sx, sy }) {
+  const title = gameMods.wiki;
+  if (!title || !level || type === 0) return;
+  try {
+    const bmp = (await article(title)).page(level, w, h, sx, sy);
+    worker?.postMessage({ action: 'page', level, bmp }, [bmp.buffer]);
+  } catch (e) {
+    console.warn('diablo: article', e);
+  }
+}
+
+// The engine's combat state: 0 exploring, 1 your turn (playing out), 2 your turn (waiting for
+// you), 3 the enemies' turn. moves: steps you have left this turn.
+let combatState = 0;
+function showTime(state, moves = 0) {
+  combatState = state;
+  document.body.classList.toggle('combat', state > 0);
+  document.body.classList.toggle('still', state === 2);
+  document.body.classList.toggle('enemy', state === 3);
+  $('still').textContent = state === 3 ? 'enemy turn'
+    : state === 2 ? `your turn · ${moves ? `${moves} step${moves > 1 ? 's' : ''} left` : 'no steps left'} · E ends it`
+    : 'your turn';
+}
+showMods();
+
 // ---------- sound ----------
 // The Campfire mixer sets the game's volume through window.diabloAudio (same origin).
 let mixVolume = 1, mixMuted = false, master = null, levelFn = null;
@@ -279,7 +347,12 @@ async function start(mpq) {
   worker.addEventListener('error', (e) => fail(e.message || 'The game engine failed to start.'));
   worker.addEventListener('message', ({ data }) => {
     switch (data.action) {
-      case 'loaded': began(); break;
+      case 'loaded':
+        $('turn').hidden = !data.mods; // an engine without the Campfire mods
+        began();
+        break;
+      case 'level': articlePage(data); break;
+      case 'time': showTime(gameMods.turn ? data.state : 0, data.moves); break;
       case 'render': paint(data.batch); break;
       case 'audio': audio[data.func](...data.params); break;
       case 'audioBatch': for (const { func, params } of data.batch) audio[func](...params); break;
@@ -299,7 +372,7 @@ async function start(mpq) {
       default:
     }
   });
-  worker.postMessage({ action: 'init', files, mpq: mpq.blob });
+  worker.postMessage({ action: 'init', files, mpq: mpq.blob, mods: gameMods });
 }
 
 function began() {
@@ -358,6 +431,8 @@ document.addEventListener('contextmenu', (e) => { if (game) e.preventDefault(); 
 
 document.addEventListener('keydown', (e) => {
   if (!game) return;
+  // E ends your turn in turn-based combat (the game itself doesn't use E).
+  if (e.keyCode === 69 && !typing && (combatState === 1 || combatState === 2)) game('DApi_CfEndTurn');
   game('DApi_Key', 0, mods(e), e.keyCode);
   if (!typing && e.keyCode >= 32 && e.key.length === 1) game('DApi_Char', e.key.charCodeAt(0));
   else if (e.keyCode === 8 || e.keyCode === 13) game('DApi_Char', e.keyCode);

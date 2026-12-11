@@ -47,3 +47,21 @@ button:hover, label.big:hover { border-color: #d8a24a; color: #fff; }
 body:hover #tools { opacity: .55; }
 #tools:hover { opacity: 1 !important; }
 #tools button { padding: 2px 8px; font-size: 16px; }
+#tools button.on { border-color: #d8a24a; color: #ffd27a; }
+
+/* Mods on the start menu */
+.mods { display: flex; gap: 22px; justify-content: center; margin-top: 14px; font-size: 14px; color: #a8987a; }
+.mods label { cursor: pointer; display: flex; align-items: center; gap: 6px; }
+.mods input { accent-color: #b4231a; }
+.mods input[type=text] { font: inherit; width: 220px; color: #f0dcb4; background: #1a0603; border: 1px solid #8a4a20;
+  border-radius: 3px; padding: 2px 6px; user-select: text; }
+.mods select { font: inherit; color: #f0dcb4; background: #2c0a05; border: 1px solid #8a4a20; border-radius: 3px; }
+
+/* Turn-based combat: whose turn it is, brightest while it waits for you (after a beat, so quick
+   steps don't flicker it). */
+#still { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); padding: 2px 12px;
+  font-size: 13px; font-style: italic; letter-spacing: .08em; color: #ffd27a; background: #000a;
+  border: 1px solid #6a4a20; border-radius: 10px; pointer-events: none; opacity: 0; transition: opacity .15s; }
+body.playing.combat #still { opacity: .5; }
+body.playing.combat.still #still { opacity: .9; transition-delay: .3s; }
+body.playing.combat.enemy #still { opacity: .9; color: #ff8a6a; border-color: #7a2a1a; }

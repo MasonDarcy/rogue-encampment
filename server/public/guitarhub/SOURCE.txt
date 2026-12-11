@@ -1,6 +1,6 @@
 Guitar Hub - the Guitar Note Engine practice app, running in the browser.
 
-Source: the GuitarNoteEngine repository, commit dd092c2, exported by scripts/export_hub.py.
+Source: the GuitarNoteEngine repository, commit c979f1b, exported by scripts/export_hub.py.
 Do not edit these files here: change them in GuitarNoteEngine and export again.
 
   index.html, hub/      Guitar Hub page, backend, audio worklet, analysis worker, and hub/engine/,

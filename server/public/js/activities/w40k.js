@@ -18,8 +18,9 @@ import { BUILDERS, newId, newUnit, fixUnit, sizesOf, tierLabel, oldModels, regim
  *   ARMY LISTS   everyone's lists (server: src/modules/w40k.js); yours you can edit
  *
  * Browsing is personal, but you can see where everyone else is: their avatars sit on the tab and
- * the unit, detachment or list they're looking at, and the "With you" bar says where each person
- * is; click someone there to go to them and follow them around (until you go somewhere yourself).
+ * the unit, detachment or list they're looking at, and their faces sit at the right of the header:
+ * click them for who's where, with Go there and Follow (follow: you go wherever they go, until you
+ * go somewhere yourself).
  * That's ephemeral messages, never stored: { t: 'view', ed, f, tab, item, label } when you move
  * (hello: 1 asks everyone to say where they are, when you arrive).
  *
@@ -101,13 +102,22 @@ export function mount(container, ctx) {
   const brandSmall = h('small', null, '');
   const tabsEl = h('div', { class: 'wk-tabs' });
   const stamp = h('div', { class: 'wk-stamp' });
-  const peopleBar = h('div', { class: 'wk-people', hidden: true });
+  const crewEl = h('div', { class: 'wk-crew', hidden: true });
   const body = h('div', { class: 'wk-body' });
   const root = h('div', { class: 'wk-root' },
-    h('div', { class: 'wk-top' }, h('div', { class: 'wk-brand' }, '40,000', brandSmall), edSel, factionSel, tabsEl, stamp),
-    peopleBar,
+    h('div', { class: 'wk-top' }, h('div', { class: 'wk-brand' }, '40,000', brandSmall), edSel, factionSel, tabsEl, stamp, crewEl),
     body);
   container.appendChild(root);
+  // The app loads its stylesheet once, when it starts: if the server was updated since, this
+  // activity's code is newer than the styles it needs. Spot that and load the stylesheet again.
+  {
+    const probe = h('div', { class: 'wk-css-probe' });
+    root.appendChild(probe);
+    const current = getComputedStyle(probe).getPropertyValue('--wk-css').trim() === '2';
+    probe.remove();
+    const link = !current && document.querySelector('link[rel="stylesheet"][href^="/style.css"]');
+    if (link) link.href = `/style.css?v=${Date.now()}`;
+  }
   const say = (text) => { body.textContent = ''; body.appendChild(h('div', { class: 'wk-empty' }, text)); };
   say('Loading…');
 
@@ -929,7 +939,7 @@ export function mount(container, ctx) {
     paintPresence();
   }
 
-  /** Avatars on the tabs and on what others are looking at, and the "With you" bar. in: just this part of the page. */
+  /** Avatars on the tabs and on what others are looking at, and the faces in the header. in: just this part of the page. */
   function paintPresence(within = root) {
     const now = Date.now();
     for (const [uid, o] of others) if (now - o.at > SEEN_FOR) { others.delete(uid); if (following === uid) following = null; }
@@ -951,20 +961,49 @@ export function mount(container, ctx) {
       const pk = o.tab === 'units' ? 'u' : o.tab === 'dets' ? 'd' : o.tab === 'lists' ? 'l' : null;
       if (pk) mark(within.querySelector(`[data-pk="${CSS.escape(`${pk}:${o.item}`)}"]`), uid);
     }
-    if (within !== root) return;
-    peopleBar.textContent = '';
-    peopleBar.hidden = !others.size;
-    if (!others.size) return;
-    add(peopleBar, h('span', { class: 'wk-dim' }, 'With you:'), [...others].map(([uid, o]) => {
-      const u = ctx.user(uid);
-      const on = following === uid;
-      return h('button', {
-        class: `wk-person${on ? ' on' : ''}`, style: { '--c': u?.color ?? '#c9ad72' },
-        title: on ? `Following ${name(uid)}: you go where they go. Click to stop.` : `${name(uid)}: ${o.label}. Click to go there and follow them.`,
-        onclick: () => setFollowing(on ? null : uid),
-      }, avatar(u, 20), h('span', { class: 'wk-pname' }, name(uid)), h('span', { class: 'wk-pwhere' }, on ? `following · ${o.label}` : o.label));
-    }));
+    if (within === root) paintCrew();
   }
+
+  // The faces at the right of the header, and the card they open: who's here and where.
+  let crewOpen = false;
+  const colorOf = (uid) => ctx.user(uid)?.color ?? '#c8a45a';
+  function paintCrew() {
+    crewEl.textContent = '';
+    crewEl.hidden = !others.size;
+    if (!others.size) { crewOpen = false; return; }
+    const people = [...others];
+    if (following) {
+      add(crewEl, h('button', { class: 'wk-followchip', style: { '--c': colorOf(following) }, title: 'You go wherever they go. Click to stop following.', onclick: () => setFollowing(null) },
+        h('span', { class: 'wk-followdot' }), 'Following ', h('b', null, name(following)), h('span', { class: 'wk-followx' }, '✕')));
+    }
+    const shown = people.slice(0, 4);
+    add(crewEl, h('button', {
+      class: `wk-faces${crewOpen ? ' on' : ''}`,
+      title: `Here with you: ${people.map(([uid]) => name(uid)).join(', ')}`,
+      onclick: (e) => { e.stopPropagation(); crewOpen = !crewOpen; paintCrew(); },
+    }, shown.map(([uid]) => h('span', { class: `wk-face${uid === following ? ' on' : ''}`, style: { '--c': colorOf(uid) } }, avatar(ctx.user(uid), 24))),
+    people.length > shown.length ? h('span', { class: 'wk-facemore' }, `+${people.length - shown.length}`) : null));
+    if (!crewOpen) return;
+    add(crewEl, h('div', { class: 'wk-crewcard', onclick: (e) => e.stopPropagation() },
+      h('div', { class: 'wk-crewhead' }, `Here with you · ${people.length}`),
+      people.map(([uid, o]) => {
+        const [edPart, ...rest] = o.label.split(' · ');
+        const on = following === uid;
+        return h('div', { class: `wk-crewrow${on ? ' on' : ''}`, style: { '--c': colorOf(uid) } },
+          h('span', { class: 'wk-face' }, avatar(ctx.user(uid), 30)),
+          h('div', { class: 'wk-crewwho' },
+            h('div', { class: 'wk-crewname' }, name(uid), edPart ? h('span', { class: 'wk-crewed' }, edPart) : null),
+            h('div', { class: 'wk-crewwhere' }, rest.length ? rest.join(' › ') : 'Just arrived')),
+          h('div', { class: 'wk-crewact' },
+            h('button', { class: 'wk-mini', title: `Go to what ${name(uid)} is looking at, once`, onclick: () => { crewOpen = false; if (on) setFollowing(null); goTo(o); paintCrew(); } }, 'Go there'),
+            h('button', { class: `wk-mini${on ? ' on' : ''}`, title: on ? 'Stop following' : `Go wherever ${name(uid)} goes, until you go somewhere yourself`, onclick: () => { crewOpen = false; setFollowing(on ? null : uid); } }, on ? 'Following' : 'Follow')));
+      }),
+      h('div', { class: 'wk-crewfoot' }, 'Following takes you wherever they go, until you move yourself.')));
+  }
+  const closeCrew = () => { if (crewOpen) { crewOpen = false; paintCrew(); } };
+  const onKey = (e) => { if (e.key === 'Escape') closeCrew(); };
+  document.addEventListener('click', closeCrew);
+  document.addEventListener('keydown', onKey);
   const presenceTimer = setInterval(() => paintPresence(), 10_000);
 
   // ---------- start ----------
@@ -983,6 +1022,8 @@ export function mount(container, ctx) {
       clearInterval(heartbeat);
       clearInterval(presenceTimer);
       clearTimeout(announceTimer);
+      document.removeEventListener('click', closeCrew);
+      document.removeEventListener('keydown', onKey);
       root.remove();
     },
   };

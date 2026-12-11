@@ -18,6 +18,7 @@ const ordinalWord = (n) => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10
 export const tierLabel = (t) => (t.from === 1 && t.to === null ? 'Each unit' : t.to === null ? `${ordinalWord(t.from)}+ unit` : t.from === t.to ? `${ordinalWord(t.from)} unit` : `${ordinalWord(t.from)}–${ordinalWord(t.to)} units`);
 const norm = (s) => (s ?? '').toLowerCase().replace(/[‐-―]/g, '-').replace(/[‘’`]/g, '\'').replace(/\s+/g, ' ').trim();
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const textOf = (html) => (html ?? '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;|&#160;/g, ' ').replace(/\s+/g, ' ');
 
 // ---------- Warhammer 40,000 10th and 11th ----------
 const FORTY_BUCKETS = ['Epic Heroes', 'Characters', 'Battleline', 'Infantry', 'Mounted', 'Monsters', 'Vehicles', 'Dedicated Transports', 'Fortifications', 'Other'];
@@ -45,6 +46,8 @@ function fortyUnitCost(ds, u, ordinal) {
   for (const g of ds.price.gear) c += (u.gear?.[g.name] ?? 0) * g.cost;
   return c;
 }
+
+const hasKw = (ds, kw) => [...ds.keywords, ...ds.fkeywords].some((k) => k.toUpperCase() === kw.toUpperCase());
 
 function fortyAssess(list, P, B) {
   const S = B.sizes[list.size] ?? B.sizes[B.defSize];
@@ -93,6 +96,9 @@ function fortyAssess(list, P, B) {
     const ds = P.unit.get(u.ds);
     if (!ds.character) P_(`${res.names.get(u.k)} can't be the Warlord: it isn't a CHARACTER.`);
     else if (eleven && !ds.fkeywords.includes(P.keyword)) P_(`${res.names.get(u.k)} can't be the Warlord: it doesn't have the ${P.keyword} keyword.`);
+    for (const d of list.dets.map((id) => P.det.get(id)).filter(Boolean)) {
+      if (d.noWarlord && hasKw(ds, d.noWarlord)) P_(`${res.names.get(u.k)} can't be the Warlord: ${d.name} says no ${d.noWarlord} model can be.`);
+    }
   }
 
   // Enhancements
@@ -108,7 +114,11 @@ function fortyAssess(list, P, B) {
       uses.set(e.id, (uses.get(e.id) ?? 0) + 1);
       if (!list.dets.includes(e.det.id)) P_(`${e.name} comes from ${e.det.name}, which isn't the list's detachment.`);
       if (ds.epic) P_(`${who}: Epic Heroes can't take enhancements.`);
+      else if (ds.noEnh) P_(`${who} can't be given enhancements (${ds.noEnh}), unless another rule says so.`);
       else if (!e.upgrade && !ds.character) P_(`${who}: only CHARACTER units can take ${e.name}${eleven ? ' (it isn\'t an Upgrade)' : ''}.`);
+      for (const d of list.dets.map((x) => P.det.get(x)).filter(Boolean)) {
+        if (d.ownEnh && d.id !== e.det.id && hasKw(ds, d.ownEnh)) P_(`${who}: ${d.ownEnh} units can only take enhancements from ${d.name}.`);
+      }
       if (P.mappedEnh.has(e.id) && !ds.enh.includes(e.id)) P_(`${who} can't take ${e.name}.`);
     }
   }
@@ -162,7 +172,26 @@ function fortyPrep(P) {
   P.enh = new Map();
   for (const d of P.detachments) for (const e of d.enh) P.enh.set(e.id, { ...e, det: d });
   P.mappedEnh = new Set(P.units.flatMap((u) => u.enh));
+  // Restrictions written into the rules text (December 2026 update): units that can't be given
+  // enhancements ("A Class of Their Own"), and detachments that stop a keyword's models being the
+  // Warlord or limit their enhancements to the detachment's own (Deathwatch).
+  // GW's own update log (P.official, editions with an official site) is the official source: where
+  // it words one of these differently, it wins over Wahapedia's text.
+  const fixes = P.official?.restrictions;
+  for (const d of P.detachments) {
+    const t = textOf(d.rules.map((r) => r.desc).join(' '));
+    d.noWarlord = t.match(/cannot select an? ([A-Z][A-Z' -]*[A-Z]) model to be your WARLORD/)?.[1] ?? null;
+    d.ownEnh = t.match(/([A-Z][A-Z' -]*[A-Z]) units can only (?:contain|be given|take) enhancements (?:taken )?from this detachment/)?.[1] ?? null;
+    const fix = fixes?.dets.find((x) => norm(x.name) === norm(d.name));
+    if (fix?.noWarlord) d.noWarlord = fix.noWarlord;
+    if (fix?.ownEnh) d.ownEnh = fix.ownEnh;
+  }
   for (const u of P.units) {
+    const own = u.abilities.find((a) => /^a class of their own$/i.test(a.name ?? '')
+      || /cannot be given (?:an |any )?enhancements?\b/i.test(textOf(a.desc ?? P.abilities?.[a.ref]?.desc)));
+    u.noEnh = own ? (own.name || 'its rules') : null;
+    const fix = fixes?.noEnh.find((x) => norm(x.unit) === norm(u.name));
+    if (fix && !u.noEnh) u.noEnh = `${fix.ability}, from the ${P.official.version} update`;
     u.bucket = fortyBucket(u);
     u.from = Math.min(...(u.price.ctx[0]?.tiers[0]?.sizes ?? []).map((s) => s.cost), Infinity);
     u.sub = u.fkeywords.find((k) => P.subs.includes(k)) ?? null;
@@ -170,10 +199,10 @@ function fortyPrep(P) {
 }
 
 /** The enhancements a unit could take from the list's detachments. */
-function fortyEnhChoices(list, P, ds) {
+function fortyEnhChoices(list, P, ds, u) {
   if (ds.epic) return [];
   const items = list.dets.flatMap((id) => P.det.get(id)?.enh ?? [])
-    .filter((e) => (e.upgrade || ds.character) && (!P.mappedEnh.has(e.id) || ds.enh.includes(e.id)))
+    .filter((e) => (ds.noEnh ? u?.enh.includes(e.id) : (e.upgrade || ds.character) && (!P.mappedEnh.has(e.id) || ds.enh.includes(e.id))))
     .map((e) => ({ id: e.id, name: e.name, cost: e.cost, tag: e.upgrade ? 'Upgrade' : '', desc: e.desc }));
   return items.length ? [{ key: 'enh', title: 'Enhancement', items }] : [];
 }

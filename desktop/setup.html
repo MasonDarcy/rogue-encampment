@@ -34,6 +34,24 @@
     const params = new URLSearchParams(location.search);
     const err = document.getElementById('err');
     if (params.get('error')) { err.textContent = params.get('error'); err.hidden = false; }
+    // After a failed connection the app tries again by itself; say when, and offer it now.
+    let wait = Number(params.get('retry')) || 0;
+    if (wait > 0) {
+      const line = document.createElement('div');
+      line.className = 'hint';
+      line.style.textAlign = 'center';
+      const now = document.createElement('a');
+      now.href = '#';
+      now.textContent = 'Try now';
+      now.style.color = '#00a8fc';
+      now.addEventListener('click', (e) => { e.preventDefault(); window.desktop.retry(); });
+      const text = document.createElement('span');
+      line.append(text, ' · ', now);
+      err.after(line);
+      const show = () => { text.textContent = wait > 0 ? `Trying again by itself in ${wait} s` : 'Trying again…'; };
+      show();
+      setInterval(() => { wait--; show(); }, 1000);
+    }
     window.desktop.getServer().then((s) => { if (s) document.getElementById('addr').value = s.replace(/^https:\/\//, ''); });
     document.getElementById('f').addEventListener('submit', async (e) => {
       e.preventDefault();

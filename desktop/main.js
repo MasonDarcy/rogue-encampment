@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, session, desktopCapturer, shell, dialog, Menu, Tray, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, session, desktopCapturer, shell, dialog, Menu, Tray, nativeImage, powerMonitor } = require('electron');
 const { downloadVerified } = require('./updater');
 const os = require('node:os');
 const path = require('node:path');
@@ -49,8 +49,67 @@ function normalizeServer(input) {
 }
 
 function loadApp() {
+  clearTimeout(retryTimer);
   if (config.serverUrl) win.loadURL(config.serverUrl);
   else win.loadFile(path.join(__dirname, 'setup.html'));
+}
+
+// ---------- Reaching the server: keep trying, and keep a diary of the times it didn't work ----------
+// The app often starts with Windows, before ZeroTier is connected, or wakes from sleep before the
+// network is back. So a failed load is retried by itself (5 s, doubling to a minute, and at once
+// after sleep or unlocking), instead of leaving "Couldn't reach" up until someone notices. Each
+// outage (when, how many tries, the errors, whether ZeroTier on this PC had an address) is kept
+// in reach-log.json and handed to the server the next time the app gets through, so NET//WATCH
+// can show what happened.
+const REACH_PATH = path.join(app.getPath('userData'), 'reach-log.json');
+const STARTED = Date.now();
+let reach = { open: null, done: [] };
+try { reach = { ...reach, ...JSON.parse(fs.readFileSync(REACH_PATH, 'utf8')) }; } catch { /* none yet */ }
+const saveReach = () => { try { fs.writeFileSync(REACH_PATH, JSON.stringify(reach)); } catch { /* not kept */ } };
+let retryTimer = null;
+let retryDelay = 5000;
+let failing = false;
+
+/** Does this PC have an address on the server's ZeroTier subnet? 'up', 'none', or null (can't tell). */
+function ztState() {
+  const host = serverHost();
+  if (!host || !/^\d+\.\d+\.\d+\.\d+$/.test(host)) return null;
+  const prefix = `${host.split('.').slice(0, 3).join('.')}.`;
+  for (const addrs of Object.values(os.networkInterfaces())) {
+    if ((addrs ?? []).some((a) => a.family === 'IPv4' && a.address.startsWith(prefix))) return 'up';
+  }
+  return 'none';
+}
+
+function noteUnreachable(desc) {
+  const now = Date.now();
+  const o = (reach.open ??= { from: now, tries: 0, errors: {}, zt: {}, startup: now - STARTED < 60_000 });
+  o.to = now;
+  o.tries++;
+  o.errors[desc] = (o.errors[desc] ?? 0) + 1;
+  const z = ztState();
+  if (z) o.zt[z] = (o.zt[z] ?? 0) + 1;
+  saveReach();
+}
+function noteReached() {
+  failing = false;
+  retryDelay = 5000;
+  clearTimeout(retryTimer);
+  if (!reach.open) return;
+  reach.open.to = Date.now();
+  reach.done = [...reach.done, reach.open].slice(-20);
+  reach.open = null;
+  saveReach();
+}
+function retrySoon() {
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(() => { if (failing) loadApp(); }, retryDelay);
+  retryDelay = Math.min(retryDelay * 2, 60_000);
+}
+function retryNow() {
+  if (!failing || !win) return;
+  retryDelay = 5000;
+  loadApp();
 }
 
 function createWindow() {
@@ -95,7 +154,23 @@ function createWindow() {
   });
   win.webContents.on('did-fail-load', (_e, code, desc, url, isMainFrame) => {
     if (!isMainFrame || code === -3) return;
-    win.loadFile(path.join(__dirname, 'setup.html'), { query: { error: `Couldn't reach ${url} (${desc}). Is the server running and are you on ZeroTier?` } });
+    if (!url.startsWith(serverOrigin() ?? '\0')) return; // the setup page itself
+    loadFailed = true;
+    failing = true;
+    noteUnreachable(desc);
+    const wait = Math.round(retryDelay / 1000);
+    const why = ztState() === 'none'
+      ? 'ZeroTier on this computer isn\'t connected to the Campfire network (it has no address on it). Open ZeroTier and check it\'s running and joined.'
+      : 'Is the server running, and is ZeroTier connected?';
+    win.loadFile(path.join(__dirname, 'setup.html'), { query: { error: `Couldn't reach ${url} (${desc}). ${why}`, retry: String(wait) } });
+    retrySoon();
+  });
+  // A failed load still "finishes" (Chromium's error page), so only a load with no failure counts.
+  let loadFailed = false;
+  win.webContents.on('did-start-loading', () => { loadFailed = false; });
+  win.webContents.on('did-finish-load', () => {
+    const origin = serverOrigin();
+    if (!loadFailed && origin && win.webContents.getURL().startsWith(origin)) noteReached();
   });
 
   // Recover from a crashed or hung page instead of leaving a blank window.
@@ -119,7 +194,7 @@ function createTray() {
   tray.setToolTip('Campfire');
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Open Campfire', click: () => { win.show(); win.focus(); } },
-    { label: 'Change Server…', click: () => { win.show(); win.loadFile(path.join(__dirname, 'setup.html')); } },
+    { label: 'Change Server…', click: () => { failing = false; clearTimeout(retryTimer); win.show(); win.loadFile(path.join(__dirname, 'setup.html')); } },
     { type: 'separator' },
     { label: 'Quit', click: () => { quitting = true; app.quit(); } },
   ]));
@@ -361,7 +436,10 @@ $o | ConvertTo-Json -Depth 4 -Compress
   });
 
   handle('app:get-server', () => config.serverUrl);
-  handle('app:change-server', () => win.loadFile(path.join(__dirname, 'setup.html')));
+  handle('app:change-server', () => { failing = false; clearTimeout(retryTimer); return win.loadFile(path.join(__dirname, 'setup.html')); });
+  handle('app:retry', () => retryNow());
+  // The outages the server hasn't heard about yet (see "Reaching the server" above).
+  handle('net:take-reach', () => { const list = reach.done; reach.done = []; saveReach(); return list; });
   handle('app:flash', () => { if (!win.isFocused()) win.flashFrame(true); });
   handle('app:get-autostart', () => app.getLoginItemSettings().openAtLogin);
   handle('app:set-autostart', (on) => app.setLoginItemSettings({ openAtLogin: !!on, args: ['--hidden'] }));
@@ -381,6 +459,9 @@ app.whenReady().then(() => {
   setupIpc();
   createWindow();
   createTray();
+  // Back from sleep, or unlocked: if the server wasn't reachable, try again straight away.
+  powerMonitor.on('resume', () => setTimeout(retryNow, 3000));
+  powerMonitor.on('unlock-screen', retryNow);
   hotkeys.start((action, state) => win?.webContents.send('hotkey', { action, state }));
 });
 

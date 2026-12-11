@@ -52,6 +52,9 @@ contextBridge.exposeInMainWorld('desktop', {
   getServer: () => ipcRenderer.invoke('app:get-server'),
   changeServer: () => ipcRenderer.invoke('app:change-server'),
   flashFrame: () => ipcRenderer.invoke('app:flash'),
+  retry: () => ipcRenderer.invoke('app:retry'),
+  // Times this app couldn't reach the server, not yet reported (1.4.2+; see main.js).
+  takeReachReport: () => ipcRenderer.invoke('net:take-reach'),
   getAutoStart: () => ipcRenderer.invoke('app:get-autostart'),
   setAutoStart: (on) => ipcRenderer.invoke('app:set-autostart', on),
 });

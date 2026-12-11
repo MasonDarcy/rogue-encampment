@@ -1,6 +1,6 @@
 {
   "name": "campfire",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "description": "Campfire desktop app",
   "main": "main.js",
   "scripts": {
@@ -29,7 +29,10 @@
       "icon.png"
     ],
     "extraResources": [
-      { "from": "native/CampfireLoopback.exe", "to": "CampfireLoopback.exe" }
+      {
+        "from": "native/CampfireLoopback.exe",
+        "to": "CampfireLoopback.exe"
+      }
     ],
     "win": {
       "icon": "icon.png",

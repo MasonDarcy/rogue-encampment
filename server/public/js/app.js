@@ -64,6 +64,8 @@ export function startApp() {
   let everConnected = false;
   socket.on('disconnect', () => { state.connected = false; emit('connection'); sounds.disconnect(); });
   socket.on('connect', () => { state.connected = true; emit('connection'); if (everConnected) sounds.reconnect(); everConnected = true; });
+  // The desktop app's diary of times it couldn't reach the server (1.4.2+), for NET//WATCH.
+  socket.on('connect', () => { window.desktop?.takeReachReport?.().then((list) => { if (list?.length) socket.emit('net:reach', list); }).catch(() => {}); });
 
   socket.on('init', (data) => {
     state.me = data.me;

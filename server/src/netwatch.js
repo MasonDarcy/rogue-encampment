@@ -108,17 +108,21 @@ function ztInterface() {
 const ipNum = (ip) => ip.split('.').reduce((n, o) => n * 256 + Number(o), 0);
 const inSubnet = (ip, iface) => iface && IPV4.test(ip) && ((ipNum(ip) ^ ipNum(iface.ip)) & ipNum(iface.mask)) === 0;
 
-/** ip -> 'REACHABLE' | 'STALE' | ... from `ip neigh`. */
+/** ip -> 'REACHABLE' | 'STALE' | ... from `ip neigh`, and ip -> its ZeroTier MAC. */
 let neigh = new Map();
+let neighMac = new Map();
 function readNeighbours(iface, cb) {
   if (process.platform !== 'linux' || !iface) return cb(new Map());
   execFile('ip', ['neigh', 'show', 'dev', iface.name], { timeout: 3000 }, (err, out) => {
-    const m = new Map();
+    const m = new Map(), macs = new Map();
     if (!err) for (const line of out.split('\n')) {
       const [ip, ...rest] = line.trim().split(/\s+/);
-      if (IPV4.test(ip ?? '')) m.set(ip, rest.at(-1));
+      if (!IPV4.test(ip ?? '')) continue;
+      m.set(ip, rest.at(-1));
+      const i = rest.indexOf('lladdr');
+      if (i >= 0) macs.set(ip, rest[i + 1]);
     }
-    cb(m);
+    cb(m, macs);
   });
 }
 
@@ -535,10 +539,11 @@ function noteDevices(m) {
 }
 
 /** Remember who uses each address, so a device keeps a name while its app is closed. */
-function rememberUser(ip, uid) {
+function rememberUser(ip, uid, client) {
   const k = (known.devices[ip] ??= { first: Date.now() });
-  if (k.users?.includes(uid)) return;
-  k.users = [...(k.users ?? []), uid].slice(-6);
+  if (k.users?.includes(uid) && (!client || k.clients?.includes(client))) return;
+  if (!k.users?.includes(uid)) k.users = [...(k.users ?? []), uid].slice(-6);
+  if (client && !k.clients?.includes(client)) k.clients = [...(k.clients ?? []), client];
   saveKnown();
 }
 
@@ -615,6 +620,125 @@ function tick() {
   emitTick();
 }
 
+// ---------- Why can't someone connect? ----------
+// Three views of a friend who can't get in, from the outside in:
+//   1. Is their computer on the ZeroTier network at all? Every minute the Pi knocks on each
+//      friend's computer (a TCP connection attempt, any port) and reads its ARP table: an answer
+//      at the network layer means ZeroTier carries packets between them, whatever their firewall
+//      does with the knock. Logged when a computer drops off and comes back.
+//   2. With ZeroTier's local API (optional, see deploy/README.md): is the link direct, or relayed
+//      through ZeroTier's own servers (slow, and the usual sign of a router that won't let
+//      ZeroTier through)? Logged when that changes.
+//   3. Their desktop app (1.4.2+) keeps a diary of the times it couldn't reach the Pi (when, the
+//      error, whether ZeroTier on that PC had an address) and hands it over the next time it
+//      connects. And when a computer reaches the Pi but the encrypted handshake fails (a pinned
+//      certificate that doesn't match, say), that's logged as it happens.
+
+const REACH_EVERY = 60_000;
+const REACH_SETTLE = 9000;  // ARP gives up after about 3 s of probes, once the 5 s delay is over
+const reachState = new Map(); // ip -> { on, since, downs }
+const fmtWhen = (t) => new Date(t).toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+/** Friends' computers worth watching: addresses someone used Campfire from, not phones (they sleep). */
+function watchedDevices() {
+  return Object.entries(known.devices)
+    .filter(([ip, d]) => ip !== config.host && d.users?.length && !(d.clients?.length && d.clients.every((c) => c === 'phone')))
+    .map(([ip, d]) => ({ ip, users: d.users }));
+}
+const ownerOf = (d) => d.users.map(nameOf).join(' & ');
+
+async function checkReach() {
+  if (process.platform !== 'linux' || !iface || !ioRef) return;
+  const live = new Set([...ioRef.sockets.sockets.values()].map((s) => cleanIp(s.handshake.address)));
+  const devs = watchedDevices();
+  const knock = devs.filter((d) => !live.has(d.ip));
+  const answered = new Set();
+  await Promise.all(knock.map((d) => probe(d.ip, config.port, 2500).then((r) => { if (r !== 'quiet') answered.add(d.ip); })));
+  if (knock.length) await new Promise((r) => setTimeout(r, REACH_SETTLE));
+  readNeighbours(iface, (m) => {
+    for (const d of devs) {
+      const st = m.get(d.ip);
+      const on = live.has(d.ip) || answered.has(d.ip) || st === 'REACHABLE' ? true : st === 'FAILED' || st === 'INCOMPLETE' || !st ? false : null;
+      if (on === null) continue; // ARP still making up its mind
+      const prev = reachState.get(d.ip);
+      if (!prev) { reachState.set(d.ip, { on, since: Date.now(), downs: on ? 0 : 1 }); continue; }
+      if (on) {
+        if (!prev.on) netlog('zt-back', `${ownerOf(d)}'s computer ${d.ip} is reachable over ZeroTier again (it wasn't since ${fmtWhen(prev.since)}, ${fmtDur(Date.now() - prev.since)})`, { lvl: 'app', ips: [d.ip], uid: d.users[0] });
+        if (!prev.on) prev.since = Date.now();
+        prev.on = true; prev.downs = 0;
+      } else if (prev.on && ++prev.downs >= 2) {
+        // Two misses in a row, so a single lost knock doesn't count.
+        const since = Date.now() - REACH_EVERY;
+        netlog('zt-gone', `${ownerOf(d)}'s computer ${d.ip} dropped off ZeroTier: the Pi can't reach it (off, asleep, or ZeroTier isn't connected on it)`, { lvl: 'app', ips: [d.ip], uid: d.users[0] });
+        Object.assign(prev, { on: false, since });
+      }
+    }
+  });
+}
+
+// ZeroTier's local API, if the Pi gave Campfire its token (data/zerotier-authtoken.secret).
+const ZT_TOKEN_FILE = path.join(DATA_DIR, 'zerotier-authtoken.secret');
+const ztPaths = new Map(); // ip -> 'direct' | 'relayed'
+let ztNoted = false;
+/** A ZeroTier MAC back to the node address it was made from (ZeroTier's MAC::toAddress). */
+export function ztAddressOfMac(mac, nwidHex) {
+  const nwid = BigInt(`0x${nwidHex}`);
+  let a = BigInt(`0x${mac.replace(/[:-]/g, '')}`) & 0xffffffffffn;
+  a ^= ((nwid >> 8n) & 0xffn) << 32n; a ^= ((nwid >> 16n) & 0xffn) << 24n; a ^= ((nwid >> 24n) & 0xffn) << 16n;
+  a ^= ((nwid >> 32n) & 0xffn) << 8n; a ^= (nwid >> 40n) & 0xffn;
+  return a.toString(16).padStart(10, '0');
+}
+async function checkZtPaths() {
+  let token;
+  try { token = fs.readFileSync(ZT_TOKEN_FILE, 'utf8').trim(); } catch { return; }
+  const get = async (p) => {
+    const r = await fetch(`http://127.0.0.1:9993${p}`, { headers: { 'X-ZT1-Auth': token }, signal: AbortSignal.timeout(5000) });
+    if (!r.ok) throw new Error(`ZeroTier's API said ${r.status}`);
+    return r.json();
+  };
+  try {
+    const [nets, peers] = await Promise.all([get('/network'), get('/peer')]);
+    const net = nets.find((n) => (n.assignedAddresses ?? []).some((a) => a.startsWith(`${config.host}/`)));
+    if (!net) return;
+    const byAddr = new Map(peers.map((p) => [p.address, p]));
+    if (!ztNoted) { ztNoted = true; netlog('zt-api', `Reading ZeroTier's own view of each link (network ${net.id})`, { lvl: 'security' }); }
+    for (const d of watchedDevices()) {
+      const mac = neighMac.get(d.ip);
+      const peer = mac && byAddr.get(ztAddressOfMac(mac, net.id));
+      if (!peer) continue;
+      const direct = (peer.paths ?? []).some((x) => x.active && !x.expired);
+      const now = direct ? 'direct' : 'relayed';
+      const was = ztPaths.get(d.ip);
+      ztPaths.set(d.ip, now);
+      if (was === now || (!was && direct)) continue;
+      const lat = peer.latency >= 0 ? `, ${peer.latency} ms` : '';
+      netlog(direct ? 'zt-direct' : 'zt-relayed', direct
+        ? `${ownerOf(d)}'s computer ${d.ip} has a direct ZeroTier link to the Pi again${lat}`
+        : `${ownerOf(d)}'s computer ${d.ip} can only reach the Pi through ZeroTier's relay servers${lat}: slow, and it can stop working altogether. Usually their router or firewall blocking ZeroTier (UDP 9993).`,
+        { lvl: direct ? 'app' : 'warn', ips: [d.ip], uid: d.users[0] });
+    }
+  } catch (e) {
+    noteOnce('zt-api-fail', 'pi', 6 * 3600_000, () => netlog('zt-api-fail', `Couldn't read ZeroTier's API: ${e.message}`, { lvl: 'warn' }));
+  }
+}
+
+/** A desktop app's diary of failed attempts (see desktop/main.js), handed over when it connects. */
+function onReachReport(list, { uid, ip, client }) {
+  if (!Array.isArray(list)) return;
+  for (const o of list.slice(0, 20)) {
+    const from = Number(o?.from), to = Number(o?.to), tries = Number(o?.tries) || 0;
+    if (!(from > 0 && to >= from && to <= Date.now() + 60_000 && Date.now() - from < 30 * DAY)) continue;
+    const errors = Object.entries(o.errors ?? {}).filter(([k, n]) => typeof k === 'string' && Number(n) > 0).slice(0, 4)
+      .map(([k, n]) => `${String(k).replace(/[^\w .:()-]/g, '').slice(0, 60)}${tries > 1 ? ` ×${Number(n)}` : ''}`);
+    const zt = o.zt ?? {};
+    const ztNote = zt.none && !zt.up ? '; ZeroTier on their computer had no Campfire address the whole time'
+      : zt.none ? `; ZeroTier on their computer had no Campfire address for ${zt.none} of those tries`
+      : zt.up ? '; ZeroTier on their computer was connected' : '';
+    const start = o.startup ? ' (from when the app started)' : '';
+    netlog('reach-fail', `${nameOf(uid)}'s ${client} couldn't reach the Pi from ${fmtWhen(from)} to ${fmtWhen(to)}${start}: ${fmtDur(to - from)}, ${tries} tr${tries === 1 ? 'y' : 'ies'} (${errors.join(', ') || 'no error given'})${ztNote}`, { lvl: 'warn', ips: [ip], uid });
+  }
+}
+
 export function attachNetwatch(server, io) {
   ioRef = io;
   iface = ztInterface();
@@ -625,6 +749,13 @@ export function attachNetwatch(server, io) {
     const burst = recentOnly(push(opened, c.ip, { at: Date.now() }, 1000), FLOOD_WINDOW);
     if (burst.length >= FLOOD_CONNS) raise(c.ip, 'flood', `${deviceName(c.ip)} opened ${burst.length} connections to Campfire within a minute (an app normally needs a handful). Something on it may be hammering the Pi.`);
     s.once('close', () => conns.delete(s));
+  });
+  // Reached the Pi but the encrypted handshake failed: a certificate the app doesn't trust, an
+  // old app, or something that isn't Campfire knocking. Once per address per 10 minutes.
+  server.on('tlsClientError', (err, s) => {
+    const ip = cleanIp(s?.remoteAddress);
+    if (!ip) return;
+    noteOnce('tls-fail', ip, 10 * 60_000, () => netlog('tls-fail', `${deviceName(ip)} reached the Pi, but the encrypted handshake failed (${err?.code || err?.message || 'no reason given'})`, { lvl: 'warn', ips: [ip] }));
   });
   server.on('request', (req, res) => {
     const c = conns.get(req.socket);
@@ -658,9 +789,10 @@ export function attachNetwatch(server, io) {
     const ip = cleanIp(socket.handshake.address);
     const client = clientOf(socket.handshake.headers['user-agent']);
     const since = Date.now();
-    rememberUser(ip, uid);
+    rememberUser(ip, uid, client);
     netlog('app-connect', `${nameOf(uid)} connected from ${ip} (${client})`, { ips: [ip], uid });
     if (watching()) socket.emit('net:watch', { on: true });
+    socket.on('net:reach', (list) => onReachReport(list, { uid, ip, client }));
     socket.on('net:report', (r) => {
       const flows = cleanReport(r);
       if (flows) reports.set(socket.id, { at: Date.now(), uid, ip, flows });
@@ -680,9 +812,10 @@ export function attachNetwatch(server, io) {
   follow(['-k'], onFirewallLine);
   follow(['-u', 'ssh'], onSshLine);
 
-  const scan = () => readNeighbours(iface, (m) => { neigh = m; noteDevices(m); });
+  const scan = () => readNeighbours(iface, (m, macs) => { neigh = m; for (const [ip, mac] of macs ?? []) neighMac.set(ip, mac); noteDevices(m); });
   scan();
   setInterval(scan, 30000).unref();
+  setInterval(() => { checkReach().catch(() => {}); checkZtPaths(); }, REACH_EVERY).unref();
   setInterval(() => { if (watching()) { scan(); tick(); } else sample(); }, TICK_MS).unref();
   netlog('server-start', `Campfire started on ${config.host}:${config.port}${iface ? ` (ZeroTier adapter ${iface.name}, ${iface.cidr})` : ''}`, { lvl: 'security', ips: [config.host] });
 }

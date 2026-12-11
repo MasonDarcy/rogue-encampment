@@ -45,6 +45,14 @@ const flowKey = (f) => (f.b === 'pi' ? f.kind : `p2p-${f.kind}`);
 
 // ---------------- what each log event means ----------------
 const EXPLAIN = {
+  'reach-fail': 'Someone\'s desktop app tried to reach the Pi and couldn\'t, for this long. The app keeps a diary of these and hands it over the next time it gets through. "No Campfire address" means ZeroTier on their computer wasn\'t connected to the network, so nothing could get through: a problem on their side. With ZeroTier connected, the trouble is between them and the Pi.',
+  'tls-fail': 'A computer reached the Pi, but the encrypted handshake failed. From a friend\'s computer that usually means their app doesn\'t trust the Pi\'s certificate (it changed, or they connected to the wrong address). Once in a while from something unknown is just a stray connection.',
+  'zt-gone': 'The Pi knocks on each friend\'s computer every minute. This one stopped answering at the network level: it\'s off or asleep, or ZeroTier isn\'t connected on it. Nobody on it can reach Campfire until it comes back.',
+  'zt-back': 'A friend\'s computer answers over ZeroTier again.',
+  'zt-relayed': 'ZeroTier normally links two computers directly. This one only reaches the Pi through ZeroTier\'s relay servers: slower, and it can drop out. It\'s usually a router or firewall on their side blocking ZeroTier (UDP port 9993); restarting ZeroTier or the router often fixes it.',
+  'zt-direct': 'A friend\'s computer has a direct ZeroTier link to the Pi again.',
+  'zt-api': 'Campfire can read ZeroTier\'s own view of each link (direct or relayed), so it can log when a link goes through a relay.',
+  'zt-api-fail': 'Campfire couldn\'t read ZeroTier\'s view of the links. ZeroTier may be restarting.',
   'server-start': 'The Campfire server (re)started, usually because an update was deployed. Everyone\'s app reconnects by itself a few seconds later.',
   'app-connect': 'An app opened its encrypted link to the Pi: a WebSocket inside TLS, inside ZeroTier. It stays open the whole time the app runs, so new messages arrive instantly instead of the app having to ask.',
   'app-disconnect': 'That link closed: the app was closed or reloaded, the computer went to sleep, or the connection dropped. If it was a blip, the app reconnects on its own.',

@@ -26,6 +26,13 @@ service, bound to the Pi's ZeroTier address only: **https://10.62.26.175:9443**.
 - **Ship code changes:** `sh deploy/deploy.sh`.
 - **Logs:** `ssh pi journalctl -u campfire -f`. **Restart:** `ssh pi sudo systemctl restart campfire`.
 
+NET//WATCH can also log whether each friend's ZeroTier link to the Pi is direct or relayed through
+ZeroTier's servers (netwatch.js checkZtPaths). It needs ZeroTier's local API token, which only root
+can read, copied into Campfire's data folder (once; ZeroTier keeps the same token):
+`sudo install -m 600 -o burter /var/lib/zerotier-one/authtoken.secret ~/campfire/server/data/zerotier-authtoken.secret`
+Without it everything else still works. The token lets its holder control the Pi's ZeroTier
+(join/leave networks), so it stays in the data folder, which only Campfire reads.
+
 Friends switch once: Campfire tray icon → Change Server → `https://10.62.26.175:9443`.
 
 ## Phones (iPhone / Android): campfire.m450n.lol

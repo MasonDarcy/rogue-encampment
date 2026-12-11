@@ -12,10 +12,10 @@
  * is a flat page of a Wikipedia article, with monsters on it).
  *
  * Messages in:  init {files, mpq (Blob), mods}  ·  event {func, params}  ·  pause {paused}  ·
- *               mods {turn, density, ironman, wiki}  ·  page {level, bmp}  ·  test {id, op, a, b}
+ *               mods {turn, density, ironman, wiki}  ·  page {level, bmp, passages: [{mx, my}]}  ·  test {id, op, a, b}
  * Messages out: loaded {mods: whether this engine has them} · failed · error · progress · render ·
  *               audio · audioBatch · fs · cursor · keyboard · exit · current_save ·
- *               level {level, type, w, h, sx, sy} (article pages) · time {state: 0 exploring, 1 your turn playing out, 2 your turn waiting for you, 3 enemy turn;
+ *               level {level, type, w, h, sx, sy} · portal {level, i} (article pages) · time {state: 0 exploring, 1 your turn playing out, 2 your turn waiting for you, 3 enemy turn;
  *               moves: steps you have left} · testResult
  */
 /* global Diablo */
@@ -47,6 +47,8 @@ const DApi = {
   // Article pages: a dungeon level (a w x h page, stairs at sx, sy on it) is ready for its page
   // of the article (floortext.js).
   level_ready(level, type, w, h, sx, sy) { postMessage({ action: 'level', level, type, w, h, sx, sy }); },
+  // The hero stepped on passage i of this level's page: the next level is where it leads.
+  portal(level, i) { postMessage({ action: 'portal', level, i }); },
   time_state(state, moves) { combatState = state; postMessage({ action: 'time', state, moves }); },
   current_save_id(id) { postMessage({ action: 'current_save', name: id >= 0 ? `single_${id}.sv` : null }); },
 
@@ -220,7 +222,7 @@ self.addEventListener('message', ({ data }) => {
       if (wasm?._DApi_CfTest) {
         try {
           result = wasm._DApi_CfTest(data.op, data.a | 0, data.b | 0);
-          if (data.op === 3 && result) result = Array.from(new Int32Array(wasm.HEAPU8.buffer, result, 16 + 8 * 64));
+          if ((data.op === 3 || data.op === 8) && result) result = Array.from(new Int32Array(wasm.HEAPU8.buffer, result, data.op === 3 ? 16 + 8 * 64 : 3));
         } catch (e) {
           result = String(e);
         }
@@ -232,7 +234,11 @@ self.addEventListener('message', ({ data }) => {
       if (wasm?._DApi_CfPage) {
         const p = wasm._DApi_CfPage();
         wasm.HEAPU8.set(data.bmp, p);
-        wasm._DApi_CfPageReady(data.level);
+        const ps = data.passages ?? [];
+        const q = wasm._DApi_CfPortals();
+        const at = new Int32Array(wasm.HEAPU8.buffer, q, 2 * 64);
+        ps.slice(0, 64).forEach((x, i) => { at[2 * i] = x.mx; at[2 * i + 1] = x.my; });
+        wasm._DApi_CfPageReady(data.level, Math.min(ps.length, 64));
       }
       break;
     case 'mods':

@@ -176,6 +176,13 @@ $('wiki').addEventListener('change', (e) => setMods({ wiki: e.target.value.trim(
 $('density').addEventListener('change', (e) => setMods({ density: Number(e.target.value) }));
 $('turn').addEventListener('click', (e) => { e.currentTarget.blur(); setMods({ turn: !gameMods.turn }); });
 // ---------- article: each dungeon level a flat page of a Wikipedia article (floortext.js) ----------
+// Level 1 is the article you picked. Every passage on a page leads one level deeper: a link's
+// article, or the next page. Which page each level shows is kept on this device (PATH_KEY), so a
+// saved game comes back to the same pages.
+const PATH_KEY = 'campfire-diablo-path';
+let wikiPath = { root: '', levels: {}, passages: {} };
+try { wikiPath = { ...wikiPath, ...JSON.parse(localStorage.getItem(PATH_KEY) || '{}') }; } catch (e) { /* a fresh path */ }
+const savePath = () => { try { localStorage.setItem(PATH_KEY, JSON.stringify(wikiPath)); } catch (e) { /* not kept */ } };
 const articles = new Map(); // title -> Promise of a book
 function article(title) {
   if (!articles.has(title)) {
@@ -186,14 +193,34 @@ function article(title) {
   return articles.get(title);
 }
 async function articlePage({ level, type, w, h, sx, sy }) {
-  const title = gameMods.wiki;
-  if (!title || !level || type === 0) return;
+  const root = gameMods.wiki;
+  if (!root || !level || type === 0) return;
+  if (level === 1 || wikiPath.root !== root) wikiPath = { root, levels: {}, passages: {} }; // a new descent
+  let where = level === 1 ? { title: root, page: 1 } : wikiPath.levels[level] ?? { title: root, page: 1 };
   try {
-    const bmp = (await article(title)).page(level, w, h, sx, sy);
-    worker?.postMessage({ action: 'page', level, bmp }, [bmp.buffer]);
+    if (where.random) {
+      const d = await (await fetch('/api/wiki/random?lang=en')).json();
+      where = { title: d.title, page: 1 };
+    }
+    wikiPath.levels[level] = where;
+    let book;
+    try { book = await article(where.title); } catch (e) {
+      console.warn('diablo: article', where.title, e);
+      book = FloorText.book('<p>The pages this passage leads to are torn out: the article couldn’t be read. The passages below lead on.</p>', where.title);
+    }
+    const { bmp, passages } = book.page(where.page, w, h, sx, sy, level < 16);
+    wikiPath.passages[level] = passages; // { mx, my, to }
+    savePath();
+    worker?.postMessage({ action: 'page', level, bmp, passages: passages.map(({ mx, my }) => ({ mx, my })) }, [bmp.buffer]);
   } catch (e) {
     console.warn('diablo: article', e);
   }
+}
+function tookPassage({ level, i }) {
+  const to = wikiPath.passages[level]?.[i]?.to;
+  if (!to) return;
+  wikiPath.levels[level + 1] = to;
+  savePath();
 }
 
 // The engine's combat state: 0 exploring, 1 your turn (playing out), 2 your turn (waiting for
@@ -352,6 +379,7 @@ async function start(mpq) {
         began();
         break;
       case 'level': articlePage(data); break;
+      case 'portal': tookPassage(data); break;
       case 'time': showTime(gameMods.turn ? data.state : 0, data.moves); break;
       case 'render': paint(data.batch); break;
       case 'audio': audio[data.func](...data.params); break;

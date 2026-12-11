@@ -33,10 +33,10 @@ index 5d6ca55..70f648e 100644
      ptr_ += sizeof(T);
 diff --git a/Source/campfire.cpp b/Source/campfire.cpp
 new file mode 100644
-index 0000000..57961b4
+index 0000000..a9c8848
 --- /dev/null
 +++ b/Source/campfire.cpp
-@@ -0,0 +1,661 @@
+@@ -0,0 +1,802 @@
 +// Campfire mods (single player for now):
 +//
 +//  - Turn-based combat, in rounds like a tabletop game. You explore in real time. Combat starts
@@ -68,6 +68,7 @@ index 0000000..57961b4
 +#include "diablo.h"
 +
 +extern PALETTEENTRY orig_palette[256]; // palette.cpp
++static void cf_page_tick();
 +
 +#define CF_COMBAT_RANGE 12 // tiles (a screen is about 10 across from the hero to its edge)
 +#define CF_LEAVE_RANGE 16
@@ -246,6 +247,7 @@ index 0000000..57961b4
 +// Called once per game tick after everything moved: keeps score of the turn.
 +void cf_tick_end() {
 +  int i, mi, mode;
++  cf_page_tick();
 +  if (cf_phase == PHASE_PLAYER) {
 +    int pm = plr[myplr]._pmode;
 +    if (pm == PM_ATTACK || pm == PM_RATTACK || pm == PM_SPELL)
@@ -384,12 +386,13 @@ index 0000000..57961b4
 +// part of the page (in world pixels, so the text reads upright on screen) before its monsters,
 +// items and hero are drawn.
 +
-+#define CF_PAGE_W 600
++#define CF_PAGE_W 1000 // a 560-pixel text column with room for passages on either side
 +#define CF_PAGE_H 2200
 +#define CF_PAGE_X0 (-CF_PAGE_W / 2)
 +#define CF_PAGE_Y0 (1776 - CF_PAGE_H / 2) // the map's middle (55.5, 55.5) is at world (0, 1776)
 +#define CF_START 25                       // the hero arrives on tile (25, 25): top middle
-+#define CF_STAIRS 87                      // the stairs down are on tile (87, 87): bottom middle
++#define CF_STAIRS 87                      // the passage at the foot of the page is on tile (87, 87)
++#define CF_MAX_PORTALS 64
 +
 +static BYTE cf_page[CF_PAGE_H][CF_PAGE_W];
 +static int cf_page_level = -1;  // the level cf_page was drawn for
@@ -437,6 +440,20 @@ index 0000000..57961b4
 +    cf_page_colors[a] = cf_page_colors[0];
 +}
 +
++// Passages down: tiles the page marks (a link's article, or the next page). Stepping on one goes
++// a level deeper; the page is told which passage it was, so it knows what the next level shows.
++static BYTE cf_portal_at[MAXDUNX][MAXDUNY]; // passage number + 1
++static int cf_portal_buf[2 * CF_MAX_PORTALS];
++static BOOL cf_portal_latch = FALSE;
++#ifdef EMSCRIPTEN
++EM_JS(void, api_portal, (int level, int i), {
++  if (self.DApi.portal) self.DApi.portal(level, i);
++});
++#else
++static void api_portal(int level, int i) {
++}
++#endif
++
 +static BOOL cf_on_page(int x, int y) {
 +  int wx = (x - y) * 32, wy = (x + y) * 16 + 16; // the tile's middle
 +  return wx - 32 >= CF_PAGE_X0 && wx + 32 <= CF_PAGE_X0 + CF_PAGE_W && wy - 16 >= CF_PAGE_Y0 && wy + 16 <= CF_PAGE_Y0 + CF_PAGE_H;
@@ -474,13 +491,8 @@ index 0000000..57961b4
 +      dTransVal[x][y] = 0;
 +    }
 +  numthemes = 0;
-+  numtrigs = 0;
-+  if (currlevel < NUMLEVELS - 1) {
-+    trigs[0]._tx = CF_STAIRS;
-+    trigs[0]._ty = CF_STAIRS;
-+    trigs[0]._tmsg = WM_DIABNEXTLVL;
-+    numtrigs = 1;
-+  }
++  numtrigs = 0; // the ways down are passages the page places (cf_portal_at)
++  memset(cf_portal_at, 0, sizeof(cf_portal_at));
 +  if (lvldir != 4 && lvldir != 5) {
 +    ViewX = CF_START;
 +    ViewY = CF_START;
@@ -523,6 +535,101 @@ index 0000000..57961b4
 +    }
 +}
 +
++// Corpses on a page lie over the text: each goes CF_CORPSE_TICKS after it appears (the game runs
++// 20 ticks a second).
++#define CF_CORPSE_TICKS 80
++static BYTE cf_corpse_age[MAXDUNX][MAXDUNY];
++static void cf_page_tick() {
++  if (!cf_page_active)
++    return;
++  PlayerStruct *p = &plr[myplr];
++  int at = (DWORD)p->WorldX < MAXDUNX && (DWORD)p->WorldY < MAXDUNY ? cf_portal_at[p->WorldX][p->WorldY] : 0;
++  if (!at) {
++    cf_portal_latch = FALSE;
++  } else if (!cf_portal_latch && p->_pmode == PM_STAND && !p->_pLvlChanging && p->_pHitPoints > 0 && currlevel < NUMLEVELS - 1) {
++    cf_portal_latch = TRUE;
++    api_portal(currlevel, at - 1);
++    StartNewLvl(myplr, WM_DIABNEXTLVL, currlevel + 1);
++  }
++  for (int x = 0; x < MAXDUNX; x++)
++    for (int y = 0; y < MAXDUNY; y++) {
++      if (!dDead[x][y]) {
++        cf_corpse_age[x][y] = 0;
++      } else if (++cf_corpse_age[x][y] >= CF_CORPSE_TICKS) {
++        dDead[x][y] = 0;
++        cf_corpse_age[x][y] = 0;
++      }
++    }
++}
++
++// Chests, barrels and shrines go where they don't cover text. Once the page has arrived, any
++// object whose sprite would lie over ink moves to the nearest tile with clear paper under its
++// sprite (the page leaves a few blank bands for them); one that finds nowhere goes.
++#define CF_SPRITE_UP 44 // how far above its tile's diamond an object's sprite reaches, about
++static BYTE cf_clear[MAXDUNX][MAXDUNY]; // 1: no ink under an object standing here
++static void cf_find_clear() {
++  memset(cf_clear, 0, sizeof(cf_clear));
++  for (int x = 0; x < MAXDUNX; x++)
++    for (int y = 0; y < MAXDUNY; y++) {
++      if (!cf_on_page(x, y))
++        continue;
++      int wx0 = (x - y) * 32 - 32 - CF_PAGE_X0, wy0 = (x + y) * 16 - CF_PAGE_Y0; // the diamond's box
++      BOOL ink = FALSE;
++      for (int py = wy0 - CF_SPRITE_UP; py < wy0 + 32 && !ink; py++) {
++        if ((DWORD)py >= CF_PAGE_H)
++          continue;
++        for (int px = wx0 + 4; px < wx0 + 60; px++)
++          if ((DWORD)px < CF_PAGE_W && cf_page[py][px]) {
++            ink = TRUE;
++            break;
++          }
++      }
++      cf_clear[x][y] = !ink;
++    }
++}
++static BOOL cf_spot_ok(int x, int y) {
++  if (x < 1 || y < 1 || x >= MAXDUNX - 1 || y >= MAXDUNY - 1 || !cf_clear[x][y])
++    return FALSE;
++  if (abs(x - CF_STAIRS) <= 1 && abs(y - CF_STAIRS) <= 1)
++    return FALSE;
++  for (int dx = -1; dx <= 1; dx++)
++    for (int dy = -1; dy <= 1; dy++)
++      if (dObject[x + dx][y + dy] || cf_portal_at[x + dx][y + dy])
++        return FALSE;
++  return !dMonster[x][y] && !dItem[x][y] && !dPlayer[x][y] && !nSolidTable[dPiece[x][y]];
++}
++static void cf_place_objects() {
++  cf_find_clear();
++  for (int i = nobjects - 1; i >= 0; i--) {
++    int oi = objectactive[i], ox = object[oi]._ox, oy = object[oi]._oy;
++    if (cf_clear[ox][oy])
++      continue;
++    // Free its own cells first, so they don't count against the spots nearby.
++    for (int x = 0; x < MAXDUNX; x++)
++      for (int y = 0; y < MAXDUNY; y++)
++        if (dObject[x][y] == oi + 1 || dObject[x][y] == -(oi + 1))
++          dObject[x][y] = 0;
++    int bx = -1, by = -1, bd = 1 << 30;
++    for (int x = 0; x < MAXDUNX; x++)
++      for (int y = 0; y < MAXDUNY; y++) {
++        int d = (x - ox) * (x - ox) + (y - oy) * (y - oy);
++        if (d < bd && cf_spot_ok(x, y)) {
++          bd = d;
++          bx = x;
++          by = y;
++        }
++      }
++    if (bx < 0) {
++      dObject[ox][oy] = oi + 1; // DeleteObject_ clears it again
++      DeleteObject_(oi, i);
++      continue;
++    }
++    object[oi]._ox = bx;
++    object[oi]._oy = by;
++    dObject[bx][by] = oi + 1;
++  }
++}
++
 +// End of LoadGameLevel.
 +void cf_level_loaded() {
 +  cf_page_active = cf_flattened;
@@ -532,6 +639,7 @@ index 0000000..57961b4
 +    memset(dpiece_defs_map_1, 0, sizeof(dpiece_defs_map_1));
 +    memset(dpiece_defs_map_2, 0, sizeof(dpiece_defs_map_2));
 +    cf_prune_objects();
++    memset(cf_corpse_age, 0, sizeof(cf_corpse_age));
 +    memset(dLight, 0, sizeof(dLight));
 +    memset(dPreLight, 0, sizeof(dPreLight));
 +    cf_init_colors();
@@ -616,12 +724,28 @@ index 0000000..57961b4
 +  cf_page_level = -1; // being rewritten
 +  return &cf_page[0][0];
 +}
-+EMSCRIPTEN_KEEPALIVE void DApi_CfPageReady(int level) {
++// The passages: n (x, y) tile pairs, written here before DApi_CfPageReady(level, n).
++EMSCRIPTEN_KEEPALIVE int *DApi_CfPortals() {
++  return cf_portal_buf;
++}
++EMSCRIPTEN_KEEPALIVE void DApi_CfPageReady(int level, int nportals) {
++  if (level == currlevel) {
++    memset(cf_portal_at, 0, sizeof(cf_portal_at));
++    for (int i = 0; i < nportals && i < CF_MAX_PORTALS; i++) {
++      int x = cf_portal_buf[2 * i], y = cf_portal_buf[2 * i + 1];
++      if ((DWORD)x < MAXDUNX && (DWORD)y < MAXDUNY && cf_on_page(x, y) && !nSolidTable[dPiece[x][y]])
++        cf_portal_at[x][y] = i + 1;
++    }
++    // Standing on one as the page arrives (a loaded game) doesn't count as stepping on it.
++    cf_portal_latch = TRUE;
++  }
 +  for (int y = 0; y < CF_PAGE_H; y++)
 +    for (int x = 0; x < CF_PAGE_W; x++)
 +      if (cf_page[y][x] >= 20)
 +        cf_page[y][x] = 0;
 +  cf_page_level = level;
++  if (cf_page_active && level == currlevel)
++    cf_place_objects();
 +}
 +
 +// Ends your turn (E): whatever moves you have left are given up.
@@ -658,6 +782,23 @@ index 0000000..57961b4
 +    plr[myplr]._pRSpell = SPL_FIREBOLT;
 +    plr[myplr]._pRSplType = RSPLTYPE_SPELL;
 +    NetSendCmdParam3(TRUE, CMD_SPELLID, a, SPL_FIREBOLT, GetSpellLevel(myplr, SPL_FIREBOLT));
++    return 1;
++  case 8: { // objects: [n, on text], corpses on the floor
++    int *o = cf_test_buf, bad = 0, dead = 0;
++    for (int i = 0; i < nobjects; i++)
++      if (!cf_clear[object[objectactive[i]]._ox][object[objectactive[i]]._oy])
++        bad++;
++    for (int x = 0; x < MAXDUNX; x++)
++      for (int y = 0; y < MAXDUNY; y++)
++        if (dDead[x][y])
++          dead++;
++    o[0] = nobjects;
++    o[1] = bad;
++    o[2] = dead;
++    return (int)(size_t)o;
++  }
++  case 9: // a corpse on tile (a, b), to watch it go
++    dDead[a][b] = 1;
 +    return 1;
 +  case 3: {
 +    int *o = cf_test_buf;

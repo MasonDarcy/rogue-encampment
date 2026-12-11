@@ -12,6 +12,7 @@
 
 import { fromJson, withSwing, Timeline, PPQ } from "./engine/song.js";
 import { ATTACK_DELAY_SEC } from "./engine/judge.js";
+import { midiName } from "./engine/notemath.js";
 import { SongLibrary } from "./library.js";
 import { openAudioSetup } from "./setup.js";
 
@@ -72,6 +73,7 @@ export function createBackend(emit) {
         const m = e.data;
         if (m.type === "reply") { replies.get(m.req)?.(m.payload); replies.delete(m.req); return; }
         if (m.type === "meter") { meter = m.payload; return; }
+        noteEvent(m.type, m.payload);
         emit(m.type, m.payload);
       };
       await audio.ctx.audioWorklet.addModule(new URL("./worklet.js", import.meta.url));
@@ -208,6 +210,7 @@ export function createBackend(emit) {
 
   function loadSong(song, id) {
     loaded = { tid: nextTid++, id, song, timeline: new Timeline(song) };
+    run = newRun();
     audio.node?.port.postMessage({ type: "load", id: loaded.tid, song });
     return {
       ok: true, duration: loaded.timeline.duration(),
@@ -260,10 +263,84 @@ export function createBackend(emit) {
 
   // Events the native app sends 30 times a second; pitch/judged/chord come from the worker.
   setInterval(() => {
-    if (loaded) emit("transport", snapshot());
+    if (loaded) {
+      const t = snapshot();
+      // A new run starts when playback starts from stopped, as on the Play page's scoreboard.
+      if (lastTransport === "stopped" && (t.state === "countin" || t.state === "playing")) run = newRun();
+      lastTransport = t.state;
+      emit("transport", t);
+    }
     sendStatus(false);
     if (!audio.worker) emit("pitch", { running: false, sounding: false, midi: -1, hz: 0, cents: 0, confidence: 0, levelDb: -120, a4Hz: settings.a4Hz });
   }, 1000 / 30);
+
+  // ---- live session --------------------------------------------------------------------------------------------
+  // A summary of what the player is doing, for a page that embeds the hub: Campfire shows the others in the
+  // activity what each person is practising. It carries names, positions and scores, never a song's notes:
+  // imported songs are the player's own and stay on their computer.
+  const newRun = () => ({ hit: 0, early: 0, late: 0, wrong: 0, missed: 0, streak: 0, best: 0 });
+  let run = newRun(), lastTransport = "stopped", lastPitch = null, lastChord = null, lessons = null;
+
+  function noteEvent(type, payload) {
+    if (type === "pitch") lastPitch = payload;
+    else if (type === "chord") lastChord = payload;
+    else if (type === "judged" && Array.isArray(payload)) {
+      for (const j of payload) {
+        if (!(j.v in run) || j.v === "streak" || j.v === "best") continue;
+        run[j.v]++;
+        run.streak = j.v === "hit" ? run.streak + 1 : 0;
+        run.best = Math.max(run.best, run.streak);
+      }
+    }
+  }
+
+  const r1 = (v) => Math.round((v || 0) * 10) / 10;
+  function session() {
+    // lessons.js is part of the UI, which imports this file through bridge.js: load it once everything is up.
+    if (!lessons) { lessons = {}; import("../js/lessons.js").then((m) => { lessons = m; }, () => {}); }
+    const [page = "home", ...rest] = (location.hash.replace(/^#\//, "") || "home").split("/").map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
+    const p = lastPitch, sounding = !!p?.sounding && p.midi >= 0;
+    const s = { v: 1, page: page.slice(0, 24),
+      input: { connected: inputConnected(), level: Math.round(p?.levelDb ?? -120), note: sounding ? midiName(p.midi) : "", cents: sounding ? Math.round(p.cents) : 0 } };
+    if (page === "play" && loaded && rest[0] === loaded.id) {
+      const t = snapshot(), builtIn = String(loaded.id).startsWith("ex-");
+      s.play = {
+        title: String(loaded.song.title || "Untitled").slice(0, 120), artist: builtIn ? "" : String(loaded.song.artist || "").slice(0, 120),
+        id: builtIn ? String(loaded.id).slice(0, 100) : "",       // built-in exercises and lessons: anyone can open the same one
+        state: t.state, sec: r1(t.sec), duration: r1(t.duration), bar: (t.measure ?? 0) + 1, bars: loaded.timeline.measures.length,
+        bpm: Math.round(t.bpm ?? 0), speed: Math.round((t.speed ?? 1) * 100), loop: t.loop.on ? [t.loop.first + 1, t.loop.last + 1] : null,
+        score: { ...run },
+      };
+      const ls = lessons.parseLessonSongId?.(loaded.id);
+      if (ls) s.play.lesson = { id: ls.lesson.id, title: ls.lesson.title, step: ls.step + 1, steps: ls.lesson.steps.length };
+    }
+    if (page === "learn" && rest[0]) {
+      const l = lessons.lessonById?.(rest[0]);
+      if (l) s.lesson = { id: l.id, title: l.title, step: Math.trunc(num(rest[1])) + 1, steps: l.steps.length };
+    }
+    if (page === "chords" && lastChord) {
+      const c = lastChord;
+      s.chord = { name: String(c.chord?.name ?? ""), selection: c.selection ?? null, headline: String(c.headline ?? "").slice(0, 120), kind: String(c.kind ?? "none") };
+    }
+    return s;
+  }
+  globalThis.guitarHubSession = { get: session };
+
+  // Embedded in a page on the same origin: send it the session 4 times a second, and let it open the same
+  // built-in exercise, lesson or chord as someone else ("Try it").
+  if (window.parent !== window) {
+    setInterval(() => {
+      try { window.parent.postMessage({ guitarHub: "session", session: session() }, location.origin); } catch { /* host gone */ }
+    }, 250);
+    window.addEventListener("message", (e) => {
+      if (e.source !== window.parent || e.origin !== location.origin || e.data?.guitarHub !== "go") return;
+      const route = String(e.data.route ?? "");
+      if (!/^#\/(play\/ex-[a-z0-9-]{1,100}|learn(\/[a-z0-9]{1,40}(\/\d{1,3})?)?|chords|tuner|exercises|theory)$/.test(route)) return;
+      location.hash = route;
+      const c = e.data.chord;
+      if (route === "#/chords" && c && [c.root, c.type, c.shape].every(Number.isInteger)) call("selectChord", [c.root, c.type, c.shape]);
+    });
+  }
 
   function setSetting(k, v) {
     if (k === "a4Hz") { settings.a4Hz = clamp(num(v, 440), 430, 450); configureWorker(); }

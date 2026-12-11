@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- Guitar Hub: the Guitar Note Engine UI and engine, running in the browser. Everything is served from this
+       folder; nothing loads from anywhere else, and nothing the player imports or plays is uploaded. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'" />
+  <title>Guitar Hub</title>
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/app.css" />
+  <link rel="stylesheet" href="css/receiver.css" />
+  <script type="module" src="hub/boot.js"></script>
+</head>
+<body></body>
+</html>

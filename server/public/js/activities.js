@@ -82,6 +82,12 @@ export const ACTIVITY_TYPES = {
     blurb: "A level 19 free-for-all arena in vanilla WoW, in the browser: everyone starts in the Gurubashi pit with a twink kit, kills are scored. On a realm on Mason's PC; no install or copy of the game needed.",
     load: () => import('./activities/wow.js'),
   },
+  guitarhub: {
+    label: 'Guitar Hub',
+    icon: 'feedGuitar',
+    blurb: 'Guitar practice that listens to you play: a tuner, lessons, exercises, Chord Check, and play-along with your own TAB files (Guitar Pro, PDF or text). Plug in an audio interface or use a mic. Your songs and progress stay on your computer.',
+    load: () => import('./activities/guitarhub.js'),
+  },
   ttc: {
     label: 'Toronto',
     icon: 'train',

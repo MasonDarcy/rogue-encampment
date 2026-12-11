@@ -65,6 +65,21 @@ const EMU_CSP = [
   "object-src 'none'",
   "base-uri 'none'",
 ].join('; ');
+// Guitar Hub (/guitarhub/): the guitar practice app, in an iframe inside the app. Plain scripts and
+// workers from this server only; it listens to the microphone the player picks and keeps songs in
+// their browser, so it never needs to connect anywhere.
+const HUB_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "worker-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self'",
+  "connect-src 'self'",
+  "frame-ancestors 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+].join('; ');
 
 app.use(express.json({ limit: '32kb' }));
 
@@ -167,6 +182,7 @@ showdownRoutes(app);
 app.use((req, res, next) => {
   // Diablo (/diablo/) and DOS Games (/dos/) are the same kind of page: a vendored WebAssembly game in an iframe.
   if (req.path.startsWith('/emu/') || req.path.startsWith('/diablo/') || req.path.startsWith('/dos/')) res.setHeader('Content-Security-Policy', EMU_CSP);
+  else if (req.path.startsWith('/guitarhub/')) res.setHeader('Content-Security-Policy', HUB_CSP);
   else if (!req.path.startsWith('/files/') && !req.path.startsWith('/shared/') && !req.path.startsWith('/api/')) res.setHeader('Content-Security-Policy', APP_CSP);
   next();
 });

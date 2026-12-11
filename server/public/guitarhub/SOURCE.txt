@@ -1,0 +1,19 @@
+Guitar Hub - the Guitar Note Engine practice app, running in the browser.
+
+Source: the GuitarNoteEngine repository, commit dd092c2, exported by scripts/export_hub.py.
+Do not edit these files here: change them in GuitarNoteEngine and export again.
+
+  index.html, hub/      Guitar Hub page, backend, audio worklet, analysis worker, and hub/engine/,
+                        a JavaScript port of the C++ engine (checked against it: tests/hub/).
+  css/ fonts/ js/       the app's web UI (app/web), unchanged.
+  vendor/               third-party code, unmodified:
+                          alphaTab 1.9.0 (MPL-2.0; source: npm @coderline/alphatab@1.9.0) - reads Guitar Pro files
+                          pdf.js 6.5.438 (Apache-2.0; source: npm pdfjs-dist@6.5.438) - reads PDF TAB
+  licenses/             their licences, the Orbitron font licence (OFL-1.1), and the MIT notice for the
+                        note-start detector ported from Guitar Trainer.
+
+Songs, settings and lesson progress stay in each player's browser (IndexedDB / localStorage); nothing
+is uploaded. No songs are included: players import their own files. The built-in lessons and
+exercises are original.
+
+51 files.

@@ -95,36 +95,81 @@ export function coreRules(html, { pre = false } = {}) {
   return { el, toc };
 }
 
-// ---------- the fan wikis' articles (a unit's Lore and Images tabs) ----------
-// What isn't lore: the wiki's contents box, info boxes, tables, pictures (the Images tab shows
-// them), galleries, footnote marks and navigation boxes.
-const WIKI_JUNK = ['.toc', 'aside', 'table', 'figure', '.thumb', '.gallery', '.wikia-gallery', 'sup', '.reference', '.references', '.mw-references-wrap',
+// ---------- the fan wikis' articles (a unit's Lore, Images and the datasheet's Lore section) ----------
+// What isn't lore: the wiki's contents box, info boxes (their facts are picked out first), tables,
+// galleries (the Images tab has every picture), footnote marks and navigation boxes.
+const WIKI_JUNK = ['.toc', 'aside', 'table', '.gallery', '.wikia-gallery', 'sup', '.reference', '.references', '.mw-references-wrap',
   '.navbox', '.noprint', '.mw-empty-elt', 'style', 'script', '.mw-editsection', '.dablink', '.hatnote'];
 // Sections that are lists of links or sources, not lore.
 const WIKI_SKIP = /^(see also|sources?|gallery|galery|references|notes|external links|related articles|videos|appearances|images)$/i;
-const MAX_WIKI_TEXT = 30000;
+const FIGURES = 'figure, .thumb';
 
-/** An article from the wiki, cleaned down to its lore: { el, cut } (cut: it was long and is shortened). */
-export function wikiArticle(html) {
+/**
+ * An article from the wiki, cleaned down to its lore: { el, facts }.
+ *   facts   [[label, value]] from the article's fact table (a two-column table: "Main Weaponry",
+ *           "Species Name"...), or a Fandom info box
+ *   pictures: { images, open }: the server's pictures for the article (key -> proxied thumb) and
+ *           open(key) for a click; the article's own pictures are then shown where they are in
+ *           the text, with their captions (otherwise left out)
+ *   intro   just the opening, before the first section heading, and no pictures
+ *   about   [words]: only the parts that name them, with the heading they're under (a unit with
+ *           no article of its own, in another article: the server's mention)
+ */
+export function wikiArticle(html, { pictures = null, intro = false, about = null } = {}) {
   const root = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html').body;
   const top = root.querySelector('.mw-parser-output') ?? root;
+  const facts = [...top.querySelectorAll('aside .pi-data')].map((d) => [d.querySelector('.pi-data-label')?.textContent.trim(), d.querySelector('.pi-data-value')?.textContent.replace(/\s+/g, ' ').trim()])
+    .filter(([k, v]) => k && v).slice(0, 14);
+  if (!facts.length && !about) {
+    // A fact table: rows of label, value (sometimes two pairs to a row), short, and not one of the
+    // wiki's link menus (full of "•").
+    for (const t of top.querySelectorAll('table')) {
+      if (t.textContent.includes('•')) continue;
+      const rows = [...t.querySelectorAll('tr')].map((r) => [...r.children].filter((c) => /^T[HD]$/.test(c.tagName)).map((c) => c.textContent.replace(/\s+/g, ' ').trim()));
+      const paired = rows.filter((r) => r.length >= 2 && r.length % 2 === 0);
+      const pairs = paired.flatMap((r) => r.flatMap((c, i) => (i % 2 ? [] : [[c, r[i + 1]]])))
+        .filter(([k, v]) => k && v && k.length < 50 && v.length < 200);
+      if (pairs.length >= 3 && paired.length >= 0.6 * rows.length) { facts.push(...pairs.slice(0, 14)); break; }
+    }
+  }
   for (const sel of WIKI_JUNK) for (const el of top.querySelectorAll(sel)) el.remove();
   for (const hd of [...top.querySelectorAll('h2')]) {
     if (!hd.isConnected || !WIKI_SKIP.test(hd.textContent.trim())) continue;
     while (hd.nextElementSibling && hd.nextElementSibling.tagName !== 'H2') hd.nextElementSibling.remove();
     hd.remove();
   }
-  for (const p of top.querySelectorAll('p')) if (!p.textContent.trim()) p.remove();
-  // Long articles (a whole army, a famous hero): keep the first part, the rest is on the wiki.
-  let total = 0, cut = false;
-  for (const el of [...top.children]) {
-    if (cut) { el.remove(); continue; }
-    total += el.textContent.length;
-    if (total > MAX_WIKI_TEXT && el.tagName === 'H2') { cut = true; el.remove(); }
+  if (intro) { const first = top.querySelector(':scope > h2'); while (first?.nextSibling) first.nextSibling.remove(); first?.remove(); }
+  const names = about?.length ? new RegExp(about.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'i') : null;
+  if (names) {
+    // Only what names the unit, each under the heading it was under.
+    let heading = null;
+    for (const n of [...top.childNodes]) {
+      if (n.nodeType !== Node.ELEMENT_NODE) { n.remove(); continue; }
+      if (/^H[2-4]$/.test(n.tagName)) { heading = n; n.remove(); continue; }
+      const isFig = n.matches(FIGURES);
+      const capText = isFig ? (n.querySelector('figcaption, .thumbcaption, .caption')?.textContent ?? '') : '';
+      if (!names.test(isFig ? capText : n.textContent)) { n.remove(); continue; }
+      if (heading) { top.insertBefore(heading, n); heading = null; }
+    }
   }
+  for (const p of top.querySelectorAll('p')) if (!p.textContent.trim() && !p.querySelector(FIGURES)) p.remove();
+  const thumbs = new Map((pictures?.images ?? []).map((im) => [im.key, im.thumb]));
   const el = h('div', { class: 'wk-rich wk-wiki' });
-  copyNodes(top, el);
-  return { el, cut };
+  for (const n of [...top.childNodes]) {
+    const figs = n.nodeType === Node.ELEMENT_NODE ? (n.matches(FIGURES) ? [n] : [...n.querySelectorAll(FIGURES)]) : [];
+    for (const fig of figs) {
+      const key = fig.querySelector('img[data-image-key]')?.dataset.imageKey;
+      const cap = fig.querySelector('figcaption, .thumbcaption, .caption')?.textContent.replace(/\s+/g, ' ').trim() ?? '';
+      if (!intro && key && thumbs.has(key)) {
+        el.appendChild(h('figure', { class: 'wk-wfig' },
+          h('button', { class: 'wk-wfigpic', title: 'See it big', onclick: () => pictures.open(key) }, h('img', { src: thumbs.get(key), alt: cap, loading: 'lazy' })),
+          cap ? h('figcaption', null, cap) : null));
+      }
+      fig.remove();
+    }
+    if (n.isConnected && n.parentNode === top) copyNodes({ childNodes: [n] }, el);
+  }
+  return { el, facts };
 }
 
 /** The pictures' captions in an article: file key -> caption. */

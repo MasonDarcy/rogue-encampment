@@ -12,10 +12,18 @@ import { BUILDERS, newId, newUnit, fixUnit, sizesOf, tierLabel, oldModels, regim
  *   UNITS        every datasheet or warscroll: points, stats, weapons, abilities, options
  *   DETACHMENTS  (40k 10th/11th) detachment rules, enhancements and stratagems
  *   ARMY RULES   the faction's own rules (traits, relics, lores, formations...) and stratagems
- *   CORE RULES   the edition's core rules, from Wahapedia's page, with a contents list
+ *   CORE RULES   the edition's core rules, from Wahapedia's page, with a contents list; for 11th
+ *                edition also Games Workshop's own copy (every update worked in as soon as it's
+ *                out) and its update log: what the latest update changed
  *   ARMY LISTS   everyone's lists (server: src/modules/w40k.js); yours you can edit
  *
- * Browsing is personal. The army builder works a list out with the edition's rules
+ * Browsing is personal, but you can see where everyone else is: their avatars sit on the tab and
+ * the unit, detachment or list they're looking at, and the "With you" bar says where each person
+ * is; click someone there to go to them and follow them around (until you go somewhere yourself).
+ * That's ephemeral messages, never stored: { t: 'view', ed, f, tab, item, label } when you move
+ * (hello: 1 asks everyone to say where they are, when you arrive).
+ *
+ * The army builder works a list out with the edition's rules
  * (w40kBuild.js): points, limits, enhancements, leaders or regiments, shown as warnings. Each unit's
  * wargear, options and enhancements are checkboxes. Wahapedia's text is HTML: w40kHtml.js rebuilds
  * it with plain formatting only.
@@ -24,6 +32,7 @@ import { BUILDERS, newId, newUnit, fixUnit, sizesOf, tierLabel, oldModels, regim
 const ED_KEY = 'campfire.w40k.edition';
 const FACTION_KEY = 'campfire.w40k.faction'; // + edition id
 const LEGENDS_KEY = 'campfire.w40k.legends';
+const CORE_SRC_KEY = 'campfire.w40k.coresrc';
 
 // ---------- data ----------
 async function getJson(url) {
@@ -44,8 +53,12 @@ const edLabel = (ed) => { const e = edOf(ed); return e ? `${e.game} · ${e.editi
 const edShort = (ed) => { const e = edOf(ed); return e ? `${e.game.includes('Sigmar') ? 'AoS' : '40k'} ${e.edition.replace(' edition', '')}` : ed; };
 const loadIndex = (ed) => load(`/api/wh/${ed}/index`);
 const ready = new Map(); // "ed/faction" -> its prepared pack
+// GW's own army-building restrictions from its latest update (editions with an official site): the
+// builder puts them over Wahapedia's wording. Not there (the site is down): Wahapedia's alone.
+const loadOfficialFixes = (ed) => (edOf(ed)?.official ? load(`/api/wh/${ed}/official/update-log?only=restrictions`).catch(() => null) : Promise.resolve(null));
 function loadPack(ed, id) {
-  return load(`/api/wh/${ed}/faction/${encodeURIComponent(id)}`, (P) => {
+  return load(`/api/wh/${ed}/faction/${encodeURIComponent(id)}`, async (P) => {
+    P.official = await loadOfficialFixes(ed);
     P.ed = ed;
     P.unit = new Map(P.units.map((u) => [u.id, u]));
     builderOf(ed).prep(P);
@@ -55,6 +68,13 @@ function loadPack(ed, id) {
   });
 }
 const loadRules = (ed) => load(`/api/wh/${ed}/rules`, (r) => coreRules(r.html));
+const loadOfficial = (ed, page) => load(`/api/wh/${ed}/official/${page}`, (r) => ({ ...coreRules(r.html, { pre: true }), version: r.version, date: r.date, url: r.url }));
+// Where the Core rules tab's text comes from (GW's two pages only for editions that have them).
+const CORE_SOURCES = [
+  { id: 'core-rules', label: 'Official rules', official: true }, // GW's: the most accurate, so the default
+  { id: 'wahapedia', label: 'Wahapedia' },
+  { id: 'update-log', label: 'Latest update', official: true },
+];
 
 // ---------- the activity ----------
 export function mount(container, ctx) {
@@ -70,6 +90,7 @@ export function mount(container, ctx) {
   let draft = null; // your list being edited (saved shortly after each change)
   let saveTimer = 0;
   let showLegends = localStorage.getItem(LEGENDS_KEY) === '1';
+  let coreSrc = localStorage.getItem(CORE_SRC_KEY) || 'core-rules';
   let destroyed = false;
   const openUnits = new Set(); // list units whose options are showing
   const fail = (e) => toast(e?.message ?? String(e), 'error');
@@ -80,9 +101,11 @@ export function mount(container, ctx) {
   const brandSmall = h('small', null, '');
   const tabsEl = h('div', { class: 'wk-tabs' });
   const stamp = h('div', { class: 'wk-stamp' });
+  const peopleBar = h('div', { class: 'wk-people', hidden: true });
   const body = h('div', { class: 'wk-body' });
   const root = h('div', { class: 'wk-root' },
     h('div', { class: 'wk-top' }, h('div', { class: 'wk-brand' }, '40,000', brandSmall), edSel, factionSel, tabsEl, stamp),
+    peopleBar,
     body);
   container.appendChild(root);
   const say = (text) => { body.textContent = ''; body.appendChild(h('div', { class: 'wk-empty' }, text)); };
@@ -93,7 +116,9 @@ export function mount(container, ctx) {
   function renderTabs() {
     if (!tabs().some(([k]) => k === tab)) tab = 'units';
     tabsEl.textContent = '';
-    for (const [k, label] of tabs()) tabsEl.appendChild(h('button', { class: `wk-tab${tab === k ? ' on' : ''}`, onclick: () => { tab = k; renderTabs(); render(); } }, label));
+    for (const [k, label] of tabs()) tabsEl.appendChild(h('button', { class: `wk-tab${tab === k ? ' on' : ''}`, dataset: { tab: k }, onclick: () => { tab = k; renderTabs(); render(); } }, label));
+    paintPresence();
+    announce();
   }
 
   async function openEdition(id) {
@@ -147,6 +172,8 @@ export function mount(container, ctx) {
     else if (tab === 'core') renderCore();
     else renderLists();
     if (scroll) restoreScroll(scroll);
+    paintPresence();
+    announce();
   }
   function restoreScroll([nav, main]) {
     const n = body.querySelector('.wk-navlist');
@@ -170,12 +197,13 @@ export function mount(container, ctx) {
         if (!us.length) continue;
         listEl.appendChild(h('div', { class: 'wk-navhead' }, b));
         for (const u of us) {
-          listEl.appendChild(h('button', { class: `wk-navitem${isSel(u) ? ' on' : ''}`, onclick: () => onPick(u) },
+          listEl.appendChild(h('button', { class: `wk-navitem${isSel(u) ? ' on' : ''}`, dataset: { pk: `u:${u.id}` }, onclick: () => onPick(u) },
             h('span', null, u.name, u.legends ? h('em', { class: 'wk-tag' }, 'Legends') : null),
             h('span', { class: 'wk-pts' }, pts(u.from))));
         }
       }
       if (!listEl.childNodes.length) listEl.appendChild(h('div', { class: 'wk-dim' }, 'Nothing matches.'));
+      paintPresence(listEl);
     };
     search.addEventListener('input', () => { query = search.value; fill(); });
     const legends = h('label', { class: 'wk-check' }, h('input', { type: 'checkbox', checked: showLegends, onchange: (e) => { showLegends = e.target.checked; localStorage.setItem(LEGENDS_KEY, showLegends ? '1' : '0'); fill(); } }), 'Show Legends');
@@ -350,7 +378,7 @@ export function mount(container, ctx) {
   }
   function renderDets() {
     const nav = h('div', { class: 'wk-nav' }, h('div', { class: 'wk-navlist' },
-      P.detachments.map((d) => h('button', { class: `wk-navitem${d.id === selDet ? ' on' : ''}`, onclick: () => { selDet = d.id; render(true); body.querySelector('.wk-main').scrollTop = 0; } },
+      P.detachments.map((d) => h('button', { class: `wk-navitem${d.id === selDet ? ' on' : ''}`, dataset: { pk: `d:${d.id}` }, onclick: () => { selDet = d.id; render(true); body.querySelector('.wk-main').scrollTop = 0; } },
         h('span', null, d.name, h('small', null, d.disp || d.type || '')),
         h('span', { class: 'wk-pts' }, d.dp !== null ? `${d.dp} DP` : '')))));
     const main = h('div', { class: 'wk-main' });
@@ -393,14 +421,33 @@ export function mount(container, ctx) {
   // ---------- CORE RULES ----------
   function renderCore() {
     const want = ed;
+    const official = !!edOf(ed).official;
+    const src = official ? coreSrc : 'wahapedia';
     const nav = h('div', { class: 'wk-nav' });
-    const main = h('div', { class: 'wk-main wk-coremain' }, h('div', { class: 'wk-dim' }, 'Loading the core rules… (the first time, the server fetches them from Wahapedia)'));
+    const main = h('div', { class: 'wk-main wk-coremain' }, h('div', { class: 'wk-dim' }, src === 'wahapedia'
+      ? 'Loading the core rules… (the first time, the server fetches them from Wahapedia)'
+      : 'Loading… (the first time each day, the server fetches it from Games Workshop\'s rules site)'));
     add(body, h('div', { class: 'wk-cols' }, nav, main));
-    loadRules(want).then(({ el, toc }) => {
+    const bar = official ? h('div', { class: 'wk-srcbar' }, CORE_SOURCES.map((c) => h('button', {
+      class: `wk-mini${c.id === src ? ' on' : ''}`,
+      title: c.id === 'core-rules' ? 'Games Workshop\'s own copy, the official rules: every update worked in as soon as it\'s out. Where Wahapedia differs, this is right.'
+        : c.id === 'update-log' ? 'What the latest update changed: errata and FAQs for the core rules and every faction'
+          : 'Wahapedia\'s copy (can take a few days to catch up with an update)',
+      onclick: () => { coreSrc = c.id; localStorage.setItem(CORE_SRC_KEY, coreSrc); tocQuery = ''; render(); },
+    }, c.label))) : null;
+    const job = src === 'wahapedia' ? loadRules(want) : loadOfficial(want, src);
+    job.then(({ el, toc, version, date, url }) => {
       if (destroyed || ed !== want || tab !== 'core' || !main.isConnected) return;
       main.textContent = '';
+      const title = src === 'update-log' ? `${edLabel(ed)}: update ${version}${date ? ` (${date})` : ''}`
+        : `${edLabel(ed)}: core rules${src === 'core-rules' && version ? ` ${version}` : ''}`;
+      const link = src === 'wahapedia'
+        ? h('a', { class: 'wk-ext', href: edOf(ed).rules, target: '_blank', rel: 'noopener noreferrer' }, 'On Wahapedia (with diagrams) ↗')
+        : h('a', { class: 'wk-ext', href: url, target: '_blank', rel: 'noopener noreferrer' }, 'On Games Workshop\'s site (with diagrams) ↗');
       add(main, h('div', { class: 'wk-card' },
-        h('div', { class: 'wk-sheethead' }, h('h2', null, `${edLabel(ed)}: core rules`), h('a', { class: 'wk-ext', href: edOf(ed).rules, target: '_blank', rel: 'noopener noreferrer' }, 'On Wahapedia (with diagrams) ↗')),
+        bar,
+        h('div', { class: 'wk-sheethead' }, h('h2', null, title), link),
+        src === 'update-log' ? h('p', { class: 'wk-dim' }, 'Errata change the rules (the official core rules already include them); FAQs answer questions about them. The army builder already goes by this update\'s army-building restrictions; datasheets, points and detachment text in the other tabs come from Wahapedia, which takes the rest in as it updates. Where they differ, this page is right.') : null,
         el));
       const search = h('input', { class: 'wk-search', type: 'search', placeholder: 'Find a rule…', value: tocQuery });
       const listEl = h('div', { class: 'wk-navlist' });
@@ -416,7 +463,7 @@ export function mount(container, ctx) {
       search.addEventListener('input', () => { tocQuery = search.value; fill(); });
       fill();
       add(nav, search, listEl);
-    }).catch((e) => { main.textContent = ''; main.appendChild(h('div', { class: 'wk-empty' }, `Couldn't get the core rules: ${e.message}`)); });
+    }).catch((e) => { main.textContent = ''; add(main, bar, h('div', { class: 'wk-empty' }, `Couldn't get the core rules: ${e.message}`)); });
   }
 
   // ---------- ARMY LISTS ----------
@@ -431,7 +478,7 @@ export function mount(container, ctx) {
       h('div', { class: 'wk-navlist' }, allLists().map((l) => {
         const LP = ready.get(`${listEd(l)}/${l.faction}`);
         const LB = builderOf(listEd(l));
-        return h('button', { class: `wk-navitem wk-listitem${l.id === selList ? ' on' : ''}`, onclick: () => openList(l.id) },
+        return h('button', { class: `wk-navitem wk-listitem${l.id === selList ? ' on' : ''}`, dataset: { pk: `l:${l.id}` }, onclick: () => openList(l.id) },
           avatar(ctx.user(l.owner), 22),
           h('span', null, l.name, h('small', null, `${name(l.owner)} · ${edShort(listEd(l))} · ${LP?.name ?? l.faction} · ${LB.sizes[l.size]?.label ?? ''}`)),
           h('span', { class: 'wk-pts' }, `${l.pts}`));
@@ -793,19 +840,149 @@ export function mount(container, ctx) {
     if (tab === 'lists') redrawList();
   });
 
+  // ---------- where everyone is ----------
+  const others = new Map(); // uid -> { ed, f, tab, item, label, at }
+  const SEEN_FOR = 75_000; // forget someone not heard from in this long (everyone re-says every 25 s)
+  let following = null; // the uid you're following, if any
+  let jumping = false; // going to someone: our own moves don't count as wandering off
+  let lastSent = '', announceTimer = 0;
+  const TAB_IDS = new Set(['units', 'dets', 'rules', 'core', 'lists']);
+  const tabName = (k) => tabs().find(([t]) => t === k)?.[1] ?? k;
+
+  /** Where you are, for everyone else. */
+  function where() {
+    const item = tab === 'units' ? selUnit : tab === 'dets' ? selDet : tab === 'lists' ? selList : tab === 'core' && edOf(ed)?.official ? coreSrc : null;
+    const what = tab === 'units' ? P?.unit.get(selUnit)?.name : tab === 'dets' ? P?.det.get(selDet)?.name
+      : tab === 'lists' ? (shown()?.name ? `“${shown().name}”` : null) : tab === 'core' && edOf(ed)?.official ? CORE_SOURCES.find((c) => c.id === coreSrc)?.label : null;
+    const label = [edShort(ed), tab === 'lists' || tab === 'core' ? null : P?.name, tabName(tab), what].filter(Boolean).join(' · ');
+    return { ed, f: P?.id ?? null, tab, item: item ?? null, label };
+  }
+  const sameView = (a, b) => a.ed === b.ed && a.tab === b.tab && (a.item ?? null) === (b.item ?? null) && (a.tab === 'lists' || a.tab === 'core' || a.f === b.f);
+
+  /** Tell everyone where you are (soon, once things settle; force: even if it hasn't changed). */
+  function announce(force = false, hello = false) {
+    clearTimeout(announceTimer);
+    announceTimer = setTimeout(() => {
+      if (destroyed || !EDS.length || !IDX) return;
+      const v = where();
+      // Following someone and you went somewhere else yourself: stop following.
+      if (following && !jumping) { const o = others.get(following); if (o && !sameView(v, o)) setFollowing(null); }
+      const key = JSON.stringify(v);
+      if (!force && key === lastSent) return;
+      lastSent = key;
+      ctx.ephemeral?.({ t: 'view', ...v, ...(hello ? { hello: 1 } : {}) });
+    }, force ? 0 : 150);
+  }
+  const heartbeat = setInterval(() => announce(true), 25_000);
+
+  const str = (x, max) => (typeof x === 'string' && x.length <= max ? x : null);
+  ctx.onEphemeral?.((data, from) => {
+    if (!data || from === me) return;
+    if (data.t === 'bye') { others.delete(from); if (following === from) setFollowing(null); paintPresence(); return; }
+    if (data.t !== 'view') return;
+    const v = { ed: str(data.ed, 20), f: str(data.f, 20), tab: TAB_IDS.has(data.tab) ? data.tab : null, item: str(data.item, 80), label: str(data.label, 200) ?? '', at: Date.now() };
+    if (!v.ed || !v.tab) return;
+    const before = others.get(from);
+    others.set(from, v);
+    if (data.hello) setTimeout(() => announce(true), 200 + Math.random() * 400); // someone arrived: say where you are
+    if (following === from && (!before || !sameView(before, v))) goTo(v);
+    paintPresence();
+  });
+
+  /** Go to where someone is. */
+  let jumpTo = null;
+  async function goTo(v) {
+    jumpTo = v;
+    if (jumping) return; // the latest one is taken when the current jump ends
+    jumping = true;
+    try {
+      while (jumpTo) {
+        const t = jumpTo;
+        jumpTo = null;
+        if (!edOf(t.ed)) break;
+        flushSave();
+        if (t.tab === 'units') selUnit = t.item;
+        if (t.tab === 'dets') selDet = t.item;
+        if (t.tab === 'core' && CORE_SOURCES.some((c) => c.id === t.item)) coreSrc = t.item;
+        tab = t.tab;
+        if (t.ed !== ed) {
+          if (t.f) localStorage.setItem(FACTION_KEY + t.ed, t.f);
+          await openEdition(t.ed);
+        } else if (t.f && P?.id !== t.f && t.tab !== 'lists' && t.tab !== 'core') {
+          renderTabs();
+          await openFaction(t.f);
+        }
+        if (destroyed) return;
+        if (t.tab === 'units') selUnit = t.item;
+        if (t.tab === 'dets') selDet = t.item;
+        if (t.tab === 'lists' && t.item && S.lists[t.item]) { tab = 'lists'; renderTabs(); openList(t.item); } else { renderTabs(); render(); }
+      }
+    } finally {
+      jumping = false;
+      announce();
+    }
+  }
+
+  function setFollowing(uid) {
+    following = uid;
+    if (uid && others.has(uid)) goTo(others.get(uid));
+    paintPresence();
+  }
+
+  /** Avatars on the tabs and on what others are looking at, and the "With you" bar. in: just this part of the page. */
+  function paintPresence(within = root) {
+    const now = Date.now();
+    for (const [uid, o] of others) if (now - o.at > SEEN_FOR) { others.delete(uid); if (following === uid) following = null; }
+    for (const el of within.querySelectorAll('.wk-ghosts')) el.remove();
+    for (const el of within.querySelectorAll('.wk-seen')) { el.classList.remove('wk-seen'); el.style.removeProperty('--c'); }
+    const mark = (el, uid) => {
+      if (!el) return;
+      let box = el.querySelector(':scope > .wk-ghosts');
+      if (!box) { box = h('span', { class: 'wk-ghosts' }); el.appendChild(box); }
+      const u = ctx.user(uid);
+      if (!el.classList.contains('wk-seen')) { el.classList.add('wk-seen'); el.style.setProperty('--c', u?.color ?? '#c9ad72'); }
+      box.appendChild(h('span', { class: 'wk-ghost', title: `${name(uid)} is here` }, avatar(u, 16)));
+    };
+    for (const [uid, o] of others) {
+      if (o.ed !== ed) continue;
+      const sameFaction = o.tab === 'lists' || o.tab === 'core' || o.f === P?.id;
+      if (within === root && sameFaction) mark(tabsEl.querySelector(`[data-tab="${o.tab}"]`), uid);
+      if (o.tab !== tab || !sameFaction || !o.item) continue;
+      const pk = o.tab === 'units' ? 'u' : o.tab === 'dets' ? 'd' : o.tab === 'lists' ? 'l' : null;
+      if (pk) mark(within.querySelector(`[data-pk="${CSS.escape(`${pk}:${o.item}`)}"]`), uid);
+    }
+    if (within !== root) return;
+    peopleBar.textContent = '';
+    peopleBar.hidden = !others.size;
+    if (!others.size) return;
+    add(peopleBar, h('span', { class: 'wk-dim' }, 'With you:'), [...others].map(([uid, o]) => {
+      const u = ctx.user(uid);
+      const on = following === uid;
+      return h('button', {
+        class: `wk-person${on ? ' on' : ''}`, style: { '--c': u?.color ?? '#c9ad72' },
+        title: on ? `Following ${name(uid)}: you go where they go. Click to stop.` : `${name(uid)}: ${o.label}. Click to go there and follow them.`,
+        onclick: () => setFollowing(on ? null : uid),
+      }, avatar(u, 20), h('span', { class: 'wk-pname' }, name(uid)), h('span', { class: 'wk-pwhere' }, on ? `following · ${o.label}` : o.label));
+    }));
+  }
+  const presenceTimer = setInterval(() => paintPresence(), 10_000);
+
   // ---------- start ----------
   load('/api/wh/editions').then((eds) => {
     if (destroyed) return;
     EDS = eds;
     const games = [...new Set(EDS.map((e) => e.game))];
     for (const g of games) edSel.appendChild(h('optgroup', { label: g }, EDS.filter((e) => e.game === g).map((e) => h('option', { value: e.id }, `${e.game.includes('Sigmar') ? 'Age of Sigmar' : '40k'} · ${e.edition}`))));
-    openEdition(ed);
+    openEdition(ed).then(() => announce(true, true)); // arrived: say where, and ask where everyone is
   }).catch((e) => say(`Couldn't get the rules: ${e.message}`));
 
   return {
     destroy() {
       destroyed = true;
       flushSave();
+      clearInterval(heartbeat);
+      clearInterval(presenceTimer);
+      clearTimeout(announceTimer);
       root.remove();
     },
   };

@@ -3,7 +3,8 @@ import { h } from '../util.js';
 /**
  * 40,000: Wahapedia's HTML, made safe to show (used by w40k.js).
  *
- * The rules text comes with HTML in it, and the core rules are a whole Wahapedia page. Nothing of
+ * The rules text comes with HTML in it, and the core rules are a whole Wahapedia page (or, for 11th
+ * edition, Games Workshop's own page, already cut down by the server: src/wahapedia/official.js). Nothing of
  * theirs is put in the page as it is: copyNodes() rebuilds it from scratch, keeping only plain
  * formatting tags (no links, pictures, attributes, styles or scripts) and turning a few of their
  * classes into ours.
@@ -13,7 +14,9 @@ const KEEP = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'BR', 'P', 'UL', 'OL', 'LI'
 const HEADINGS = new Set(['H1', 'H2', 'H3']);
 const DROP = new Set(['SCRIPT', 'STYLE', 'IMG', 'IFRAME', 'OBJECT', 'EMBED', 'SVG', 'MATH', 'TEMPLATE', 'LINK', 'META', 'FORM', 'INPUT', 'BUTTON', 'TEXTAREA', 'SELECT', 'VIDEO', 'AUDIO', 'SOURCE', 'NOSCRIPT', 'CANVAS']);
 
+const OURS = new Set(['wk-k', 'wk-fluff', 'wk-sub', 'wk-faq', 'wk-errata', 'wk-box', 'wk-red', 'wk-mode']);
 function classFor(c) {
+  if (OURS.has(c)) return c; // set by our server (official.js)
   if (/\bkwb\b|\bkwbu\b/.test(c)) return 'wk-k';
   if (/ShowFluff|legend/.test(c)) return 'wk-fluff';
   if (/dsHeader|HeadBlock|str11Name|abHeader|faq_Q\b/.test(c)) return 'wk-sub';
@@ -56,9 +59,9 @@ const JUNK = ['.noprint', '[class*="SiteHeader"]', '[class*="NavWrapper"]', '[cl
 
 /**
  * The core rules out of a Wahapedia page: { el, toc: [{ id, level, text }] }. Headings get ids of
- * ours (wk-r-N) for the contents list.
+ * ours (wk-r-N) for the contents list. pre: the text's line breaks are part of it (GW's pages).
  */
-export function coreRules(html) {
+export function coreRules(html, { pre = false } = {}) {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const root = doc.querySelector('#wahMainContent') ?? doc.querySelector('#wrapper') ?? doc.body;
   for (const sel of JUNK) for (const el of root.querySelectorAll(sel)) el.remove();
@@ -76,7 +79,7 @@ export function coreRules(html) {
     while (books.nextElementSibling && !isRules(books.nextElementSibling)) books.nextElementSibling.remove();
     books.remove();
   }
-  const el = h('div', { class: 'wk-rich wk-core' });
+  const el = h('div', { class: `wk-rich wk-core${pre ? ' wk-pre' : ''}` });
   copyNodes(root, el, true);
   const toc = [];
   let n = 0;
@@ -84,7 +87,10 @@ export function coreRules(html) {
     const text = hd.textContent.replace(/\s+/g, ' ').trim();
     if (!text) { hd.remove(); continue; }
     hd.id = `wk-r-${++n}`;
-    if (hd.tagName !== 'H1' && !/^(FAQ|Errata|FAQ & Errata)$/i.test(text)) toc.push({ id: hd.id, level: hd.tagName === 'H2' ? 2 : 3, text });
+    if (hd.tagName === 'H1' || /^(FAQ|Errata|FAQ & Errata)$/i.test(text)) continue;
+    const prev = toc.at(-1);
+    if (hd.tagName === 'H3' && prev?.level === 2 && prev.text.replace(/^\d+\.\s*/, '').toLowerCase() === text.toLowerCase()) continue; // "01. Core Concepts", then "Core Concepts"
+    toc.push({ id: hd.id, level: hd.tagName === 'H2' ? 2 : 3, text });
   }
   return { el, toc };
 }

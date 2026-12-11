@@ -17,15 +17,21 @@ import { setView } from '../app.js';
  * its sound and lets go of the microphone; coming back reconnects the input you chose.
  */
 
+// Styled here rather than in style.css: the app loads style.css once at startup, and a new
+// activity can arrive with a server update while people still have the old one.
+const STAGE_STYLE = { flex: '1', minWidth: '0', display: 'flex', background: '#120b24' };
+const FRAME_STYLE = { flex: '1', width: '100%', height: '100%', border: '0', display: 'block' };
+
 export function mount(container, ctx) {
   const uid = String(ctx.me?.id ?? 'local');
   const frame = h('iframe', {
     class: 'gh-frame',
+    style: FRAME_STYLE,
     src: `/guitarhub/index.html?u=${encodeURIComponent(uid)}`,
     allow: 'microphone; autoplay',
     title: 'Guitar Hub',
   });
-  container.appendChild(h('div', { class: 'gh-stage' }, frame));
+  container.appendChild(h('div', { style: STAGE_STYLE }, frame));
 
   // A strip in the mixer for the click, the guide notes and monitoring (the page's
   // window.guitarHubAudio, same origin).

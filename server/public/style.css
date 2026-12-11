@@ -997,9 +997,6 @@ input[type=range] { accent-color: var(--brand); width: 100%; }
 .db-dock { position: fixed; z-index: 3; background: #000; }
 .db-dock.parked { opacity: 0; pointer-events: none; }
 .db-frame { width: 100%; height: 100%; border: 0; display: block; }
-/* Guitar Hub: its page in an iframe filling the activity. */
-.gh-stage { flex: 1; min-width: 0; display: flex; background: #120b24; }
-.gh-frame { flex: 1; width: 100%; height: 100%; border: 0; display: block; }
 /* Diablo and DOS streamed to friends (gamecast.js): a bar over the game, the stream in the stage */
 .gc-root { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .gc-root .db-stage { position: relative; min-height: 0; }

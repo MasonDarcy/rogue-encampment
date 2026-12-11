@@ -1,6 +1,6 @@
 import { h, add, avatar, toast } from '../util.js';
 import { confirmDialog } from '../ui.js';
-import { rich, plain, oneLine, coreRules } from './w40kHtml.js';
+import { rich, plain, oneLine, coreRules, wikiArticle, wikiCaptions } from './w40kHtml.js';
 import { BUILDERS, newId, newUnit, fixUnit, sizesOf, tierLabel, oldModels, regimentSlot, listText } from './w40kBuild.js';
 
 /**
@@ -9,7 +9,10 @@ import { BUILDERS, newId, newUnit, fixUnit, sizesOf, tierLabel, oldModels, regim
  * Pick a game and edition at the top (40k 11th, 10th, 9th, 8th; Age of Sigmar 4th: every one
  * Wahapedia publishes data for). The rules come from Wahapedia through the server
  * (src/wahapedia/), one pack per faction. Tabs:
- *   UNITS        every datasheet or warscroll: points, stats, weapons, abilities, options
+ *   UNITS        every datasheet or warscroll: points, stats, weapons, abilities, options; and
+ *                for each unit a Lore tab (the datasheet's lore, then the unit's article on the
+ *                Warhammer 40k / Age of Sigmar fan wiki) and an Images tab (that article's
+ *                pictures; click one to see it big). Server: src/wahapedia/lore.js
  *   DETACHMENTS  (40k 10th/11th) detachment rules, enhancements and stratagems
  *   ARMY RULES   the faction's own rules (traits, relics, lores, formations...) and stratagems
  *   CORE RULES   the edition's core rules, from Wahapedia's page, with a contents list; for 11th
@@ -34,6 +37,7 @@ const ED_KEY = 'campfire.w40k.edition';
 const FACTION_KEY = 'campfire.w40k.faction'; // + edition id
 const LEGENDS_KEY = 'campfire.w40k.legends';
 const CORE_SRC_KEY = 'campfire.w40k.coresrc';
+const LORE_PICK_KEY = 'campfire.w40k.lore.'; // + game + '.' + unit name: the article you picked for it
 
 // ---------- data ----------
 async function getJson(url) {
@@ -92,6 +96,8 @@ export function mount(container, ctx) {
   let saveTimer = 0;
   let showLegends = localStorage.getItem(LEGENDS_KEY) === '1';
   let coreSrc = localStorage.getItem(CORE_SRC_KEY) || 'core-rules';
+  let unitView = 'sheet'; // a unit's tab: sheet, lore or images (kept as you go from unit to unit)
+  let lightboxKey = null; // the open picture viewer's key handler
   let destroyed = false;
   const openUnits = new Set(); // list units whose options are showing
   const fail = (e) => toast(e?.message ?? String(e), 'error');
@@ -113,7 +119,7 @@ export function mount(container, ctx) {
   {
     const probe = h('div', { class: 'wk-css-probe' });
     root.appendChild(probe);
-    const current = getComputedStyle(probe).getPropertyValue('--wk-css').trim() === '2';
+    const current = getComputedStyle(probe).getPropertyValue('--wk-css').trim() === '3';
     probe.remove();
     const link = !current && document.querySelector('link[rel="stylesheet"][href^="/style.css"]');
     if (link) link.href = `/style.css?v=${Date.now()}`;
@@ -233,7 +239,125 @@ export function mount(container, ctx) {
         P.subs.length ? h('p', { class: 'wk-dim' }, `Sub-factions in the data: ${P.subs.join(', ')}.`) : null));
       return;
     }
-    main.appendChild(datasheet(u));
+    const views = [['sheet', B.family === 'aos' ? 'Warscroll' : 'Datasheet'], ['lore', 'Lore'], ['images', 'Images']];
+    main.appendChild(h('div', { class: 'wk-unittabs' }, views.map(([k, label]) => h('button', {
+      class: `wk-tab${unitView === k ? ' on' : ''}`,
+      onclick: () => { if (unitView === k) return; unitView = k; render(true); body.querySelector('.wk-main').scrollTop = 0; },
+    }, label))));
+    main.appendChild(unitView === 'lore' ? loreCard(u) : unitView === 'images' ? imagesCard(u) : datasheet(u));
+  }
+
+  // ---------- a unit's LORE and IMAGES (the fan wiki's article: src/wahapedia/lore.js) ----------
+  const loreGame = () => (B.family === 'aos' ? 'aos' : '40k');
+  const pickKey = (u) => `${LORE_PICK_KEY}${loreGame()}.${u.name}`;
+  function loreFor(u) {
+    const picked = localStorage.getItem(pickKey(u));
+    const q = picked ? { title: picked } : { name: u.name, faction: P.name };
+    return load(`/api/wh/lore/${loreGame()}?${new URLSearchParams(q)}`);
+  }
+  const captions = new WeakMap(); // article -> its pictures' captions
+  const captionsOf = (L) => { if (!captions.has(L)) captions.set(L, wikiCaptions(L.html)); return captions.get(L); };
+  const unitHead = (u, what) => h('div', { class: 'wk-sheethead' },
+    h('div', null, h('h2', null, u.name), h('div', { class: 'wk-dim' }, what)),
+    u.link ? h('a', { class: 'wk-ext', href: u.link, target: '_blank', rel: 'noopener noreferrer' }, 'On Wahapedia ↗') : null);
+  const wikiLink = (L) => h('a', { href: L.url, target: '_blank', rel: 'noopener noreferrer' }, `“${L.title}” on the ${L.wiki} ↗`);
+  const credit = (L, what) => h('div', { class: 'wk-credit' }, `${what} from the ${L.wiki} on Fandom (fan-written, ${L.license}): `, wikiLink(L));
+
+  /** "Not the right article?": the other likely articles, a search, and going back to the automatic match. */
+  function lorePicker(u, L) {
+    const picked = localStorage.getItem(pickKey(u));
+    const choose = (title) => { if (title) localStorage.setItem(pickKey(u), title); else localStorage.removeItem(pickKey(u)); render(true); };
+    const chips = h('div', { class: 'wk-chips' });
+    const fillChips = (titles) => {
+      chips.textContent = '';
+      for (const t of titles.filter((x) => x !== L.title)) chips.appendChild(h('button', { class: 'wk-chip', onclick: () => choose(t) }, t));
+      if (!chips.childNodes.length) chips.appendChild(h('span', { class: 'wk-dim' }, 'Nothing found.'));
+    };
+    fillChips(L.suggestions ?? []);
+    const search = h('input', { class: 'wk-search', type: 'search', placeholder: `Search the ${L.wiki}…`, onkeydown: (e) => {
+      if (e.key !== 'Enter' || !search.value.trim()) return;
+      load(`/api/wh/lore/${loreGame()}?${new URLSearchParams({ q: search.value.trim() })}`).then((r) => fillChips(r.suggestions)).catch(fail);
+    } });
+    return h('details', { class: 'wk-lorepick', open: !L.found },
+      h('summary', null, L.found ? 'Not the right article?' : 'Pick an article'),
+      h('div', { class: 'wk-dim' }, (L.suggestions ?? []).length ? 'Other articles that might be about this unit:' : 'Search for one:'),
+      chips, search,
+      picked ? h('button', { class: 'wk-mini', onclick: () => choose(null) }, 'Back to the automatic match') : null);
+  }
+
+  /** While the article loads, then: fill(L), or a "none found" with the picker. */
+  function withArticle(u, card, fill) {
+    const slot = h('div', { class: 'wk-dim' }, `Looking for ${u.name} on the fan wiki…`);
+    add(card, slot);
+    loreFor(u).then((L) => {
+      if (!slot.isConnected) return;
+      const out = h('div');
+      if (L.found) fill(out, L);
+      else out.appendChild(h('p', { class: 'wk-dim' }, `The ${L.wiki} has no article that's clearly about “${u.name}”.`));
+      out.appendChild(lorePicker(u, L));
+      slot.replaceWith(out);
+    }).catch((e) => { if (slot.isConnected) slot.textContent = e.message; });
+  }
+
+  function loreCard(u) {
+    const card = h('div', { class: 'wk-card wk-lore' }, unitHead(u, 'Lore'));
+    if (u.legend) add(card, h('div', { class: 'wk-lorequote' }, rich(u.legend, 'wk-fluff'), h('div', { class: 'wk-lorefrom' }, 'From the datasheet')));
+    withArticle(u, card, (out, L) => {
+      const { el, cut } = wikiArticle(L.html);
+      add(out, h('h3', { class: 'wk-lorehead' }, L.title), el,
+        cut ? h('p', { class: 'wk-dim' }, 'The article goes on: ', wikiLink(L)) : null,
+        credit(L, 'Text'));
+    });
+    return card;
+  }
+
+  function imagesCard(u) {
+    const card = h('div', { class: 'wk-card wk-lore' }, unitHead(u, 'Images'));
+    withArticle(u, card, (out, L) => {
+      if (!L.images.length) { out.appendChild(h('p', { class: 'wk-dim' }, `“${L.title}” on the ${L.wiki} has no pictures.`)); return; }
+      const caps = captionsOf(L);
+      add(out, h('div', { class: 'wk-shots' }, L.images.map((im, i) => h('button', { class: 'wk-shot', title: 'See it big', onclick: () => lightbox(L, i) },
+        h('img', { src: im.thumb, alt: caps.get(im.key) ?? '', loading: 'lazy' }),
+        caps.get(im.key) ? h('span', { class: 'wk-shotcap' }, caps.get(im.key)) : null))),
+      credit(L, 'Pictures'));
+    });
+    return card;
+  }
+
+  /** A picture big, with its caption; arrows or the keyboard for the next one, Esc or a click outside to close. */
+  function lightbox(L, start) {
+    closeLightbox();
+    const caps = captionsOf(L);
+    let i = start;
+    const img = h('img', { alt: '', onload: () => img.classList.remove('wk-lbwait'), onerror: () => img.classList.remove('wk-lbwait') });
+    const cap = h('div', { class: 'wk-lbcap' });
+    const count = h('div', { class: 'wk-lbcount' });
+    const show = () => {
+      const im = L.images[i];
+      if (img.getAttribute('src') !== im.full) { img.classList.add('wk-lbwait'); img.src = im.full; } // dimmed until it's in
+      for (const k of [i + 1, i - 1]) new Image().src = L.images[(k + L.images.length) % L.images.length].full; // the next ones, ready
+      img.alt = caps.get(im.key) ?? '';
+      cap.textContent = caps.get(im.key) ?? '';
+      count.textContent = `${i + 1} / ${L.images.length}`;
+    };
+    const step = (d) => { i = (i + d + L.images.length) % L.images.length; show(); };
+    const many = L.images.length > 1;
+    const box = h('div', { class: 'wk-lightbox', onclick: (e) => { if (e.target === box) closeLightbox(); } },
+      h('button', { class: 'wk-lbclose', title: 'Close (Esc)', onclick: closeLightbox }, '✕'),
+      many ? h('button', { class: 'wk-lbnav wk-lbprev', title: 'Previous (←)', onclick: () => step(-1) }, '‹') : null,
+      img, cap, count,
+      many ? h('button', { class: 'wk-lbnav wk-lbnext', title: 'Next (→)', onclick: () => step(1) }, '›') : null);
+    lightboxKey = (e) => {
+      if (e.key === 'Escape') { e.stopPropagation(); closeLightbox(); } else if (e.key === 'ArrowLeft' && many) step(-1); else if (e.key === 'ArrowRight' && many) step(1);
+    };
+    document.addEventListener('keydown', lightboxKey, true);
+    show();
+    root.appendChild(box);
+  }
+  function closeLightbox() {
+    root.querySelector('.wk-lightbox')?.remove();
+    if (lightboxKey) document.removeEventListener('keydown', lightboxKey, true);
+    lightboxKey = null;
   }
 
   // A stat is plain text; a few in the data carry stray HTML (e.g. an icon), so keep only their text.
@@ -1024,6 +1148,7 @@ export function mount(container, ctx) {
       clearTimeout(announceTimer);
       document.removeEventListener('click', closeCrew);
       document.removeEventListener('keydown', onKey);
+      closeLightbox();
       root.remove();
     },
   };

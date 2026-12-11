@@ -11,16 +11,21 @@ import { UA } from './csv.js';
  *
  * Wahapedia's data has a line or two of lore per datasheet but no pictures. The wikis have an
  * article for most units, with pictures of the models and art. The server finds the article
- * (the wiki's search, keeping the first result that shares a word with the unit's name, so a unit
- * with no article gets "none found" rather than a wrong one), keeps a copy for two weeks, and
+ * (an article or redirect with the unit's name; else the wiki's search, keeping the first result
+ * that shares a word with the unit's name), keeps a copy for two weeks, and
  * passes the pictures through itself: the page's CSP only allows pictures from here, and friends'
  * addresses never reach Fandom. The page cleans the article up (w40k.js).
+ *
+ * A unit with no article of its own (a newer character, say) often turns up in another one: then
+ * the first of the likely articles whose text names the unit comes back with mention: the words
+ * to look for, and the page shows just the parts of it about the unit. Failing that, the faction's
+ * own article comes back with faction: true, so there's still lore (the page says whose it is).
  *
  * Routes (signed in):
  *   GET /api/wh/lore/:game?name=&faction=   game 40k or aos: the unit's article, found by name
  *   GET /api/wh/lore/:game?title=           a given article (the "not this one?" choices)
  *   GET /api/wh/lore/:game?q=               search the wiki: { suggestions }
- *     -> { found, title, url, wiki, license, html, images: [{ key, thumb, full, w, h }], suggestions }
+ *     -> { found, title, url, wiki, license, html, images: [{ key, thumb, full, w, h }], suggestions, mention?, faction? }
  *   GET /api/wh/loreimg?u=                  one of those pictures (thumb/full are already these links)
  */
 
@@ -34,7 +39,7 @@ const KEEP_FOR = 14 * 24 * 3600 * 1000;
 const ROOT = path.join(DATA_DIR, 'wahapedia', 'lore');
 const IMG_DIR = path.join(DATA_DIR, 'wahapedia', 'lore-img');
 const MAX_IMG = 6 * 1024 * 1024;
-const MAX_IMAGES = 16;
+const MAX_IMAGES = 40; // the article's pictures, up to this many (it's for the group, not published)
 
 const hash = (s) => crypto.createHash('sha1').update(s).digest('hex');
 const memo = new Map(); // key -> { at, value } (also on disk)
@@ -70,15 +75,27 @@ const search = (w, q) => wikiApi(w, { action: 'query', list: 'search', srsearch:
 
 // Words that say nothing about which unit it is, or are shared by too many (Guard, Lord, Knight).
 const FILLER = new Set(['squad', 'squads', 'unit', 'units', 'with', 'the', 'and', 'of', 'on', 'in', 'pattern', 'battle', 'team', 'band',
-  'guard', 'guards', 'lord', 'lords', 'knight', 'knights', 'warrior', 'warriors', 'champion', 'champions', 'retinue', 'host', 'command']);
+  'guard', 'guards', 'lord', 'lords', 'knight', 'knights', 'warrior', 'warriors', 'champion', 'champions', 'retinue', 'host', 'command', 'sister', 'sisters']);
 const words = (s) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/)
   .filter((x) => x.length >= 3 && !FILLER.has(x)).map((x) => x.replace(/(?<=...)s$/, '')); // plurals: Warriors, Battlesuits
 const related = (name, title) => { const a = new Set(words(name)); return words(title.replace(/\(.*?\)/g, ' ')).some((x) => a.has(x)); };
+/** The words that pick the unit out in another article's text ("vahl", "stormdrake"). */
+const telling = (name) => [...new Set(words(name).filter((x) => x.length >= 4))];
+const textOf = (html) => html.replace(/<[^>]*>/g, ' ').replace(/&[a-z#0-9]+;/gi, ' ').toLowerCase();
+
+/** The article with this title (or a redirect to one), or null: Intercessor Squad -> Intercessor. */
+async function titled(w, ...names) {
+  const j = await wikiApi(w, { action: 'query', titles: [...new Set(names)].join('|'), redirects: '1' });
+  return (j.query?.pages ?? []).find((p) => !p.missing && !p.invalid)?.title ?? null;
+}
+// Titles that start like the unit's name (the wiki's own suggestions as you type).
+const titlesLike = (w, q) => wikiApi(w, { action: 'opensearch', search: q, limit: '6' }).then((j) => j[1] ?? []).catch(() => []);
 
 /** The unit's article title, or null, and other likely articles. */
 async function find(w, name, faction) {
-  const hits = await search(w, name);
-  let title = hits.find((t) => related(name, t)) ?? null;
+  const exact = await titled(w, name, name.replace(/s$/, '')).catch(() => null);
+  const hits = [...new Set([...(await search(w, name)), ...(await titlesLike(w, name))])];
+  let title = exact ?? hits.find((t) => related(name, t)) ?? null;
   let more = hits;
   if (!title && faction) {
     more = await search(w, `${name} ${faction}`);
@@ -99,7 +116,7 @@ async function article(w, title) {
   const html = p.text ?? '';
   // Pictures in the order the article shows them, then the rest.
   const order = [...html.matchAll(/data-image-key="([^"]+)"/g)].map((m) => m[1]);
-  const files = [...new Set([...order, ...(p.images ?? [])])].filter((f) => /\.(jpe?g|png|webp)$/i.test(f)).slice(0, 40);
+  const files = [...new Set([...order, ...(p.images ?? [])])].filter((f) => /\.(jpe?g|png|webp)$/i.test(f)).slice(0, 80);
   const images = [];
   for (let i = 0; i < files.length && images.length < MAX_IMAGES; i += 20) {
     const batch = files.slice(i, i + 20);
@@ -147,7 +164,20 @@ export function loreRoutes(app) {
       if (title) return res.json({ ...(await kept(`${req.params.game}/page/${title}`, () => article(w, title))), suggestions: [] });
       if (!name) return res.status(400).json({ error: 'Which unit?' });
       const hit = await kept(`${req.params.game}/find/${name.toLowerCase()}/${faction.toLowerCase()}`, () => find(w, name, faction));
-      if (!hit.title) return res.json({ found: false, wiki: w.name, suggestions: hit.suggestions });
+      if (!hit.title) {
+        // No article of its own: the first likely one that names it, for the parts about it.
+        const look = telling(name);
+        for (const t of look.length ? hit.suggestions.slice(0, 5) : []) {
+          const a = await kept(`${req.params.game}/page/${t}`, () => article(w, t)).catch(() => null);
+          const text = a && textOf(a.html);
+          if (text && look.every((x) => text.includes(x))) return res.json({ ...a, mention: look, suggestions: hit.suggestions.filter((x) => x !== t) });
+        }
+        // Still nothing: the faction's own article, so there's lore all the same.
+        const own = faction && await kept(`${req.params.game}/title/${faction.toLowerCase()}`, () => titled(w, faction)).catch(() => null);
+        const a = own && await kept(`${req.params.game}/page/${own}`, () => article(w, own)).catch(() => null);
+        if (a) return res.json({ ...a, faction: true, suggestions: hit.suggestions.filter((x) => x !== own) });
+        return res.json({ found: false, wiki: w.name, suggestions: hit.suggestions });
+      }
       res.json({ ...(await kept(`${req.params.game}/page/${hit.title}`, () => article(w, hit.title))), suggestions: hit.suggestions });
     } catch (e) {
       res.status(502).json({ error: `Couldn't get the lore from the ${w.name}: ${e.message}` });

@@ -119,7 +119,7 @@ export function mount(container, ctx) {
   {
     const probe = h('div', { class: 'wk-css-probe' });
     root.appendChild(probe);
-    const current = getComputedStyle(probe).getPropertyValue('--wk-css').trim() === '3';
+    const current = getComputedStyle(probe).getPropertyValue('--wk-css').trim() === '4';
     probe.remove();
     const link = !current && document.querySelector('link[rel="stylesheet"][href^="/style.css"]');
     if (link) link.href = `/style.css?v=${Date.now()}`;
@@ -242,7 +242,7 @@ export function mount(container, ctx) {
     const views = [['sheet', B.family === 'aos' ? 'Warscroll' : 'Datasheet'], ['lore', 'Lore'], ['images', 'Images']];
     main.appendChild(h('div', { class: 'wk-unittabs' }, views.map(([k, label]) => h('button', {
       class: `wk-tab${unitView === k ? ' on' : ''}`,
-      onclick: () => { if (unitView === k) return; unitView = k; render(true); body.querySelector('.wk-main').scrollTop = 0; },
+      onclick: () => { if (unitView !== k) showUnitView(k); },
     }, label))));
     main.appendChild(unitView === 'lore' ? loreCard(u) : unitView === 'images' ? imagesCard(u) : datasheet(u));
   }
@@ -257,6 +257,25 @@ export function mount(container, ctx) {
   }
   const captions = new WeakMap(); // article -> its pictures' captions
   const captionsOf = (L) => { if (!captions.has(L)) captions.set(L, wikiCaptions(L.html)); return captions.get(L); };
+  // A unit with no article of its own comes in another article (L.mention: the words that name it):
+  // only the pictures whose captions name it are its own.
+  const scopedLore = new WeakMap();
+  function scoped(L) {
+    if (!L.found || !L.mention) return L;
+    if (!scopedLore.has(L)) {
+      const caps = captionsOf(L);
+      const names = new RegExp(L.mention.join('|'), 'i');
+      const S = { ...L, images: L.images.filter((im) => names.test(caps.get(im.key) ?? '')) };
+      captions.set(S, caps);
+      scopedLore.set(L, S);
+    }
+    return scopedLore.get(L);
+  }
+  // Not the unit's own article: the parts of another that tell of it (mention), or its faction's (faction).
+  const borrowedNote = (u, L) => (L.mention || L.faction ? h('p', { class: 'wk-dim wk-borrowed' }, L.mention
+    ? `${u.name} has no article of its own on the ${L.wiki}, but “${L.title}” tells of it: these are the parts about it.`
+    : `${u.name} has no article of its own on the ${L.wiki}, so here is the article about its faction, the ${L.title}. “Not the right article?” below can look for another.`) : null);
+  const loreTitle = (L) => (L.mention ? `From “${L.title}”` : L.faction ? `About the ${L.title}` : L.title);
   const unitHead = (u, what) => h('div', { class: 'wk-sheethead' },
     h('div', null, h('h2', null, u.name), h('div', { class: 'wk-dim' }, what)),
     u.link ? h('a', { class: 'wk-ext', href: u.link, target: '_blank', rel: 'noopener noreferrer' }, 'On Wahapedia ↗') : null);
@@ -292,7 +311,7 @@ export function mount(container, ctx) {
     loreFor(u).then((L) => {
       if (!slot.isConnected) return;
       const out = h('div');
-      if (L.found) fill(out, L);
+      if (L.found) fill(out, scoped(L));
       else out.appendChild(h('p', { class: 'wk-dim' }, `The ${L.wiki} has no article that's clearly about “${u.name}”.`));
       out.appendChild(lorePicker(u, L));
       slot.replaceWith(out);
@@ -303,20 +322,49 @@ export function mount(container, ctx) {
     const card = h('div', { class: 'wk-card wk-lore' }, unitHead(u, 'Lore'));
     if (u.legend) add(card, h('div', { class: 'wk-lorequote' }, rich(u.legend, 'wk-fluff'), h('div', { class: 'wk-lorefrom' }, 'From the datasheet')));
     withArticle(u, card, (out, L) => {
-      const { el, cut } = wikiArticle(L.html);
-      add(out, h('h3', { class: 'wk-lorehead' }, L.title), el,
-        cut ? h('p', { class: 'wk-dim' }, 'The article goes on: ', wikiLink(L)) : null,
+      const { el, facts } = wikiArticle(L.html, { about: L.mention, pictures: { images: L.images, open: (key) => lightbox(L, Math.max(0, L.images.findIndex((im) => im.key === key))) } });
+      add(out, h('h3', { class: 'wk-lorehead' }, loreTitle(L)),
+        borrowedNote(u, L),
+        facts.length ? h('dl', { class: 'wk-facts' }, facts.map(([k, v]) => [h('dt', null, k), h('dd', null, v)])) : null,
+        el,
+        L.images.length ? h('button', { class: 'wk-btn wk-lorebtn', onclick: () => showUnitView('images') }, `See all ${L.images.length} pictures`) : null,
         credit(L, 'Text'));
     });
     return card;
   }
 
+  /** The datasheet's Lore section: the datasheet's lore, a few pictures and the start of the wiki's article. */
+  function loreSection(u) {
+    const more = h('div', { class: 'wk-dim' }, 'Looking for more on the fan wiki…');
+    loreFor(u).then((found) => {
+      if (!more.isConnected) return;
+      const L = scoped(found);
+      const out = h('div');
+      if (!L.found) out.appendChild(h('p', { class: 'wk-dim' }, 'The fan wiki has no article that\'s clearly about this unit: the Lore tab can find one.'));
+      else {
+        if (L.images.length) {
+          out.appendChild(h('div', { class: 'wk-lorestrip' }, L.images.slice(0, 6).map((im, i) => h('button', { class: 'wk-shot', title: 'See it big', onclick: () => lightbox(L, i) },
+            h('img', { src: im.thumb, alt: '', loading: 'lazy' })))));
+        }
+        add(out, borrowedNote(u, L));
+        out.appendChild(wikiArticle(L.html, L.mention ? { about: L.mention } : { intro: true }).el);
+      }
+      out.appendChild(h('div', { class: 'wk-loremore' },
+        h('button', { class: 'wk-btn', onclick: () => showUnitView('lore') }, L.found ? 'Read all the lore' : 'Find the lore'),
+        L.images?.length ? h('button', { class: 'wk-btn', onclick: () => showUnitView('images') }, `All ${L.images.length} pictures`) : null));
+      more.replaceWith(out);
+    }).catch((e) => { if (more.isConnected) more.textContent = e.message; });
+    return fold('Lore', h('div', { class: 'wk-lore' }, u.legend ? h('div', { class: 'wk-lorequote' }, rich(u.legend, 'wk-fluff'), h('div', { class: 'wk-lorefrom' }, 'From the datasheet')) : null, more), true);
+  }
+  function showUnitView(k) { unitView = k; render(true); body.querySelector('.wk-main').scrollTop = 0; }
+
   function imagesCard(u) {
     const card = h('div', { class: 'wk-card wk-lore' }, unitHead(u, 'Images'));
     withArticle(u, card, (out, L) => {
-      if (!L.images.length) { out.appendChild(h('p', { class: 'wk-dim' }, `“${L.title}” on the ${L.wiki} has no pictures.`)); return; }
+      if (!L.images.length) { out.appendChild(h('p', { class: 'wk-dim' }, L.mention ? `“${L.title}” on the ${L.wiki} tells of ${u.name} but has no pictures of it.` : `“${L.title}” on the ${L.wiki} has no pictures.`)); return; }
       const caps = captionsOf(L);
-      add(out, h('div', { class: 'wk-shots' }, L.images.map((im, i) => h('button', { class: 'wk-shot', title: 'See it big', onclick: () => lightbox(L, i) },
+      add(out, L.faction ? h('p', { class: 'wk-dim wk-borrowed' }, `${u.name} has no article of its own on the ${L.wiki}: these are pictures from the ${L.title} article.`) : null,
+        h('div', { class: 'wk-shots' }, L.images.map((im, i) => h('button', { class: 'wk-shot', title: 'See it big', onclick: () => lightbox(L, i) },
         h('img', { src: im.thumb, alt: caps.get(im.key) ?? '', loading: 'lazy' }),
         caps.get(im.key) ? h('span', { class: 'wk-shotcap' }, caps.get(im.key)) : null))),
       credit(L, 'Pictures'));
@@ -486,7 +534,7 @@ export function mount(container, ctx) {
       aos && u.bases?.length ? section('Base', h('div', { class: 'wk-dim' }, u.bases.join(' · '))) : null,
       section('Keywords', h('div', { class: 'wk-kws' }, u.keywords.map((k) => h('span', null, k))),
         h('div', { class: 'wk-kws wk-fkws' }, u.fkeywords.map((k) => h('span', null, k)))),
-      u.legend ? fold('Background', rich(u.legend, 'wk-fluff')) : null);
+      loreSection(u));
   }
 
   // ---------- DETACHMENTS (40k 10th/11th) ----------

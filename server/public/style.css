@@ -2107,7 +2107,22 @@ input[type=range] { accent-color: var(--brand); width: 100%; }
 .wk-box { background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; margin: 6px 0; }
 .wk-faq { border-left: 3px solid var(--line); padding-left: 8px; margin: 6px 0; font-size: 13px; }
 .wk-red { color: #e07b6f; }
-.wk-css-probe { --wk-css: 3; display: none; }
+.wk-css-probe { --wk-css: 4; display: none; }
+.wk-facts { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 0 0 14px; padding: 10px 14px; max-width: 760px; background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; font-size: 12px; }
+.wk-facts dt { color: var(--gold); text-transform: uppercase; letter-spacing: .06em; font-size: 10px; padding-top: 2px; }
+.wk-facts dd { margin: 0; color: var(--ink); }
+.wk-wfig { float: right; clear: right; width: 260px; margin: 4px 0 12px 18px; background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.wk-wfigpic { display: block; width: 100%; padding: 0; border: 0; background: #0c0a08; cursor: zoom-in; }
+.wk-wfigpic img { display: block; width: 100%; height: auto; }
+.wk-wfig figcaption { padding: 6px 8px; font-size: 11px; line-height: 1.4; color: var(--dim); font-style: normal; }
+.wk-wiki::after { content: ""; display: block; clear: both; }
+.wk-wiki h4 { clear: none; }
+.wk-lorestrip { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin: 2px 0 12px; }
+.wk-lorestrip .wk-shot img { aspect-ratio: 1; }
+.wk-loremore { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.wk-lorebtn { margin-top: 10px; }
+.wk-borrowed { font-style: italic; margin: 0 0 10px; }
+@container (max-width: 720px) { .wk-wfig { float: none; width: auto; max-width: 360px; margin: 8px 0; } }
 .wk-unittabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin-bottom: -1px; position: relative; z-index: 1; padding-left: 10px; }
 .wk-unittabs .wk-tab { border-radius: 4px 4px 0 0; border-bottom: 0; padding: 6px 14px 7px; }
 .wk-unittabs .wk-tab.on { background: var(--panel); border-color: var(--line); }

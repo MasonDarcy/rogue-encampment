@@ -33,10 +33,10 @@ index 5d6ca55..70f648e 100644
      ptr_ += sizeof(T);
 diff --git a/Source/campfire.cpp b/Source/campfire.cpp
 new file mode 100644
-index 0000000..738ffaf
+index 0000000..4406a72
 --- /dev/null
 +++ b/Source/campfire.cpp
-@@ -0,0 +1,931 @@
+@@ -0,0 +1,988 @@
 +// Campfire mods (single player for now):
 +//
 +//  - Turn-based combat, in rounds like a tabletop game. You explore in real time. Combat starts
@@ -729,6 +729,52 @@ index 0000000..738ffaf
 +}
 +
 +// End of LoadGameLevel.
++// Every new game (and every restart after dying): a belt topped up with full mana potions, and
++// the pack topped up to CF_KIT_MANA full mana potions and CF_KIT_IDENTIFY scrolls of Identify.
++// Topped up, not added, so restarting again and again doesn't pile them up.
++#define CF_KIT_MANA 12
++#define CF_KIT_IDENTIFY 10
++
++static int cf_count_in_pack(int p, int idx) {
++  int i, n = 0;
++  for (i = 0; i < plr[p]._pNumInv; i++)
++    if (plr[p].InvList[i]._itype != ITYPE_NONE && plr[p].InvList[i].IDidx == idx)
++      n++;
++  return n;
++}
++
++static void cf_add_to_pack(int p, int idx, int want) {
++  int n = cf_count_in_pack(p, idx), s;
++  while (n < want) {
++    SetPlrHandItem(&plr[p].HoldItem, idx);
++    GetPlrHandSeed(&plr[p].HoldItem);
++    plr[p].HoldItem._iStatFlag = TRUE;
++    for (s = 0; s < NUM_INV_GRID_ELEM; s++)
++      if (AutoPlace(p, s, 1, 1, TRUE))
++        break;
++    if (s == NUM_INV_GRID_ELEM)
++      break; // the pack is full
++    n++;
++  }
++  plr[p].HoldItem._itype = ITYPE_NONE;
++}
++
++static void cf_starting_kit() {
++  int p = myplr, i;
++  for (i = 0; i < MAXBELTITEMS; i++) {
++    if (plr[p].SpdList[i]._itype != ITYPE_NONE)
++      continue;
++    SetPlrHandItem(&plr[p].SpdList[i], IDI_FULLMANA);
++    GetPlrHandSeed(&plr[p].SpdList[i]);
++    plr[p].SpdList[i]._iStatFlag = TRUE;
++  }
++  cf_add_to_pack(p, IDI_FULLMANA, CF_KIT_MANA);
++  cf_add_to_pack(p, IDI_IDENTIFY, CF_KIT_IDENTIFY);
++  CalcPlrScrolls(p);
++  CalcPlrInv(p, TRUE);
++  drawpanflag = 255;
++}
++
 +void cf_level_loaded() {
 +  cf_page_active = cf_flattened;
 +  cf_flattened = FALSE;
@@ -747,6 +793,7 @@ index 0000000..738ffaf
 +    api_level_ready(currlevel, leveltype, CF_PAGE_W, CF_PAGE_H,
 +        (CF_STAIRS - CF_STAIRS) * 32 - CF_PAGE_X0, CF_STAIRS * 32 + 16 - CF_PAGE_Y0);
 +  } else if ((cf_flags & CF_ARTICLE) && leveltype == DTYPE_TOWN && !setlevel && plr[myplr]._pHitPoints > 0) {
++    cf_starting_kit();
 +    StartNewLvl(myplr, WM_DIABNEXTLVL, 1); // no town: straight down to the first page
 +  }
 +}
@@ -919,6 +966,16 @@ index 0000000..738ffaf
 +    o[5] = plr[myplr]._pIBonusDam;
 +    o[6] = numitems;
 +    o[7] = uniq;
++    return (int)(size_t)o;
++  }
++  case 13: { // the pack and belt: [full mana in the pack, identify scrolls, full mana in the belt]
++    int *o = cf_test_buf, belt = 0;
++    for (int i = 0; i < MAXBELTITEMS; i++)
++      if (plr[myplr].SpdList[i]._itype != ITYPE_NONE && plr[myplr].SpdList[i].IDidx == IDI_FULLMANA)
++        belt++;
++    o[0] = cf_count_in_pack(myplr, IDI_FULLMANA);
++    o[1] = cf_count_in_pack(myplr, IDI_IDENTIFY);
++    o[2] = belt;
 +    return (int)(size_t)o;
 +  }
 +  case 11: // kill every monster on the level, for their drops

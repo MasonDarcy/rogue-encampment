@@ -25,7 +25,8 @@ Built from https://github.com/d07RiV/devilution (commit 798b512) with `campfire.
     items, rebuilt from their seeds on load, stay what they were. The hero gets twice the life
     and mana (+30 each), +50% damage, +20 to hit and +15 armour (`CalcPlrItemVals`), and knows
     every spell with a book or a staff except Town Portal at level 1 or more (`ValidatePlayer`
-    lets them keep the staff-only ones). None of the level art is drawn; each tile paints its part of the page
+    lets them keep the staff-only ones). Each new game (and each restart after dying) tops the
+    belt up with full mana potions and the pack up to 12 more and 10 scrolls of Identify. None of the level art is drawn; each tile paints its part of the page
     (world pixels, so it reads upright) before its sprites. The page lays the article out
     (floortext.js) and hands it over through `DApi_CfPage` / `DApi_CfPageReady` after
     `DApi.level_ready`. A new game skips town and goes straight to the first page. Chests and

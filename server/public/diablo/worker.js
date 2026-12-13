@@ -222,7 +222,7 @@ self.addEventListener('message', ({ data }) => {
       if (wasm?._DApi_CfTest) {
         try {
           result = wasm._DApi_CfTest(data.op, data.a | 0, data.b | 0);
-          if ((data.op === 3 || data.op === 8 || data.op === 10) && result) result = Array.from(new Int32Array(wasm.HEAPU8.buffer, result, data.op === 3 ? 16 + 8 * 64 : data.op === 10 ? 8 : 3));
+          if ((data.op === 3 || data.op === 8 || data.op === 10 || data.op === 13) && result) result = Array.from(new Int32Array(wasm.HEAPU8.buffer, result, data.op === 3 ? 16 + 8 * 64 : data.op === 10 ? 8 : 3));
         } catch (e) {
           result = String(e);
         }

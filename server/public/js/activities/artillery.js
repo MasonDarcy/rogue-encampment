@@ -798,14 +798,71 @@ export function mount(container, ctx) {
     }
     return { group: g, stacks, dish };
   }
+  // The Meshy models of the stages (public/models/artillery/lab0-5.glb), loaded as they're
+  // needed; the shapes above stand in until one's in (and for good if it can't load). Each is
+  // scaled to a footprint, stood on the ground, and its tallest points found for the smoke.
+  const LAB_SIZE = [7, 12, 11, 15, 19, 25];
+  const labFiles = [];
+  function loadLab(stage) {
+    labFiles[stage] ??= new GLTFLoader().loadAsync(`/models/artillery/lab${stage}.glb`)
+      .then((g) => fitLab(g.scene, stage))
+      .catch((e) => { console.warn('artillery: no lab model', stage, e); return null; });
+    return labFiles[stage];
+  }
+  function fitLab(obj, stage) {
+    const bb = new THREE.Box3().setFromObject(obj), size = bb.getSize(V());
+    const k = LAB_SIZE[stage] / Math.max(size.x, size.z, 1e-3);
+    obj.scale.setScalar(k);
+    obj.position.set(-((bb.min.x + bb.max.x) / 2) * k, -bb.min.y * k, -((bb.min.z + bb.max.z) / 2) * k);
+    const holder = new THREE.Group();
+    holder.add(obj);
+    holder.updateMatrixWorld(true);
+    // Chimneys: clusters of the highest points (the factory and the plant, whose stacks stand tallest).
+    const stacks = [];
+    if (stage >= 4) {
+      const top = size.y * k, cells = new Map(), v = V();
+      obj.traverse((o) => {
+        if (!o.isMesh) return;
+        const pos = o.geometry.attributes.position;
+        for (let n = 0; n < pos.count; n += 3) {
+          v.fromBufferAttribute(pos, n).applyMatrix4(o.matrixWorld);
+          if (v.y < top * 0.78) continue;
+          const key = `${Math.round(v.x / 2.5)},${Math.round(v.z / 2.5)}`;
+          const c = cells.get(key);
+          if (!c || v.y > c.y) cells.set(key, v.clone());
+        }
+      });
+      const all = [...cells.values()].sort((a, b) => b.y - a.y);
+      for (const c of all) if (stacks.length < 3 && stacks.every((q) => Math.hypot(q.x - c.x, q.z - c.z) > 3)) stacks.push(c.clone().add(V().set(0, 0.5, 0)));
+    }
+    return { holder, stacks };
+  }
   /** Keep a gun's lab at its stage, on the ground beside it. */
   function syncLab(t, p, i) {
     const stage = p.uid === 0 ? -1 : Math.min(5, p.lab ?? 0);
     if (t.labStage !== stage) {
-      if (t.lab) { t.group.remove(t.lab.group); t.lab.group.traverse((o) => o.geometry?.dispose?.()); }
+      if (t.lab) { t.group.remove(t.lab.group); if (!t.lab.model) t.lab.group.traverse((o) => o.geometry?.dispose?.()); }
       t.lab = stage >= 0 ? labModel(stage, colorOf(p, i)) : null;
       t.labStage = stage;
       if (t.lab) { t.lab.group.position.set(LAB_AT.x, 0, LAB_AT.z); t.lab.group.rotation.y = 0.5; t.group.add(t.lab.group); }
+      if (stage >= 0) {
+        loadLab(stage).then((m) => {
+          if (!m || t.labStage !== stage || !t.lab || t.lab.model) return;
+          const g = t.lab.group;
+          g.traverse((o) => o.geometry?.dispose?.());
+          g.clear();
+          g.add(m.holder.clone());
+          // My colours on a pole at its corner.
+          const r = LAB_SIZE[stage] * 0.42;
+          g.add(cyl(0.06, 5, labMats.plank, r, 0, r, 5));
+          const f = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.8), new THREE.MeshBasicMaterial({ color: colorOf(p, i), side: THREE.DoubleSide }));
+          f.position.set(r + 0.7, 4.5, r);
+          g.add(f);
+          t.lab.stacks = m.stacks.map((q) => q.clone());
+          t.lab.dish = null;
+          t.lab.model = true;
+        });
+      }
     }
     if (t.lab && H) t.lab.group.position.y = S.heightAt(H, p.x + LAB_AT.x, p.z + LAB_AT.z) - p.y - 0.3;
     if (t.lab) t.lab.group.visible = !p.stale;

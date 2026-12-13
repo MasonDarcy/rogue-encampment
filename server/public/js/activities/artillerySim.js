@@ -22,6 +22,10 @@ export const TURN_SECONDS = 90;
 export const MAX_PLAYERS = 8;
 export const DT = 1 / 60;
 export const SAMPLE_EVERY = 3;     // path points: every 3 steps (20 a second)
+export const MOVES = 2;            // relocations each gun gets a game
+export const MOVE_RANGE = 150;     // how far one goes, at most (metres)
+export const MOVE_CLEAR = 25;      // how close to another gun it may land
+export const GUIDE = 35;           // metres of the shell's path shown while aiming
 
 // ammo: how many each tank starts with (-1: no limit).
 export const WEAPONS = {
@@ -174,6 +178,19 @@ export function aimDir(bearing, elevation) {
   const b = rad(bearing), e = rad(elevation);
   return { x: Math.sin(b) * Math.cos(e), y: Math.sin(e), z: -Math.cos(b) * Math.cos(e) };
 }
+/**
+ * Can gun k relocate to x, z? Within MOVE_RANGE of where it is, on the field (not in its last
+ * 30 m), and not too close to another gun still in the game. Returns why not, or ''.
+ */
+export function moveProblem(players, k, x, z) {
+  const me = players[k];
+  if (!me || !Number.isFinite(x) || !Number.isFinite(z)) return 'Nowhere to go';
+  if (Math.hypot(x - me.x, z - me.z) > MOVE_RANGE + 0.01) return `${MOVE_RANGE} m at most`;
+  if (Math.abs(x) > FIELD / 2 - 30 || Math.abs(z) > FIELD / 2 - 30) return 'Off the field';
+  if (players.some((p, i) => i !== k && p.alive && Math.hypot(p.x - x, p.z - z) < MOVE_CLEAR)) return 'Too close to another gun';
+  return '';
+}
+
 export function muzzleOf(tank, bearing, elevation) {
   const d = aimDir(bearing, elevation);
   return { x: tank.x + d.x * MUZZLE, y: tank.y + PIVOT + d.y * MUZZLE, z: tank.z + d.z * MUZZLE };

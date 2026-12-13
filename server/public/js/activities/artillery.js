@@ -14,10 +14,14 @@ import * as S from './artillerySim.js';
  * for everyone without being sent. While you aim, the others see your gun turn (ephemeral
  * {t:'aim'}); nothing about aiming is stored until you fire.
  *
- * Keys (with the activity in view, not typing): ←/→ or A/D bearing, ↑/↓ or W/S elevation,
- * Q/E power (hold Shift to go fine), 1-4 weapon, Space fire, C the camera behind your barrel,
- * V the overview, Tab/F the view while a shell flies. Drag to look around, right-drag (or
- * Shift-drag) to move, wheel to zoom.
+ * Aiming is three thumbwheels with detents (0.2° of bearing, 0.1° of elevation, 0.2% of power a
+ * click): drag or flick them, scroll them, or the buttons beside them. Keys (with the activity
+ * in view, not typing) turn them too: ←/→ or A/D bearing, ↑/↓ or W/S elevation, Q/E power, a
+ * detent a press and faster held (Shift: ten at a time). 1-4 weapon, Space fire, R relocate
+ * (pick a spot within S.MOVE_RANGE; Esc to cancel), C the camera behind your barrel, V the
+ * overview, Tab/F the view while a shell flies. Drag to look around, right-drag (or Shift-drag)
+ * to move, wheel to zoom. While you aim, a faint guide shows the first S.GUIDE metres of the
+ * shell's path (only the start: judging the rest is the game).
  *
  * The guns are two Meshy models (public/models/artillery: the carriage, and the barrel on its
  * own so it can elevate), drawn as simple shapes until they've loaded or if they can't be.
@@ -42,24 +46,33 @@ const CSS = `
 .art-hp { height: 5px; margin-top: 4px; border-radius: 3px; background: #333; overflow: hidden; }
 .art-hp i { display: block; height: 100%; background: linear-gradient(90deg, #e0544b, #f0c94f 50%, #6fd06a); }
 .art-ammo { margin-top: 3px; color: #a9a08a; font-size: 11px; }
-.art-aim { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 14px; align-items: flex-end; padding: 10px 14px; border-radius: 10px; background: #0b0f14dd; color: #e8e2d0; font-size: 12px; }
-.art-aim.off { opacity: .55; }
+.art-aim { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 14px; align-items: center; padding: 12px 16px; border-radius: 10px; color: #e8e2d0; font-size: 12px;
+  background: linear-gradient(#34322a, #1b1a14); border: 1px solid #555040; box-shadow: inset 0 1px 0 #6a6450, inset 0 -2px 0 #0008, 0 6px 22px #000a; }
+.art-aim::before, .art-aim::after { content: ''; position: absolute; top: 6px; width: 6px; height: 6px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #a49d84, #3a372c 70%); box-shadow: 0 1px 1px #000; }
+.art-aim::before { left: 6px; } .art-aim::after { right: 6px; }
+.art-aim.off .art-dials, .art-aim.off .art-wps { opacity: .5; }
+.art-dials { display: flex; flex-direction: column; gap: 5px; }
+.art-dialrow { display: flex; align-items: center; gap: 4px; }
+.art-dialrow label { width: 66px; color: #cbbb8f; font-size: 10px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; text-shadow: 0 1px 0 #000, 0 -1px 0 #ffffff14; }
+.art-dial { display: block; cursor: ew-resize; touch-action: none; border-radius: 6px; box-shadow: inset 0 1px 3px #000, 0 1px 0 #ffffff12; }
+.art-knob { font: 700 15px/1 system-ui, sans-serif; width: 22px; height: 32px; padding: 0; border-radius: 5px; border: 1px solid #0a0a08; color: #efe3c4; cursor: pointer; touch-action: none;
+  background: linear-gradient(#6a6552, #2c2a22); box-shadow: inset 0 1px 0 #a59e84, 0 2px 0 #0a0a08, 0 3px 4px #0008; }
+.art-knob:active { transform: translateY(2px); background: linear-gradient(#2c2a22, #575240); box-shadow: inset 0 1px 3px #000, 0 0 0 #000; }
 .art-wps { display: flex; flex-direction: column; gap: 4px; }
 .art-wp { font: inherit; font-size: 12px; text-align: left; padding: 3px 8px; border-radius: 5px; border: 1px solid #4a4436; background: #1a1712; color: #e8e2d0; cursor: pointer; min-width: 128px; }
 .art-wp.on { border-color: #ffd27a; background: #3a2f17; }
 .art-wp:disabled { opacity: .4; cursor: default; }
 .art-wp small { color: #a9a08a; float: right; margin-left: 8px; }
-.art-sl { display: grid; grid-template-columns: 68px 170px 52px; align-items: center; gap: 4px 8px; }
-.art-sl label { color: #a9a08a; }
-.art-sl input { width: 100%; accent-color: #ffd27a; }
-.art-sl output { text-align: right; font-variant-numeric: tabular-nums; }
-.art-fire { font: inherit; font-weight: 700; font-size: 15px; letter-spacing: .08em; padding: 12px 20px; border-radius: 8px; border: 0; background: #d9542e; color: #fff; cursor: pointer; }
-.art-fire:disabled { background: #5a3a30; color: #bba; cursor: default; }
-.art-small { font: inherit; font-size: 11px; padding: 3px 8px; border-radius: 5px; border: 1px solid #4a4436; background: #1a1712; color: #cfc6b0; cursor: pointer; }
+.art-fire { font: inherit; font-weight: 800; font-size: 15px; letter-spacing: .1em; width: 84px; height: 84px; border-radius: 50%; border: 3px solid #1a1712; color: #fff3e6; cursor: pointer; text-shadow: 0 1px 2px #5a1408;
+  background: radial-gradient(circle at 38% 32%, #ff8a5a, #d23f1e 55%, #8c2410); box-shadow: 0 0 0 4px #3e3a2e, 0 0 0 5px #0a0a08, 0 5px 0 5px #0a0a08, 0 8px 18px 5px #000a, inset 0 2px 2px #ffb08a; transition: transform .05s; }
+.art-fire:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 0 0 4px #3e3a2e, 0 0 0 5px #0a0a08, 0 2px 0 5px #0a0a08, 0 4px 10px 5px #000a, inset 0 2px 6px #6a1a08; }
+.art-fire:disabled { background: radial-gradient(circle at 38% 32%, #7a5a4c, #4a3028 60%, #2c1c16); color: #b8a89a; cursor: default; text-shadow: none; }
+.art-small { white-space: nowrap; font: inherit; font-size: 11px; padding: 3px 8px; border-radius: 5px; border: 1px solid #4a4436; background: #1a1712; color: #cfc6b0; cursor: pointer; }
 .art-wait { padding: 8px 4px; font-size: 13px; }
 .art-cams { position: absolute; left: 10px; top: 46px; display: flex; gap: 6px; }
-.art-flightcam { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); font: inherit; font-size: 13px; padding: 6px 14px; border-radius: 16px; border: 1px solid #ffd27a88; background: #0b0f14cc; color: #ffe9b0; cursor: pointer; display: none; }
+.art-flightcam { position: absolute; left: 50%; bottom: 168px; transform: translateX(-50%); font: inherit; font-size: 13px; padding: 6px 14px; border-radius: 16px; border: 1px solid #ffd27a88; background: #0b0f14cc; color: #ffe9b0; cursor: pointer; display: none; }
 .art-flightcam.on { display: block; }
+.art-flightcam.bad { border-color: #e0544b; color: #ffb0a0; }
 .art-call { position: absolute; top: 84px; left: 10px; padding: 8px 16px; border-radius: 8px; background: #0b0f14e6; color: #ffe9b0; font-size: 15px; text-align: center; pointer-events: none; opacity: 0; transition: opacity .3s; max-width: calc(100% - 260px); }
 .art-call.on { opacity: 1; }
 .art-call small { display: block; color: #d9cfb8; font-size: 12px; margin-top: 3px; }
@@ -437,6 +450,12 @@ export function mount(container, ctx) {
     t.aim.bearing = (t.aim.bearing + db * k + 360) % 360;
     t.aim.elevation += (t.want.elevation - t.aim.elevation) * k;
     t.yaw.rotation.y = -rad(t.aim.bearing);
+    // Arriving after a relocation: the gun draws itself up out of the ground.
+    if (t.appear != null && t.appear < 1) {
+      t.appear = Math.min(1, t.appear + dt * 1.8);
+      const e = t.appear <= 0 ? 0.01 : 1 - (1 - t.appear) ** 3;
+      t.yaw.scale.set(1, Math.max(0.01, e), 1);
+    }
     t.pitch.rotation.x = rad(t.aim.elevation);
     // Recoil: the barrel slams back when it fires and runs out again.
     if (t.kick > 0) {
@@ -574,6 +593,11 @@ export function mount(container, ctx) {
       camWant.yaw = rad(tanks[game.turn].aim.bearing);
       camWant.pitch = 0.3;
       camWant.dist = 40;
+    } else if (camMode === 'pick' && tanks[i]) {
+      const p = tanks[i].group.position;
+      camWant.target.set(p.x, p.y, p.z);
+      camWant.pitch = 1.08;
+      camWant.dist = 470;
     } else if (camMode === 'overview') {
       camWant.target.set(0, 30, 0);
       camWant.pitch = 1.0;
@@ -588,7 +612,7 @@ export function mount(container, ctx) {
       cam.target.lerp(camWant.target, k);
       let dy = camWant.yaw - cam.yaw;
       dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-      if (camMode !== 'shot' && camMode !== 'overview') cam.yaw += dy * k;
+      if (camMode !== 'shot' && camMode !== 'overview' && camMode !== 'pick') cam.yaw += dy * k;
       cam.pitch += (camWant.pitch - cam.pitch) * k;
       cam.dist += (camWant.dist - cam.dist) * k;
     }
@@ -620,10 +644,11 @@ export function mount(container, ctx) {
   let drag = null;
   const onDown = (e) => {
     root.focus();
-    drag = { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey };
+    drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, pan: e.button === 2 || e.shiftKey };
     renderer.domElement.setPointerCapture?.(e.pointerId);
   };
   const onMove = (e) => {
+    if (picking) hoverPick(e);
     if (!drag) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     drag.x = e.clientX; drag.y = e.clientY;
@@ -640,7 +665,11 @@ export function mount(container, ctx) {
       cam.pitch = clamp(cam.pitch + dy * 0.005, 0.05, 1.45);
     }
   };
-  const onUp = () => { drag = null; };
+  const onUp = (e) => {
+    // In pick mode a click (not a drag) chooses where the gun goes.
+    if (picking && drag && e.button === 0 && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 6) placePick(e);
+    drag = null;
+  };
   const onWheel = (e) => {
     e.preventDefault();
     if (camMode !== 'free') camMode = 'free';
@@ -661,33 +690,160 @@ export function mount(container, ctx) {
     level: () => { const p = peak; peak *= 0.85; return p; },
     open: () => setView({ kind: 'module', id: ctx.module.id }),
   });
+  const heard = (p) => clamp(1 - camera.position.distanceTo(p) / 1600, 0.08, 1);
+  let verb = null, noiseBuf = null, windGain = null;
   function audio() {
     if (!actx) {
-      try { actx = new AudioContext(); out = actx.createGain(); out.gain.value = mixGain; out.connect(actx.destination); } catch { return null; }
+      try {
+        actx = new AudioContext();
+        out = actx.createGain();
+        out.gain.value = mixGain;
+        out.connect(actx.destination);
+        // The room: a made-up impulse, two and a half seconds of thinning noise, so booms roll
+        // away over the hills instead of stopping dead.
+        const len = Math.floor(actx.sampleRate * 2.5), ir = actx.createBuffer(2, len, actx.sampleRate);
+        for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3.5; }
+        verb = actx.createConvolver();
+        verb.buffer = ir;
+        const wet = actx.createGain();
+        wet.gain.value = 0.4;
+        verb.connect(wet).connect(out);
+        noiseBuf = actx.createBuffer(1, actx.sampleRate * 2, actx.sampleRate);
+        const d = noiseBuf.getChannelData(0);
+        for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+        startWind();
+      } catch { actx = null; return null; }
     }
     if (actx.state === 'suspended') actx.resume().catch(() => {});
     return actx;
   }
-  /** A boom: filtered noise, `len` seconds, `vol` 0..1, lowpass at `freq`. */
-  function boom(vol, len, freq) {
+  const send2 = (a, g, room) => { g.connect(out); if (room) { const r = a.createGain(); r.gain.value = room; g.connect(r).connect(verb); } };
+  /** Filtered noise: `dur` seconds from `at`, swept from freq to freqEnd, fading by `decay` e-folds. */
+  function noise({ at = 0, dur, vol, type = 'lowpass', freq, freqEnd, q = 0.7, attack = 0.002, decay = 4, room = 0.25 }) {
     const a = audio();
-    if (!a || vol <= 0.01) return;
-    const n = Math.floor(a.sampleRate * len);
-    const buf = a.createBuffer(1, n, a.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2.2;
+    if (!a || vol < 0.003) return;
+    const t0 = a.currentTime + at;
     const src = a.createBufferSource();
-    src.buffer = buf;
-    const lp = a.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = freq;
+    src.buffer = noiseBuf;
+    src.loop = true;
+    const f = a.createBiquadFilter();
+    f.type = type;
+    f.Q.value = q;
+    f.frequency.setValueAtTime(freq, t0);
+    if (freqEnd) f.frequency.exponentialRampToValueAtTime(freqEnd, t0 + dur);
     const g = a.createGain();
-    g.gain.value = vol;
-    src.connect(lp).connect(g).connect(out);
-    src.start();
-    peak = Math.max(peak, vol);
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(vol, t0 + attack);
+    g.gain.setTargetAtTime(0, t0 + attack, dur / decay);
+    src.connect(f).connect(g);
+    send2(a, g, room);
+    src.start(t0, Math.random() * 1.5);
+    src.stop(t0 + dur + 0.2);
+    peak = Math.max(peak, Math.min(1, vol));
   }
-  const heard = (p) => clamp(1 - camera.position.distanceTo(p) / 1600, 0.08, 1);
+  /** A pitched blip or sweep. */
+  function tone({ at = 0, dur, vol, freq, freqEnd, type = 'sine', attack = 0.003, room = 0.15 }) {
+    const a = audio();
+    if (!a || vol < 0.003) return;
+    const t0 = a.currentTime + at;
+    const o = a.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t0);
+    if (freqEnd) o.frequency.exponentialRampToValueAtTime(freqEnd, t0 + dur);
+    const g = a.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g);
+    send2(a, g, room);
+    o.start(t0);
+    o.stop(t0 + dur + 0.05);
+    peak = Math.max(peak, Math.min(1, vol));
+  }
+  const dist = (p) => camera.position.distanceTo(p);
+  // Sound takes its time over a field: a far boom comes late, and dull.
+  const late = (p) => Math.min(1.2, dist(p) / 343);
+  const dull = (p) => clamp(1 - dist(p) / 1500, 0.12, 1);
+  const rr = (lo, hi) => lo + Math.random() * (hi - lo);
+  const sfx = {
+    fire(p) {
+      const v = heard(p), at = late(p), m = dull(p);
+      noise({ at, dur: 0.12, vol: 0.55 * v * m, type: 'highpass', freq: 1400, room: 0.3 });
+      noise({ at, dur: 0.9, vol: 0.85 * v, freq: 2200 * m, freqEnd: 180, room: 0.45 });
+      tone({ at, dur: 0.5, vol: 0.9 * v, freq: 120, freqEnd: 36, room: 0.3 });
+      noise({ at: at + 0.02, dur: 2, vol: 0.4 * v, freq: 190, attack: 0.04, decay: 3, room: 0.7 });
+    },
+    blast(p, R) {
+      const v = heard(p), at = late(p), m = dull(p), big = R / 15;
+      noise({ at, dur: 0.07, vol: 0.5 * v * m, type: 'bandpass', freq: 2600, q: 0.6, room: 0.2 });
+      tone({ at, dur: 0.6 + big * 0.25, vol: Math.min(1, 0.85 * v * (0.7 + big * 0.3)), freq: 85, freqEnd: 26, room: 0.4 });
+      noise({ at, dur: 1.1 + big * 0.4, vol: 0.9 * v, freq: (700 + R * 25) * m, freqEnd: 110, room: 0.55 });
+      noise({ at: at + 0.05, dur: 2.6 + big * 0.6, vol: 0.45 * v, freq: 120, attack: 0.08, decay: 3, room: 0.8 });
+      // Then stones and clods coming down.
+      const n = Math.round(8 + R * 0.6);
+      for (let i = 0; i < n; i++) noise({ at: at + rr(0.45, 2.1), dur: 0.025, vol: rr(0.03, 0.09) * v * m, type: 'bandpass', freq: rr(1800, 4800), q: 2, room: 0.1 });
+    },
+    /** A shell coming down near you: a falling whistle, `dur` seconds to the bang. */
+    whistle(p, dur) {
+      const v = clamp(1 - dist(p) / 650, 0, 1) * 0.16;
+      const a = v >= 0.01 && audio();
+      if (!a) return;
+      const t0 = a.currentTime;
+      for (const [f0, f1, k] of [[1500, 520, 1], [1510, 530, 0.6]]) {
+        const o = a.createOscillator();
+        o.frequency.setValueAtTime(f0, t0);
+        o.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
+        const g = a.createGain();
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(v * k, t0 + dur * 0.85);
+        g.gain.linearRampToValueAtTime(0, t0 + dur);
+        o.connect(g);
+        send2(a, g, 0.2);
+        o.start(t0);
+        o.stop(t0 + dur + 0.05);
+      }
+      noise({ dur, vol: v * 0.5, type: 'bandpass', freq: 2400, freqEnd: 900, q: 3, attack: dur * 0.8, decay: 1, room: 0.1 });
+    },
+    /** A detent on one of the aiming wheels: each wheel its own pitch, every tenth heavier. */
+    tick(key, major) {
+      const f = { bearing: 3000, elevation: 3600, power: 4300 }[key] ?? 3500;
+      noise({ dur: 0.02, vol: 0.2, type: 'bandpass', freq: f * rr(0.95, 1.05), q: 4, room: 0.04 });
+      tone({ dur: 0.03, vol: 0.05, freq: f * 0.55, type: 'triangle', room: 0.02 });
+      if (major) { tone({ dur: 0.07, vol: 0.13, freq: 480, freqEnd: 300, room: 0.05 }); noise({ dur: 0.045, vol: 0.16, freq: 900, room: 0.05 }); }
+    },
+    /** A wheel hitting the end of its travel. */
+    stop() { noise({ dur: 0.09, vol: 0.3, freq: 520, room: 0.05 }); tone({ dur: 0.12, vol: 0.22, freq: 150, freqEnd: 85, room: 0.05 }); },
+    latch() { noise({ dur: 0.03, vol: 0.25, type: 'bandpass', freq: 2100, q: 2 }); noise({ at: 0.04, dur: 0.04, vol: 0.22, type: 'bandpass', freq: 1300, q: 2 }); tone({ at: 0.04, dur: 0.06, vol: 0.08, freq: 330 }); },
+    chime() { tone({ dur: 0.7, vol: 0.12, freq: 880, room: 0.5 }); tone({ at: 0.13, dur: 0.9, vol: 0.1, freq: 1320, room: 0.5 }); },
+    warpOut(p) { const v = heard(p); tone({ dur: 0.5, vol: 0.14 * v, freq: 260, freqEnd: 1900, room: 0.4 }); noise({ dur: 0.5, vol: 0.18 * v, type: 'bandpass', freq: 700, freqEnd: 6500, q: 1.5, attack: 0.2, decay: 2, room: 0.4 }); },
+    warpIn(p) { const v = heard(p); tone({ dur: 0.45, vol: 0.14 * v, freq: 1900, freqEnd: 380, room: 0.4 }); tone({ at: 0.3, dur: 0.35, vol: 0.4 * v, freq: 95, freqEnd: 45, room: 0.3 }); noise({ at: 0.3, dur: 0.6, vol: 0.25 * v, freq: 600, freqEnd: 150, room: 0.4 }); },
+  };
+  // Wind over the field, louder the harder it blows.
+  function startWind() {
+    const a = actx;
+    const src = a.createBufferSource();
+    src.buffer = noiseBuf;
+    src.loop = true;
+    const f = a.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 380;
+    windGain = a.createGain();
+    windGain.gain.value = 0;
+    // Gusts: a slow wobble on the level.
+    const lfo = a.createOscillator(), depth = a.createGain();
+    lfo.frequency.value = 0.13;
+    depth.gain.value = 0.012;
+    lfo.connect(depth).connect(windGain.gain);
+    src.connect(f).connect(windGain).connect(out);
+    src.start();
+    lfo.start();
+    setWind();
+  }
+  function setWind() {
+    if (!windGain || !game?.wind) return;
+    const w = Math.hypot(game.wind.x, game.wind.z) / S.MAX_WIND;
+    windGain.gain.setTargetAtTime(game.phase === 'play' ? 0.015 + w * 0.05 : 0.01, actx.currentTime, 1.5);
+  }
 
   // ---------- a shot in flight ----------
   const shots = [];          // queued 'shot' messages
@@ -772,6 +928,142 @@ export function mount(container, ctx) {
       q.sp.material.opacity = q.op * Math.min(1, q.age / (q.fadeIn * q.life + 1e-3)) * (1 - f) ** 1.4;
       q.sp.material.rotation += q.spin * dt;
     }
+  }
+
+  // ---------- relocating: pick a spot, the gun goes there ----------
+  let picking = false;
+  const canMove = () => myTurn() && !game.moved && (game.players[mine()]?.moves ?? S.MOVES) > 0;
+  const pickRing = new THREE.LineLoop(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x8fe3ff, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const pickMark = new THREE.Group();
+  const pickMat = new THREE.MeshBasicMaterial({ color: 0x8fe3ff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  pickMark.add(new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 70, 10, 1, true).translate(0, 35, 0), pickMat));
+  pickMark.add(new THREE.Mesh(new THREE.RingGeometry(5.5, 7.5, 40).rotateX(-Math.PI / 2).translate(0, 0.6, 0), pickMat));
+  pickRing.visible = pickMark.visible = false;
+  scene.add(pickRing, pickMark);
+  const raycaster = new THREE.Raycaster();
+  /** Where the pointer meets the ground: march along the ray over the heightmap, then home in. */
+  function groundHit(e) {
+    if (!H) return null;
+    const r = renderer.domElement.getBoundingClientRect();
+    raycaster.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+    const o = raycaster.ray.origin, d = raycaster.ray.direction;
+    const below = (t) => o.y + d.y * t <= S.heightAt(H, o.x + d.x * t, o.z + d.z * t);
+    for (let t = 0, prev = 0; t < 5000; prev = t, t += 3) {
+      if (!below(t)) continue;
+      let a = prev, b = t;
+      for (let k = 0; k < 14; k++) { const m = (a + b) / 2; if (below(m)) b = m; else a = m; }
+      return V().set(o.x + d.x * b, 0, o.z + d.z * b);
+    }
+    return null;
+  }
+  function togglePick() { if (picking) endPick(); else startPick(); }
+  function startPick() {
+    if (!canMove() || !tanks[mine()]) return;
+    picking = true;
+    const c = tanks[mine()].group.position, pts = [];
+    for (let k = 0; k < 160; k++) {
+      const a = (k / 160) * Math.PI * 2, x = c.x + Math.cos(a) * S.MOVE_RANGE, z = c.z + Math.sin(a) * S.MOVE_RANGE;
+      pts.push(new THREE.Vector3(x, S.heightAt(H, x, z) + 1.5, z));
+    }
+    pickRing.geometry.dispose();
+    pickRing.geometry = new THREE.BufferGeometry().setFromPoints(pts);
+    pickRing.visible = true;
+    camMode = 'pick';
+    sfx.latch();
+    pickEl.classList.add('on');
+    pickEl.classList.remove('bad');
+    pickEl.textContent = `📍 Click where to move it (${S.MOVE_RANGE} m at most) · Esc to cancel`;
+    renderAimPanel();
+  }
+  function endPick() {
+    picking = false;
+    pickRing.visible = pickMark.visible = false;
+    pickEl.classList.remove('on');
+    if (camMode === 'pick' || camMode === 'free') camMode = 'aim';
+    renderAimPanel();
+  }
+  function hoverPick(e) {
+    const p = groundHit(e);
+    pickMark.visible = !!p;
+    if (!p) return;
+    const why = S.moveProblem(game.players, mine(), p.x, p.z);
+    pickMark.position.set(p.x, S.heightAt(H, p.x, p.z), p.z);
+    pickMat.color.set(why ? 0xff6a50 : 0x8fe3ff);
+    pickEl.classList.toggle('bad', !!why);
+    pickEl.textContent = why ? `📍 ${why}` : `📍 Move here (${Math.round(Math.hypot(p.x - tanks[mine()].group.position.x, p.z - tanks[mine()].group.position.z))} m) · Esc to cancel`;
+  }
+  function placePick(e) {
+    const p = groundHit(e);
+    if (!p || !canMove()) return;
+    const why = S.moveProblem(game.players, mine(), p.x, p.z);
+    if (why) { sfx.stop(); hoverPick(e); return; }
+    send({ t: 'move', x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10 });
+    endPick();
+  }
+  /** The gun vanishing in a column of light where it was, and drawing itself up where it went. */
+  function warp(k, from, to) {
+    const a = V().set(from.x, from.y, from.z), b = V().set(to.x, to.y, to.z);
+    const burst = (p, up) => {
+      emit({ p: p.clone().add(V().set(0, 2, 0)), s0: 4, s1: 16, life: 0.35, c0: 0xe8fbff, c1: 0x5ac8ff, add: true, fadeIn: 0 });
+      for (let i = 0; i < 26; i++) {
+        const ang = Math.random() * Math.PI * 2, r = rnd(0.5, 3.5);
+        emit({ p: p.clone().add(V().set(Math.cos(ang) * r, rnd(0, 3), Math.sin(ang) * r)), v: V().set(Math.cos(ang) * (up ? 1.5 : -2), up ? rnd(8, 22) : rnd(2, 8), Math.sin(ang) * (up ? 1.5 : -2)), drag: 1.2, s0: rnd(0.6, 1.4), s1: 0.2, life: rnd(0.7, 1.3), c0: 0xd8f6ff, c1: 0x3aa0ff, add: true, delay: up ? 0 : 0.3 });
+      }
+    };
+    burst(a, true);
+    sfx.warpOut(a);
+    burst(b, false);
+    setTimeout(() => sfx.warpIn(b), 300);
+    if (k === mine()) jolt(b, 3);
+  }
+
+  // ---------- the guide: the first few metres of the shell's path, while you aim ----------
+  const GN = 40, BEADS = 10;
+  const guideGeo = new THREE.BufferGeometry();
+  guideGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(GN * 3), 3));
+  guideGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(GN * 3), 3));
+  guideGeo.setAttribute('lineDistance', new THREE.BufferAttribute(new Float32Array(GN), 1));
+  const guide = new THREE.Line(guideGeo, new THREE.LineDashedMaterial({ vertexColors: true, dashSize: 1.3, gapSize: 0.9, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const beadGeo = new THREE.BufferGeometry();
+  beadGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(BEADS * 3), 3));
+  beadGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(BEADS * 3), 3));
+  const beads = new THREE.Points(beadGeo, new THREE.PointsMaterial({ size: 1.1, map: puffTex, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  guide.frustumCulled = beads.frustumCulled = false;
+  guide.visible = beads.visible = false;
+  scene.add(guide, beads);
+  function stepGuide(now) {
+    const i = mine(), t = tanks[i];
+    const show = !!t && myTurn() && !picking && game.players[i]?.alive;
+    guide.visible = beads.visible = show;
+    if (!show) return;
+    // From the muzzle as the barrel stands now, at the power and shell chosen, in this wind.
+    const g = t.group.position, b = t.aim.bearing, e = t.aim.elevation;
+    const m = S.muzzleOf({ x: g.x, y: g.y, z: g.z }, b, e), dir = S.aimDir(b, e);
+    const W = S.WEAPONS[aim.weapon] ?? S.WEAPONS.shell;
+    const sp = S.MAX_SPEED * (aim.power / 100) * (W.speed ?? 1), acc = S.shellAccel(aim.weapon, game.wind);
+    const T = S.GUIDE / sp;
+    const at = (u, arr, k) => {
+      const tt = u * T;
+      arr[k * 3] = m.x + dir.x * sp * tt + 0.5 * acc.x * tt * tt;
+      arr[k * 3 + 1] = m.y + dir.y * sp * tt + 0.5 * acc.y * tt * tt;
+      arr[k * 3 + 2] = m.z + dir.z * sp * tt + 0.5 * acc.z * tt * tt;
+    };
+    const pulse = 0.75 + 0.25 * Math.sin(now / 260);
+    const P = guideGeo.attributes.position.array, C = guideGeo.attributes.color.array, L = guideGeo.attributes.lineDistance.array;
+    for (let k = 0; k < GN; k++) {
+      const u = k / (GN - 1), f = (1 - u) ** 1.6 * pulse;
+      at(u, P, k);
+      C.set([0.55 * f, 0.9 * f, 1.0 * f], k * 3);
+      L[k] = u * S.GUIDE - now / 1000 * 7;   // the dashes flow outward
+    }
+    guideGeo.attributes.position.needsUpdate = guideGeo.attributes.color.needsUpdate = guideGeo.attributes.lineDistance.needsUpdate = true;
+    const BP = beadGeo.attributes.position.array, BC = beadGeo.attributes.color.array, ph = (now / 1000) * 0.8;
+    for (let k = 0; k < BEADS; k++) {
+      const u = mod((k + ph) / BEADS, 1), f = (1 - u) ** 1.4 * Math.min(1, u * 8);
+      at(u, BP, k);
+      BC.set([0.6 * f, 0.95 * f, 1.0 * f], k * 3);
+    }
+    beadGeo.attributes.position.needsUpdate = beadGeo.attributes.color.needsUpdate = true;
   }
 
   // ---------- debris: chunks of the ground thrown out of a crater ----------
@@ -875,7 +1167,7 @@ export function mount(container, ctx) {
     muzzleBlast(muzzle, d, t?.group.position);
     if (t) t.kick = 0.9;
     jolt(muzzle, 4);
-    boom(heard(shotFocus) * 0.7, 0.45, 900);
+    sfx.fire(muzzle);
   }
 
   /**
@@ -1009,6 +1301,12 @@ export function mount(container, ctx) {
         }
       }
       if (live && !lead) f.vel.copy(vel);
+      // The whistle of a shell coming down, heard near where it lands.
+      if (live && !s.whistled && vel.y < 0 && s.t1 - f.t < 1.6) {
+        s.whistled = true;
+        const n = s.path.length - 4;
+        if (!f.whistles) { f.whistles = 1; sfx.whistle(new THREE.Vector3(s.path[n + 1], s.path[n + 2], s.path[n + 3]), s.t1 - f.t); }
+      }
       // The trail: the path's points so far, then where the shell is now.
       let n = 0;
       for (let i = 0; i < s.path.length / 4 && s.path[i * 4] <= tt; i++) { s.pts.set([s.path[i * 4 + 1], s.path[i * 4 + 2], s.path[i * 4 + 3]], n * 3); n++; }
@@ -1026,7 +1324,7 @@ export function mount(container, ctx) {
       const W = S.WEAPONS[f.msg.weapon] ?? S.WEAPONS.shell;
       const p = new THREE.Vector3(b.x, b.y, b.z);
       explode(p, W.radius);
-      boom(heard(p), 0.9 + W.radius / 30, 260 + W.radius * 6);
+      sfx.blast(p, W.radius);
       addCrater([b.x, b.z, Math.round(W.radius * 8) / 10, W.crater]);
       if (!lead) shotFocus.copy(p);
       // Settle any gun on the ground under it.
@@ -1098,7 +1396,8 @@ export function mount(container, ctx) {
     flightCamEl.classList.toggle('on', !!flying);
     flightCamEl.textContent = `🎥 ${FLIGHT_CAMS.find(([k]) => k === flightCam)[1]} · Tab to change`;
   }
-  root.append(topEl, sideEl, aimEl, camsEl, callEl, flightCamEl, panelEl);
+  const pickEl = h('button', { class: 'art-flightcam', onclick: () => { endPick(); root.focus(); } });
+  root.append(topEl, sideEl, aimEl, camsEl, callEl, flightCamEl, pickEl, panelEl);
 
   let turnLeftAt = 0, turnLeft = null;
   function renderTop() {
@@ -1132,21 +1431,222 @@ export function mount(container, ctx) {
         p.kills ? ` · ${p.kills} kill${p.kills > 1 ? 's' : ''}` : ''))));
   }
 
-  const sliders = {};
-  function slider(key, label, min, max, step, fmt) {
-    const input = h('input', { type: 'range', min, max, step, oninput: (e) => setAim({ [key]: Number(e.target.value) }) });
-    const outEl = h('output');
-    sliders[key] = { input, outEl, fmt };
-    return [h('label', null, label), input, outEl];
+  // ---------- the aiming wheels ----------
+  // Each setting is a knurled thumbwheel with detents. Drag it (the surface follows your hand,
+  // and a flick spins on), scroll it, or press the buttons either side (Shift: ten at a time); the
+  // keys work it too. Every detent clicks.
+  const DIALS = {
+    bearing: { label: 'Bearing', tick: 0.2, lo: 0, hi: 360, wrap: true, int: 3, dec: 1, unit: '°' },
+    elevation: { label: 'Elevation', tick: 0.1, lo: 0, hi: 89, int: 2, dec: 1, unit: '°' },
+    power: { label: 'Power', tick: 0.2, lo: 5, hi: 100, int: 3, dec: 1, unit: '%' },
+  };
+  const PX_PER_TICK = 7;
+  const dials = {};
+  const mod = (a, n) => ((a % n) + n) % n;
+  /** Turn a wheel n detents (negative: down). */
+  function turnDial(key, n, fromKeys = false) {
+    if (!n || !myTurn()) return;
+    const D = DIALS[key], d = dials[key];
+    const from = Math.round(aim[key] / D.tick);
+    let to = from + n, end = false;
+    if (!D.wrap) {
+      const lo = Math.round(D.lo / D.tick), hi = Math.round(D.hi / D.tick);
+      if (to < lo) { to = lo; end = true; }
+      if (to > hi) { to = hi; end = true; }
+    }
+    if (to !== from) {
+      setAim({ [key]: Math.round(to * D.tick * 1000) / 1000 }, fromKeys);
+      // A click a detent, but no faster than the ear can take them; every tenth is heavier.
+      const now = performance.now();
+      let major = false;
+      for (let k = Math.min(from, to) + 1; k <= Math.max(from, to); k++) if (mod(k, 10) === 0) { major = true; break; }
+      if (now - d.clicked > 22 || major) { d.clicked = now; sfx.tick(key, major); }
+    }
+    if (end) { if (!d.atEnd) sfx.stop(); d.atEnd = true; d.spin = 0; } else d.atEnd = false;
+  }
+  /** Press and hold: once, then again and again, faster. */
+  function holdRepeat(btn, fn) {
+    let timer = 0;
+    const stop = () => { clearTimeout(timer); timer = 0; };
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      root.focus();
+      const big = e.shiftKey;
+      fn(big);
+      let k = 0;
+      const again = () => { fn(big); k++; timer = setTimeout(again, Math.max(22, 110 * 0.9 ** k)); };
+      timer = setTimeout(again, 340);
+    });
+    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) btn.addEventListener(ev, stop);
+  }
+  function makeDial(key) {
+    const D = DIALS[key];
+    const cv = h('canvas', { class: 'art-dial', title: `${D.label}: drag, scroll or flick it` });
+    const d = dials[key] = { cv, shown: aim[key], spin: 0, acc: 0, vel: 0, drag: null, clicked: 0, atEnd: false, drawn: '' };
+    cv.addEventListener('pointerdown', (e) => {
+      if (!myTurn()) return;
+      e.preventDefault();
+      root.focus();
+      cv.setPointerCapture(e.pointerId);
+      d.drag = { x: e.clientX, t: performance.now() };
+      d.spin = 0; d.acc = 0; d.vel = 0;
+    });
+    cv.addEventListener('pointermove', (e) => {
+      if (!d.drag) return;
+      const now = performance.now(), dx = e.clientX - d.drag.x, dt = Math.max(1, now - d.drag.t) / 1000;
+      d.drag.x = e.clientX; d.drag.t = now;
+      // Drag left brings the higher numbers under the mark: the wheel follows the hand.
+      const ticks = -dx / PX_PER_TICK;
+      d.vel = d.vel * 0.6 + (ticks / dt) * 0.4;
+      d.acc += ticks;
+      const n = Math.trunc(d.acc);
+      if (n) { d.acc -= n; turnDial(key, n); }
+    });
+    const up = () => {
+      if (!d.drag) return;
+      // A flick spins on, slowing down, clicking as it goes.
+      if (Math.abs(d.vel) > 14 && performance.now() - d.drag.t < 70) d.spin = clamp(d.vel, -500, 500);
+      d.drag = null;
+    };
+    cv.addEventListener('pointerup', up);
+    cv.addEventListener('pointercancel', up);
+    cv.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const dy = e.deltaY || e.deltaX;
+      if (dy) turnDial(key, (dy < 0 ? 1 : -1) * (e.shiftKey ? 10 : 1));
+    }, { passive: false });
+    const btn = (dir, txt) => { const b = h('button', { class: 'art-knob', title: `${dir < 0 ? 'Down' : 'Up'} a notch (Shift: ten)` }, txt); holdRepeat(b, (big) => turnDial(key, dir * (big ? 10 : 1))); return b; };
+    return h('div', { class: 'art-dialrow' }, h('label', null, D.label), btn(-1, '‹'), cv, btn(1, '›'));
+  }
+  function stepDials(dt) {
+    for (const [key, d] of Object.entries(dials)) {
+      if (d.spin) {
+        d.spin *= Math.exp(-dt * 2.6);
+        d.acc += d.spin * dt;
+        const n = Math.trunc(d.acc);
+        if (n) { d.acc -= n; turnDial(key, n); }
+        if (Math.abs(d.spin) < 3) d.spin = 0;
+      }
+      // The drum and the counter run to the value, quick but not instant.
+      const D = DIALS[key];
+      let diff = aim[key] - d.shown;
+      if (D.wrap) diff = mod(diff + 180, 360) - 180;
+      d.shown = Math.abs(diff) < 1e-4 ? aim[key] : d.shown + diff * (1 - Math.exp(-dt * 24));
+      if (D.wrap) d.shown = mod(d.shown, 360);
+      const key2 = `${d.shown.toFixed(4)}|${myTurn()}`;
+      if (key2 !== d.drawn && root.offsetParent !== null) { d.drawn = key2; drawDial(key); }
+    }
+  }
+  const DW = 236, DH = 40, DRUM = 156;
+  function drawDial(key) {
+    const D = DIALS[key], d = dials[key], cv = d.cv;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (cv.width !== DW * dpr) { cv.width = DW * dpr; cv.height = DH * dpr; cv.style.width = `${DW}px`; cv.style.height = `${DH}px`; }
+    const g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, DW, DH);
+    const on = myTurn();
+    // The housing, and the drum showing through its window.
+    g.fillStyle = '#0c0b09';
+    g.beginPath(); g.roundRect(0, 0, DRUM, DH, 6); g.fill();
+    const x0 = 3, x1 = DRUM - 3, y0 = 3, y1 = DH - 3, cx = (x0 + x1) / 2, cy = DH / 2, R = (x1 - x0) / 2;
+    g.save();
+    g.beginPath(); g.roundRect(x0, y0, x1 - x0, y1 - y0, 4); g.clip();
+    const metal = g.createLinearGradient(0, y0, 0, y1);
+    metal.addColorStop(0, on ? '#6d6853' : '#4a473b'); metal.addColorStop(0.45, on ? '#b8b096' : '#77725f'); metal.addColorStop(1, on ? '#4b4738' : '#34322a');
+    g.fillStyle = metal;
+    g.fillRect(x0, y0, x1 - x0, y1 - y0);
+    // Ribs and figures, on a cylinder: bunched up and dimmer towards the edges.
+    const A = 0.085, u = d.shown / D.tick;
+    const lo = Math.round(D.lo / D.tick), hi = Math.round(D.hi / D.tick);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    for (let n = Math.ceil(u - Math.PI / 2 / A); n <= Math.floor(u + Math.PI / 2 / A); n++) {
+      const th = (n - u) * A, c = Math.cos(th), x = cx + R * Math.sin(th);
+      const out = !D.wrap && (n < lo || n > hi);
+      const major = mod(n, 10) === 0, mid = mod(n, 5) === 0;
+      const len = major ? 9 : mid ? 7 : 4.5;
+      for (const [dx, col, w] of [[0, `rgba(10,8,4,${0.85 * c})`, Math.max(0.6, 1.7 * c)], [1.1 * c, `rgba(255,246,220,${0.35 * c})`, Math.max(0.4, 0.9 * c)]]) {
+        g.strokeStyle = col; g.lineWidth = w;
+        g.beginPath();
+        g.moveTo(x + dx, y0); g.lineTo(x + dx, y0 + len);
+        g.moveTo(x + dx, y1 - len); g.lineTo(x + dx, y1);
+        g.stroke();
+      }
+      if (major && c > 0.3 && !out) {
+        const v = D.wrap ? mod(n * D.tick, 360) : n * D.tick;
+        g.save();
+        g.translate(x, cy + 0.5);
+        g.scale(c, 1);
+        g.font = '700 11px ui-monospace, Consolas, monospace';
+        g.fillStyle = `rgba(255,248,228,${0.35 * c})`;
+        g.fillText(String(Math.round(v)), 0.8, 0.8);
+        g.fillStyle = `rgba(18,14,6,${0.92 * c})`;
+        g.fillText(String(Math.round(v)), 0, 0);
+        g.restore();
+      }
+    }
+    // Past the ends of its travel: a dark stop.
+    if (!D.wrap) {
+      for (const [lim, side] of [[lo - 0.5, -1], [hi + 0.5, 1]]) {
+        const th = (lim - u) * A;
+        if (Math.abs(th) >= Math.PI / 2) { if (Math.sign(th) !== side) continue; }
+        const x = Math.abs(th) >= Math.PI / 2 ? (side < 0 ? x0 : x1) : cx + R * Math.sin(th);
+        g.fillStyle = 'rgba(0,0,0,0.55)';
+        if (side < 0) g.fillRect(x0, y0, x - x0, y1 - y0); else g.fillRect(x, y0, x1 - x, y1 - y0);
+      }
+    }
+    // Shade it round, and a glint along the top.
+    const round = g.createLinearGradient(x0, 0, x1, 0);
+    round.addColorStop(0, 'rgba(0,0,0,0.85)'); round.addColorStop(0.22, 'rgba(0,0,0,0.05)'); round.addColorStop(0.5, 'rgba(255,255,255,0.06)'); round.addColorStop(0.78, 'rgba(0,0,0,0.05)'); round.addColorStop(1, 'rgba(0,0,0,0.85)');
+    g.fillStyle = round;
+    g.fillRect(x0, y0, x1 - x0, y1 - y0);
+    g.restore();
+    // The index mark.
+    g.fillStyle = on ? '#ffb43c' : '#7a6a4a';
+    g.beginPath(); g.moveTo(cx - 5, 0); g.lineTo(cx + 5, 0); g.lineTo(cx, 7); g.fill();
+    g.beginPath(); g.moveTo(cx - 5, DH); g.lineTo(cx + 5, DH); g.lineTo(cx, DH - 7); g.fill();
+    g.fillStyle = on ? 'rgba(255,170,50,0.75)' : 'rgba(120,100,70,0.5)';
+    g.fillRect(cx - 0.5, 6, 1, DH - 12);
+    drawCounter(g, DRUM + 7, D, d.shown, on);
+  }
+  /** An odometer: a drum per digit, the last one rolling, each rolling over when the next one down does. */
+  function drawCounter(g, x, D, value, on) {
+    const cw = 12, ch = 24, top = (DH - ch) / 2, places = D.int + D.dec;
+    let u = Math.max(0, value) * 10 ** D.dec;
+    if (D.wrap) u = mod(u, 360 * 10 ** D.dec);
+    g.font = '700 16px ui-monospace, Consolas, monospace';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    let cx = x;
+    for (let i = places - 1; i >= 0; i--) {
+      const P = 10 ** i, lower = mod(u, P), f = lower > P - 1 ? lower - (P - 1) : 0;
+      const dig = Math.floor(u / P + 1e-6) % 10;
+      g.save();
+      g.beginPath(); g.roundRect(cx, top, cw, ch, 2); g.clip();
+      const bg = g.createLinearGradient(0, top, 0, top + ch);
+      bg.addColorStop(0, '#000'); bg.addColorStop(0.5, '#23211c'); bg.addColorStop(1, '#000');
+      g.fillStyle = bg;
+      g.fillRect(cx, top, cw, ch);
+      g.fillStyle = on ? '#f4ead0' : '#a39a86';
+      g.fillText(String(dig), cx + cw / 2, top + ch / 2 + 1 - f * ch);
+      g.fillText(String((dig + 1) % 10), cx + cw / 2, top + ch / 2 + 1 + (1 - f) * ch);
+      g.restore();
+      cx += cw + 1;
+      if (i === D.dec && D.dec) { g.fillStyle = on ? '#ffb43c' : '#7a6a4a'; g.fillRect(cx, top + ch - 5, 2.5, 2.5); cx += 4; }
+    }
+    g.fillStyle = on ? '#cbbb8f' : '#7a7260';
+    g.font = '700 13px system-ui, sans-serif';
+    g.textAlign = 'left';
+    g.fillText(D.unit, cx + 2, top + ch / 2);
   }
   const wpBtns = {};
   const fireBtn = h('button', { class: 'art-fire', onclick: () => fire() }, 'FIRE');
-  const aimBox = h('div', { class: 'art-sl' },
-    slider('bearing', 'Bearing', 0, 359.9, 0.1, (v) => `${v.toFixed(1)}°`),
-    slider('elevation', 'Elevation', 0, 89, 0.1, (v) => `${v.toFixed(1)}°`),
-    slider('power', 'Power', 5, 100, 0.5, (v) => `${v.toFixed(1)}%`));
-  const wpBox = h('div', { class: 'art-wps' }, S.WEAPON_IDS.map((w) => (wpBtns[w] = h('button', { class: 'art-wp', title: S.WEAPONS[w].blurb, onclick: () => { setAim({ weapon: w }); root.focus(); } }))));
+  const aimBox = h('div', { class: 'art-dials' }, makeDial('bearing'), makeDial('elevation'), makeDial('power'));
+  const wpBox = h('div', { class: 'art-wps' }, S.WEAPON_IDS.map((w) => (wpBtns[w] = h('button', { class: 'art-wp', title: S.WEAPONS[w].blurb, onclick: () => { if (aim.weapon !== w) sfx.latch(); setAim({ weapon: w }); root.focus(); } }))));
+  const moveBtn = h('button', { class: 'art-small', title: `Move your gun up to ${S.MOVE_RANGE} m, then fire (R). ${S.MOVES} a game, once a turn.`, onclick: () => togglePick() });
   const sideBtns = h('div', { class: 'art-wps' },
+    moveBtn,
     h('button', { class: 'art-small', title: 'Pass your turn', onclick: () => send({ t: 'skip' }) }, 'Skip turn'),
     h('button', { class: 'art-small', title: 'Give up this game', onclick: () => { if (confirm('Give up this game?')) send({ t: 'concede' }); } }, 'Give up'));
   const waitEl = h('div', { class: 'art-wait' });
@@ -1175,10 +1675,10 @@ export function mount(container, ctx) {
       b.className = `art-wp${aim.weapon === w ? ' on' : ''}`;
       b.replaceChildren(`${W.key} ${W.name}`, h('small', null, left < 0 ? '∞' : `×${left}`));
     }
-    for (const [k, s] of Object.entries(sliders)) {
-      if (document.activeElement !== s.input) s.input.value = String(aim[k]);
-      s.outEl.textContent = s.fmt(aim[k]);
-    }
+    for (const d of Object.values(dials)) d.drawn = '';
+    const left = p.moves ?? S.MOVES;
+    moveBtn.disabled = !canMove();
+    moveBtn.textContent = picking ? 'Cancel move' : `Relocate (${left})`;
     fireBtn.disabled = !mineNow;
     fireBtn.textContent = mineNow ? 'FIRE' : busy() ? '…' : 'WAIT';
     if (!aimEl.contains(aimBox)) aimEl.replaceChildren(wpBox, aimBox, fireBtn, sideBtns);
@@ -1224,6 +1724,7 @@ export function mount(container, ctx) {
   }
   function fire() {
     if (!myTurn()) return;
+    if (picking) endPick();
     const p = game.players[mine()];
     if ((p.ammo?.[aim.weapon] ?? 0) === 0) aim.weapon = 'shell';
     aiming = false;
@@ -1247,6 +1748,7 @@ export function mount(container, ctx) {
       if (afterShot || applied) paintGround();
     }
     syncTanks(true);
+    setWind();
     const i = mine();
     const nowMine = st.phase === 'play' && st.players[st.turn]?.uid === me;
     if (nowMine && !wasMyTurn && st.players[i]?.aim) {
@@ -1254,7 +1756,7 @@ export function mount(container, ctx) {
       Object.assign(aim, st.players[i].aim);
       aiming = false;
       if (!flying) camMode = 'aim';
-      boom(0.15, 0.08, 2400);
+      sfx.chime();
     }
     if (!prev || prev.phase !== st.phase) focusMine();
     renderAll();
@@ -1269,6 +1771,11 @@ export function mount(container, ctx) {
     } else if (op.t === 'shot') {
       if (flying) shots.push(op); else startShot(op);
       renderAll();
+    } else if (op.t === 'moved') {
+      warp(op.k, op.from, op.to);
+      if (busy()) { if (flying) flying.msg.state = op.state; else shots.at(-1).state = op.state; } else applyState(op.state);
+      if (tanks[op.k]) tanks[op.k].appear = -0.35;
+      if (op.k === mine()) camMode = 'aim';
     }
   });
   ctx.onEphemeral((data, from) => {
@@ -1280,7 +1787,8 @@ export function mount(container, ctx) {
   });
 
   // ---------- keys ----------
-  const held = new Set();
+  const held = new Map();     // key -> how long it's been held, and part-detents owed
+  const KEY_DIAL = { ArrowLeft: ['bearing', -1], a: ['bearing', -1], ArrowRight: ['bearing', 1], d: ['bearing', 1], ArrowUp: ['elevation', 1], w: ['elevation', 1], ArrowDown: ['elevation', -1], s: ['elevation', -1], e: ['power', 1], q: ['power', -1] };
   const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName) && e.target.type !== 'range' || e.target?.isContentEditable;
   const visible = () => root.isConnected && root.offsetParent !== null && !document.hidden;
   const onKey = (e) => {
@@ -1291,11 +1799,17 @@ export function mount(container, ctx) {
       // Only take the keys when the activity has the focus, so the rest of the app keeps them.
       if (!root.contains(document.activeElement) && document.activeElement !== document.body) return;
       e.preventDefault();
-      held.add(k);
+      if (!held.has(k)) {
+        held.set(k, { t: 0, acc: 0 });
+        const [key, dir] = KEY_DIAL[k];
+        turnDial(key, dir * (e.shiftKey ? 10 : 1), true);
+      }
       return;
     }
     if (!root.contains(document.activeElement)) return;
     if (k === ' ') { e.preventDefault(); fire(); }
+    else if (k === 'Escape' && picking) { e.preventDefault(); endPick(); }
+    else if (k === 'r') togglePick();
     else if (k === 'Tab' || k === 'f') { e.preventDefault(); cycleFlightCam(e.shiftKey ? -1 : 1); }
     else if (k === 'c') camMode = mine() >= 0 && game?.phase === 'play' ? 'aim' : 'overview';
     else if (k === 'v') camMode = 'overview';
@@ -1310,18 +1824,19 @@ export function mount(container, ctx) {
   const onBlur = () => held.clear();
   window.addEventListener('blur', onBlur);
 
-  function keysAim(dt, fine) {
+  // Held keys: one detent, a pause, then faster and faster (Shift: ten at a time).
+  function keysAim(dt, big) {
     if (!held.size || !myTurn()) return;
-    const f = fine ? 0.12 : 1;
-    const has = (...ks) => ks.some((x) => held.has(x));
-    const patch = {};
-    if (has('ArrowLeft', 'a')) patch.bearing = aim.bearing - 30 * f * dt;
-    if (has('ArrowRight', 'd')) patch.bearing = aim.bearing + 30 * f * dt;
-    if (has('ArrowUp', 'w')) patch.elevation = aim.elevation + 15 * f * dt;
-    if (has('ArrowDown', 's')) patch.elevation = aim.elevation - 15 * f * dt;
-    if (has('e')) patch.power = aim.power + 18 * f * dt;
-    if (has('q')) patch.power = aim.power - 18 * f * dt;
-    if (Object.keys(patch).length) setAim(patch, true);
+    for (const [k, st] of held) {
+      st.t += dt;
+      if (st.t < 0.3) continue;
+      st.acc += (10 + 70 * Math.min(1, (st.t - 0.3) / 1.6)) * dt;
+      const n = Math.floor(st.acc);
+      if (!n) continue;
+      st.acc -= n;
+      const [key, dir] = KEY_DIAL[k];
+      turnDial(key, dir * n * (big ? 10 : 1), true);
+    }
   }
   let shift = false;
   const onShift = (e) => { shift = e.shiftKey; };
@@ -1348,6 +1863,8 @@ export function mount(container, ctx) {
     for (let i = effects.length - 1; i >= 0; i--) if (!effects[i](dt)) effects.splice(i, 1);
     stepParts(dt);
     stepDebris(dt);
+    stepDials(dt);
+    stepGuide(now);
     tanks.forEach((t) => poseTank(t, dt));
     for (const t of tanks) {
       if (t.ring.visible) t.ring.material.opacity = 0.55 + 0.4 * Math.sin(now / 250);

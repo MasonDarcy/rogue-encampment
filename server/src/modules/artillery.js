@@ -298,7 +298,8 @@ function fire(inst, op, user) {
   }
 
   const flight = Math.max(0, ...paths.map((p) => p[p.length - 4] ?? 0));
-  inst.busyUntil = Date.now() + flight * 1000 + 2500;
+  // As long as the pages watch it go off (a big blast longer; see stepShot).
+  inst.busyUntil = Date.now() + flight * 1000 + (W.nuke ? 8100 : W.radius >= 40 ? 3600 : 2500);
   if (!checkOver(inst)) nextTurn(inst);
   saveSoon(inst);
   // From a gun you haven't found you see the shell only coming down, from the top of its arc.

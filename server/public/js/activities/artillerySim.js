@@ -48,27 +48,40 @@ export const FOG = {
 
 // Every gun starts with the Shell; the rest are found by research (one random weapon a turn spent
 // researching, instead of firing), and once found they never run out. Some are much better than
-// others, so a lucky first draw is worth a lot. odds: how likely research is to turn it up,
-// against the others not yet found.
+// others, so a lucky first draw is worth a lot. odds (from the tier): how likely research is to
+// turn it up, against the others not yet found.
 //   split: bursts into that many at the top of its arc (spread: how wide)
-//   speed: muzzle speed against a shell's (and a fast one feels a quarter of the wind)
+//   speed: muzzle speed against a shell's
+//   windK: how much of the wind it feels (1 if not given)
 //   fuse: bursts this high over the ground, or this close to a gun, coming down
 //   bounce: skips off the ground that many times first
 //   seek: steers at the nearest gun within this many metres, coming down
 //   flare: lights up the ground this far round where it lands (fog: surveyed, and guns there seen)
+//   core: full damage anywhere within this many metres (then falling off to the radius)
+//   nuke: goes off as a nuclear blast (the page draws a flash, a shockwave and a mushroom cloud)
+// tier: how strong (and how rare) it is; research turns up a weapon by its tier's odds.
+export const TIERS = [
+  { name: 'Standard', color: '#b9b09a', odds: 0 },
+  { name: 'Common', color: '#9fd8ff', odds: 12 },
+  { name: 'Rare', color: '#7ee08a', odds: 7 },
+  { name: 'Epic', color: '#c88cff', odds: 3.5 },
+  { name: 'Legendary', color: '#ffb43c', odds: 1.2 },
+];
 export const WEAPONS = {
-  shell: { name: 'Shell', radius: 15, damage: 40, crater: 5, odds: 0, blurb: 'The standard round.' },
-  heavy: { name: 'Heavy shell', radius: 28, damage: 70, crater: 11, odds: 10, blurb: 'A big blast and a deep crater.' },
-  cluster: { name: 'Cluster', radius: 11, damage: 24, crater: 3, split: 6, spread: 10, odds: 10, blurb: 'Bursts into 6 bomblets at the top of its arc.' },
-  sniper: { name: 'Rail slug', radius: 5, damage: 85, crater: 2, speed: 1.6, odds: 8, blurb: 'Half again as fast and barely touched by wind. Small blast, huge damage.' },
-  mirv: { name: 'MIRV', radius: 17, damage: 42, crater: 5, split: 3, spread: 24, odds: 6, blurb: 'Splits into three full warheads at the top of its arc, spread wide.' },
-  airburst: { name: 'Airburst', radius: 24, damage: 46, crater: 1, fuse: 9, odds: 9, blurb: 'A proximity fuse: bursts just over the ground, or as it passes a gun. Near misses count.' },
-  skipper: { name: 'Skipper', radius: 16, damage: 48, crater: 4, bounce: 1, odds: 9, blurb: 'Skips off the ground once and goes on, then goes off. For guns behind a crest.' },
-  buster: { name: 'Bunker buster', radius: 10, damage: 95, crater: 16, odds: 6, blurb: 'Tiny blast, near-total damage, a crater like a quarry.' },
-  seeker: { name: 'Seeker', radius: 13, damage: 50, crater: 4, seek: 90, odds: 6, blurb: 'Coming down, it steers itself at the nearest gun within 90 m (it can only turn so hard).' },
-  flare: { name: 'Star shell', radius: 8, damage: 12, crater: 1, flare: 230, odds: 8, blurb: 'Hardly a bang, but it lights up everything within 230 m of where it lands: ground surveyed, guns seen.' },
-  sunburst: { name: 'Sunburst', radius: 62, damage: 100, crater: 20, speed: 0.85, odds: 2, blurb: 'The jackpot. A slow, heavy round and an enormous blast.' },
+  shell: { name: 'Shell', tier: 0, radius: 15, damage: 40, crater: 5, blurb: 'The standard round: a fair blast, a fair crater, pushed about by the wind.' },
+  cluster: { name: 'Cluster', tier: 1, radius: 11, damage: 26, crater: 3, split: 6, spread: 10, blurb: 'Bursts into 6 bomblets at the top of its arc, which land in a scatter round where it was going.' },
+  airburst: { name: 'Airburst', tier: 1, radius: 24, damage: 44, crater: 1, fuse: 9, blurb: 'Proximity fuse: goes off 9 m over the ground, or as it passes a gun. Wide blast, so near misses count; barely a crater.' },
+  skipper: { name: 'Skipper', tier: 1, radius: 16, damage: 48, crater: 4, bounce: 1, blurb: 'Skips off the ground once and carries on, then goes off where it lands again. For guns behind a crest.' },
+  flare: { name: 'Star shell', tier: 1, radius: 8, damage: 12, crater: 1, flare: 230, blurb: 'Hardly a bang, but a star hangs over where it lands and lights everything within 230 m: ground surveyed, guns seen.' },
+  heavy: { name: 'Heavy shell', tier: 2, radius: 30, damage: 70, crater: 12, blurb: 'Twice the blast of a shell, much more damage, and a deep crater.' },
+  sniper: { name: 'Rail slug', tier: 2, radius: 5, damage: 85, crater: 2, speed: 1.6, windK: 0.25, blurb: '1.6 times as fast, a flat path, a quarter of the wind. Tiny blast, so it has to land on them, but it nearly kills.' },
+  buster: { name: 'Bunker buster', tier: 2, radius: 10, damage: 95, crater: 18, blurb: 'Small blast, near-total damage close in, and a crater like a quarry.' },
+  mirv: { name: 'MIRV', tier: 3, radius: 20, damage: 50, crater: 6, split: 3, spread: 24, blurb: 'Splits into three full warheads at the top of its arc, spread wide: three heavy-ish hits at once.' },
+  seeker: { name: 'Seeker', tier: 3, radius: 14, damage: 55, crater: 4, seek: 90, blurb: 'Coming down, it steers itself at the nearest gun within 90 m (it can only turn so hard).' },
+  sunburst: { name: 'Sunburst', tier: 3, radius: 48, damage: 85, crater: 16, speed: 0.85, blurb: 'A slow, heavy round and a huge blast: anywhere near is close enough.' },
+  nuke: { name: 'Nuke', tier: 4, radius: 115, damage: 100, crater: 34, speed: 0.9, core: 40, nuke: true, blurb: 'A tactical nuclear shell. Slow and heavy, but anything within 40 m is gone, it wrecks everything out to 115 m, and it leaves a crater like a lake. Mind your own gun.' },
 };
+for (const W of Object.values(WEAPONS)) W.odds = TIERS[W.tier].odds;
 export const WEAPON_IDS = Object.keys(WEAPONS);
 /** The weapons a gun has: old saved games had the first four, counted. */
 export const arsenalOf = (p) => p?.arsenal ?? ['shell', 'heavy', 'cluster', 'sniper'];
@@ -258,7 +271,7 @@ export function windAt(w, y) {
 
 /** A shell's acceleration in flight at height y: gravity, and the wind there (a rail slug feels a quarter of it). */
 export function shellAccel(weaponId, wind, y = WIND_REF) {
-  const k = WEAPONS[weaponId]?.speed ? 0.25 : 1;
+  const k = WEAPONS[weaponId]?.windK ?? 1;
   const w = windAt(wind, y);
   return { x: w.x * k, y: -G, z: w.z * k };
 }
@@ -379,7 +392,9 @@ export function blastDamage(weaponId, p, tank, direct) {
   if (direct) return W.damage;
   const d = Math.hypot(p.x - tank.x, p.y - (tank.y + 1), p.z - tank.z);
   if (d >= W.radius) return 0;
-  return Math.round(W.damage * (1 - d / W.radius) ** 1.3);
+  const core = W.core ?? 0;
+  if (d <= core) return W.damage;
+  return Math.round(W.damage * (1 - (d - core) / (W.radius - core)) ** 1.3);
 }
 
 /**

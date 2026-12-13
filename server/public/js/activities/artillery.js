@@ -88,6 +88,19 @@ const CSS = `
 .art-wp.on { border-color: #ffd27a; background: #3a2f17; }
 .art-wp:disabled { opacity: .4; cursor: default; }
 .art-wp small { color: #a9a08a; float: right; margin-left: 8px; }
+.art-wp { border-left-width: 4px; }
+.art-wcard { position: absolute; width: 300px; padding: 10px 12px 11px; border-radius: 8px; background: #0b0f14f4; border: 1px solid #4a4436; color: #e8e2d0; font-size: 12px; line-height: 1.4; pointer-events: none; display: none; z-index: 6; box-shadow: 0 6px 18px #000a; }
+.art-wcard.on { display: block; }
+.art-wcard .tier { font-size: 10px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
+.art-wcard b { display: block; font-size: 15px; margin: 1px 0 4px; }
+.art-wcard p { margin: 0 0 8px; color: #cfc6b0; }
+.art-wcard .st { display: grid; grid-template-columns: 54px 1fr 92px; gap: 3px 8px; align-items: center; font-size: 11px; color: #a9a08a; }
+.art-wcard .bar { height: 6px; border-radius: 3px; background: #2a2720; overflow: hidden; }
+.art-wcard .bar i { display: block; height: 100%; border-radius: 3px; }
+.art-wcard .st span:nth-child(3n) { color: #e8e2d0; text-align: right; }
+.art-wcard .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.art-wcard .tags span { padding: 1px 7px; border-radius: 9px; background: #2a2720; color: #ffe9b0; font-size: 11px; }
+.art-flash { position: absolute; inset: 0; background: #fffbe8; pointer-events: none; opacity: 0; z-index: 7; }
 .art-fire { font: inherit; font-weight: 800; font-size: 15px; letter-spacing: .1em; width: 84px; height: 84px; border-radius: 50%; border: 3px solid #1a1712; color: #fff3e6; cursor: pointer; text-shadow: 0 1px 2px #5a1408;
   background: radial-gradient(circle at 38% 32%, #ff8a5a, #d23f1e 55%, #8c2410); box-shadow: 0 0 0 4px #3e3a2e, 0 0 0 5px #0a0a08, 0 5px 0 5px #0a0a08, 0 8px 18px 5px #000a, inset 0 2px 2px #ffb08a; transition: transform .05s; }
 .art-fire:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 0 0 4px #3e3a2e, 0 0 0 5px #0a0a08, 0 2px 0 5px #0a0a08, 0 4px 10px 5px #000a, inset 0 2px 6px #6a1a08; }
@@ -991,9 +1004,15 @@ export function mount(container, ctx) {
         pos.copy(p).addScaledVector(along, -55).add(V().set(0, 22, 0));
         look.copy(p);
     }
+    // A big blast: stand well back, and look up into it.
+    const big = landed ? f.blastR ?? 0 : 0;
+    if (big > 25 && mode !== 'gun') {
+      pos.copy(p).addScaledVector(along, -Math.max(55, big * 3.2)).addScaledVector(across, big * 0.5).add(V().set(0, Math.max(22, big * 0.9), 0));
+      look.copy(p).add(V().set(0, big * 0.75, 0));
+    }
     // Never underground.
     if (H) pos.y = Math.max(pos.y, S.heightAt(Hd, pos.x, pos.z) + 2.5);
-    return { pos, look, snap: mode === 'nose' };
+    return { pos, look, snap: mode === 'nose' && !big };
   }
   function orbitFromCamera(target) {
     cam.target.copy(target);
@@ -1230,6 +1249,15 @@ export function mount(container, ctx) {
       const n = Math.round(8 + R * 0.6);
       for (let i = 0; i < n; i++) noise({ at: at + rr(0.45, 2.1), dur: 0.025, vol: rr(0.03, 0.09) * v * m, type: 'bandpass', freq: rr(1800, 4800), q: 2, room: 0.1 });
     },
+    /** The nuke: on top of the blast, a crack, a roar and a rumble that goes on and on. */
+    nuke(p) {
+      const v = Math.max(0.5, heard(p)), at = late(p);
+      noise({ at, dur: 0.25, vol: 0.8 * v, type: 'highpass', freq: 900, room: 0.6 });
+      tone({ at, dur: 5, vol: 1, freq: 55, freqEnd: 18, room: 0.6 });
+      tone({ at: at + 0.1, dur: 6, vol: 0.7, freq: 38, freqEnd: 14, room: 0.8 });
+      noise({ at, dur: 7, vol: 0.95 * v, freq: 900, freqEnd: 70, room: 0.9, decay: 5 });
+      noise({ at: at + 0.6, dur: 9, vol: 0.6, freq: 140, attack: 1.2, decay: 6, room: 0.9 });
+    },
     /** A shell coming down near you: a falling whistle, `dur` seconds to the bang. */
     whistle(p, dur) {
       const v = clamp(1 - dist(p) / 650, 0, 1) * 0.16;
@@ -1379,6 +1407,8 @@ export function mount(container, ctx) {
     }
   });
   const glowMat = new THREE.SpriteMaterial({ map: puffTex, color: 0xffb050, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: false, transparent: true });
+  // A rarer weapon's tracer burns in its tier's colour, and bigger.
+  const tierGlow = S.TIERS.map((T, i) => (i ? new THREE.SpriteMaterial({ map: puffTex, color: new THREE.Color(T.color), blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: false, transparent: true }) : glowMat));
 
   // ---------- particles: fire, smoke, dust, sparks ----------
   const parts = [];
@@ -1753,7 +1783,7 @@ export function mount(container, ctx) {
     const m = S.muzzleOf({ x: g.x, y: g.y, z: g.z }, b, e), dir = S.aimDir(b, e);
     const W = S.WEAPONS[aim.weapon] ?? S.WEAPONS.shell;
     // The wind at the gun: measured there (fog), or from the forecast.
-    const sw = game.met?.surface ?? S.windAt(game.wind, m.y), wk = W.speed ? 0.25 : 1;
+    const sw = game.met?.surface ?? S.windAt(game.wind, m.y), wk = W.windK ?? 1;
     const sp = S.MAX_SPEED * (aim.power / 100) * (W.speed ?? 1), acc = { x: sw.x * wk, y: -S.G, z: sw.z * wk };
     const T = S.GUIDE / sp;
     const at = (u, arr, k) => {
@@ -1841,20 +1871,22 @@ export function mount(container, ctx) {
     // From a gun I haven't found: no gun to turn, and the shell only from the top of its arc.
     const t = msg.hidden ? null : tanks[shooter];
     if (t && msg.aim) t.want = { bearing: msg.aim.bearing, elevation: msg.aim.elevation };
+    const W = S.WEAPONS[msg.weapon] ?? S.WEAPONS.shell, tier = W.tier ?? 0;
     const shells = msg.paths.map((path) => {
       const mesh = new THREE.Mesh(shellGeo, shellMat);
       mesh.add(new THREE.Mesh(bandGeo, bandMat));
       mesh.visible = false;
+      mesh.scale.setScalar(clamp(0.7 + W.radius / 40, 0.8, 3));
       // The tracer at its base: a fixed size on screen, so it can be followed from far away.
-      const glow = new THREE.Sprite(glowMat);
-      glow.scale.set(0.016, 0.016, 1);
+      const glow = new THREE.Sprite(tierGlow[tier] ?? glowMat);
+      glow.scale.set(0.016 * (1 + tier * 0.3), 0.016 * (1 + tier * 0.3), 1);
       glow.position.y = -0.8;
       mesh.add(glow);
       const trailGeo = new THREE.BufferGeometry();
       const pts = new Float32Array((path.length / 4 + 2) * 3);
       trailGeo.setAttribute('position', new THREE.BufferAttribute(pts, 3));
       trailGeo.setDrawRange(0, 0);
-      const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: 0xfff6d0, transparent: true, opacity: 0.4 }));
+      const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: tier ? new THREE.Color(S.TIERS[tier].color) : 0xfff6d0, transparent: true, opacity: tier ? 0.6 : 0.4 }));
       scene.add(mesh, trail);
       return { path, mesh, trail, pts, n: 0, i: 0, t0: path[0], t1: path[path.length - 4], puffAt: null };
     });
@@ -1934,8 +1966,15 @@ export function mount(container, ctx) {
     }
   }
 
-  /** A shell going off at p, a blast of radius R: flash, fireball, earth and smoke, chunks of ground. */
-  function explode(p, R) {
+  /**
+   * A shell going off at p, a blast of radius R: flash, fireball, earth and smoke, chunks of ground.
+   * Drawn half again as big as the blast that does damage, and bigger still for a rarer weapon.
+   */
+  function explode(p, Rd, W = S.WEAPONS.shell) {
+    // (The nuke draws its own fireball: this is only the earth and smoke under it.)
+    const R = W.nuke ? Rd * 0.9 : Rd * (1.35 + (W.tier ?? 0) * 0.1);
+    if (R >= 22) shockRing(p, R * 2.3, R >= 60 ? 1.1 : 0.6, W.nuke ? 0xfff1c8 : 0xffe2b0);
+    if (W.nuke) nukeBlast(p, Rd);
     const P = (game?.kind && PALETTES[game.kind]) || PALETTES.hills;
     const earth = H ? groundColor(p.x, p.z, new THREE.Color()).lerp(new THREE.Color(...P.dirt), 0.5) : new THREE.Color(0x4a3a28);
     const earthLight = earth.clone().lerp(new THREE.Color(0xd8cdb8), 0.45);
@@ -1980,6 +2019,88 @@ export function mount(container, ctx) {
     }
     throwChunks(p, R, Math.round(clamp(R * 1.6, 10, 50)));
     jolt(p, R);
+  }
+
+  /** A ring of shocked air running out along the ground from p to radius `to` over `dur` seconds. */
+  function shockRing(p, to, dur, color) {
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 64).rotateX(-Math.PI / 2), mat);
+    ring.position.copy(p).add(V().set(0, 1.5, 0));
+    scene.add(ring);
+    let t = 0;
+    effects.push((dt) => {
+      t += dt;
+      const f = Math.min(1, t / dur), r = 2 + (to - 2) * (1 - (1 - f) ** 2.4);
+      ring.scale.set(r, 1, r);
+      mat.opacity = 0.8 * (1 - f) ** 1.5;
+      if (f < 1) return true;
+      scene.remove(ring); ring.geometry.dispose(); mat.dispose();
+      return false;
+    });
+  }
+
+  /** The nuke: a white-out, a fireball that hangs, a column of smoke and a mushroom cap, and a long rumble. */
+  function nukeBlast(p, R) {
+    // The whole screen goes white, then fades.
+    const flash = h('div', { class: 'art-flash' });
+    root.append(flash);
+    let ft = 0;
+    effects.push((dt) => {
+      ft += dt;
+      flash.style.opacity = String(ft < 0.08 ? 1 : Math.max(0, 0.95 * (1 - (ft - 0.08) / 1.6) ** 2));
+      if (ft < 1.7) return true;
+      flash.remove();
+      return false;
+    });
+    // A sun on the ground, lighting everything for seconds.
+    const light = new THREE.PointLight(0xfff0d0, 0, R * 30, 0);
+    light.position.copy(p).add(V().set(0, R * 0.5, 0));
+    scene.add(light);
+    let lt = 0;
+    effects.push((dt) => {
+      lt += dt;
+      light.intensity = 40 * Math.max(0, 1 - lt / 3) ** 2;
+      if (lt < 3) return true;
+      scene.remove(light); light.dispose?.();
+      return false;
+    });
+    // The fireball: white at the heart, burning down to orange, and rising.
+    for (let i = 0; i < 26; i++) {
+      emit({ p: p.clone().add(randDir(0.3).multiplyScalar(R * 0.15)), v: randDir(0.6).multiplyScalar(R * rnd(0.15, 0.35)).add(V().set(0, R * 0.12, 0)), drag: 1.2, rise: 4,
+        s0: R * 0.3, s1: R * rnd(0.6, 0.9), life: rnd(2.2, 3.4), c0: 0xffffff, c1: 0xff5a14, add: true, op: 1, fadeIn: 0 });
+    }
+    // A second shock, a dome of hot air, and dust thrown out across the whole field.
+    shockRing(p, R * 4.5, 2.4, 0xd8c8a8);
+    for (let i = 0; i < 40; i++) {
+      const a = (i / 40) * Math.PI * 2 + Math.random() * 0.15;
+      emit({ p: p.clone().add(V().set(0, 3, 0)), v: V().set(Math.cos(a), 0.02, Math.sin(a)).multiplyScalar(R * rnd(2.6, 3.4)), drag: 1.1, wind: 1, s0: R * 0.15, s1: R * rnd(0.5, 0.7),
+        life: rnd(4, 6), c0: 0xcbb89a, c1: 0x9a8f80, op: 0.55, tex: smokeTex, delay: rnd(0.05, 0.25) });
+    }
+    // The column and the cap. With drag d and no rise, a puff thrown up at v stops v/d up: so each
+    // puff is thrown to where it should hang, and the cap rolls out at the top.
+    const top = R * 1.2, drag = 0.55;
+    for (let i = 0; i < 34; i++) {
+      const hgt = top * (i / 34) ** 0.9;
+      emit({ p: p.clone().add(V().set(rnd(-1, 1) * R * 0.08, R * 0.1, rnd(-1, 1) * R * 0.08)), v: V().set(0, hgt * drag, 0), drag, wind: 0.6, spin: 0.2,
+        s0: R * 0.15, s1: R * rnd(0.32, 0.42) * (1 - 0.3 * (i / 34)), life: rnd(9, 12), c0: i < 12 ? 0xff9a50 : 0x6b5a4a, c1: 0x7d7670, op: 0.9, tex: smokeTex, delay: 0.15 + i * 0.05, fadeIn: 0.04 });
+    }
+    for (let i = 0; i < 30; i++) {
+      const a = (i / 30) * Math.PI * 2, out = R * rnd(0.35, 0.7);
+      emit({ p: p.clone().add(V().set(0, R * 0.2, 0)), v: V().set(Math.cos(a) * out * drag, top * drag * rnd(0.95, 1.1), Math.sin(a) * out * drag), drag, wind: 0.6, spin: 0.25,
+        s0: R * 0.25, s1: R * rnd(0.55, 0.75), life: rnd(10, 13), c0: 0xffb060, c1: 0x857c74, op: 0.92, tex: smokeTex, delay: rnd(0.3, 0.7), fadeIn: 0.03 });
+    }
+    // Fire still glowing inside the cap for a while.
+    for (let i = 0; i < 14; i++) {
+      emit({ p: p.clone().add(V().set(0, R * 0.2, 0)), v: V().set(rnd(-1, 1) * R * 0.25 * drag, top * 0.95 * drag, rnd(-1, 1) * R * 0.25 * drag), drag,
+        s0: R * 0.2, s1: R * 0.45, life: rnd(3.5, 5), c0: 0xffd080, c1: 0xc2410c, add: true, op: 0.8, delay: rnd(0.2, 0.5) });
+    }
+    // The ground keeps shaking.
+    let st = 0;
+    effects.push((dt) => {
+      st += dt;
+      shake = Math.max(shake, 1.4 * Math.max(0, 1 - st / 3.5));
+      return st < 3.5;
+    });
   }
 
   /** A star shell: a white star that hangs over where it landed and sinks, lighting the ground for `R` metres. */
@@ -2073,8 +2194,10 @@ export function mount(container, ctx) {
       b.done = true;
       const W = S.WEAPONS[f.msg.weapon] ?? S.WEAPONS.shell;
       const p = new THREE.Vector3(b.x, b.y, b.z);
-      explode(p, W.radius);
+      explode(p, W.radius, W);
+      f.blastR = Math.max(f.blastR ?? 0, W.nuke ? W.radius : W.radius * 1.4);
       sfx.blast(p, W.radius);
+      if (W.nuke) sfx.nuke(p);
       if (W.flare) starShell(p, W.flare);
       addCrater([b.x, b.z, Math.round(W.radius * 8) / 10, W.crater]);
       if (!lead) shotFocus.copy(p);
@@ -2085,7 +2208,9 @@ export function mount(container, ctx) {
       f.hitsShown = true;
       showCall(f.msg);
     }
-    if (f.t > f.end + 2.4) finishShot();
+    // Long enough to watch it go off (a big one longer, the nuke's cloud longest).
+    const Wf = S.WEAPONS[f.msg.weapon] ?? S.WEAPONS.shell;
+    if (f.t > f.end + (Wf.nuke ? 8 : Wf.radius >= 40 ? 3.5 : 2.4)) finishShot();
   }
 
   function finishShot() {
@@ -2573,6 +2698,41 @@ export function mount(container, ctx) {
   const wpBox = h('div', { class: 'art-wps' });
   let wpKey = '', newWeapon = null;
   const pickWeapon = (w) => { if (aim.weapon !== w) sfx.latch(); setAim({ weapon: w }); root.focus(); };
+  // The weapon card: what a weapon does, its tier, and how it measures up, over its button.
+  const cardEl = h('div', { class: 'art-wcard' });
+  let cardTimer = 0;
+  const TOP = { radius: 115, damage: 100, crater: 34 };
+  function weaponCard(w) {
+    const W = S.WEAPONS[w], T = S.TIERS[W.tier ?? 0];
+    const bar = (label, f, val) => [h('span', null, label), h('span', { class: 'bar' }, h('i', { style: { width: `${Math.round(clamp(f, 0.03, 1) * 100)}%`, background: T.color } })), h('span', null, val)];
+    const n = W.split ?? 1;
+    const tags = [
+      W.split && `Splits into ${W.split}`, W.fuse && 'Proximity fuse', W.bounce && 'Bounces once', W.seek && `Homes in (${W.seek} m)`,
+      W.flare && `Lights ${W.flare} m round`, W.core && `Lethal within ${W.core} m`, W.nuke && 'Nuclear', (W.windK ?? 1) < 1 && `Wind ×${W.windK}`,
+    ].filter(Boolean);
+    cardEl.style.borderColor = T.color;
+    cardEl.replaceChildren(
+      h('div', { class: 'tier', style: { color: T.color } }, T.name),
+      h('b', null, W.name),
+      h('p', null, W.blurb),
+      h('div', { class: 'st' },
+        ...bar('Blast', Math.sqrt(W.radius / TOP.radius), `${W.radius} m${n > 1 ? ` ×${n}` : ''}`),
+        ...bar('Damage', W.damage / TOP.damage, `${W.damage}${n > 1 ? ` ×${n}` : ''}`),
+        ...bar('Crater', Math.sqrt(W.crater / TOP.crater), `${W.crater} m deep`),
+        ...bar('Speed', (W.speed ?? 1) / 1.6, `×${W.speed ?? 1}`)),
+      tags.length ? h('div', { class: 'tags' }, ...tags.map((t) => h('span', null, t))) : null);
+  }
+  function showCard(w, btn, ms = 0) {
+    weaponCard(w);
+    clearTimeout(cardTimer);
+    const r = root.getBoundingClientRect(), b = btn.getBoundingClientRect();
+    cardEl.style.left = `${clamp(b.left - r.left, 8, r.width - 308)}px`;
+    cardEl.style.bottom = `${r.bottom - b.top + 10}px`;
+    cardEl.classList.add('on');
+    if (ms) cardTimer = setTimeout(hideCard, ms);
+  }
+  function hideCard() { clearTimeout(cardTimer); cardEl.classList.remove('on'); }
+  root.append(cardEl);
   const moveBtn = h('button', { class: 'art-small', title: `Move your gun up to ${S.MOVE_RANGE} m, then fire (R). ${S.MOVES} a game, once a turn.`, onclick: () => togglePick() });
   const droneBtn = h('button', { class: 'art-small', title: `Fly a scout drone (G): it maps the ground under it and finds guns. ${S.FOG.DRONES} a game; one drone a turn, and you still fire.`, onclick: () => (drone && !drone.ended ? endDroneFlight(true) : launchDrone()) });
   const wxBtn = h('button', { class: 'art-small', title: `Send up a weather drone (B): the exact winds aloft for ${S.FOG.WEATHER_TURNS} of your turns. ${S.FOG.WEATHER} a game; one drone a turn.`, onclick: () => launchWeather() });
@@ -2607,8 +2767,10 @@ export function mount(container, ctx) {
     if (key !== wpKey) {
       wpKey = key;
       for (const k of Object.keys(wpBtns)) delete wpBtns[k];
-      wpBox.replaceChildren(...arsenal.map((w, i) => (wpBtns[w] = h('button', { class: `art-wp${w === newWeapon ? ' new' : ''}`, title: S.WEAPONS[w].blurb, onclick: () => pickWeapon(w) },
-        `${(i + 1) % 10} ${S.WEAPONS[w].name}`))));
+      wpBox.replaceChildren(...arsenal.map((w, i) => (wpBtns[w] = h('button', {
+        class: `art-wp${w === newWeapon ? ' new' : ''}`, style: { borderLeftColor: S.TIERS[S.WEAPONS[w].tier ?? 0].color }, onclick: () => pickWeapon(w),
+        onmouseenter: (e) => showCard(w, e.currentTarget), onmouseleave: () => hideCard(),
+      }, `${i < 10 ? `${(i + 1) % 10} ` : ''}${S.WEAPONS[w].name}`))));
       wpBox.classList.toggle('grid', arsenal.length > 5);
     }
     for (const w of arsenal) wpBtns[w].classList.toggle('on', aim.weapon === w);
@@ -2755,10 +2917,11 @@ export function mount(container, ctx) {
     } else if (op.t === 'researched') {
       const who = op.state.players[op.k], W = S.WEAPONS[op.weapon];
       if (who?.uid === me) { newWeapon = op.weapon; aim.weapon = op.weapon; }
-      note(who?.uid === me ? `Research: ${W.name}!` : `${nameOf(who?.uid)} researched: ${W.name}`, W.blurb);
+      const T = S.TIERS[W.tier ?? 0];
+      note(h('span', null, who?.uid === me ? 'Research: ' : `${nameOf(who?.uid)} researched: `, h('span', { style: { color: T.color, fontWeight: 700 } }, `${W.name} (${T.name})`), (W.tier ?? 0) >= 3 ? '!' : ''), W.blurb);
       if (busy()) { if (flying) flying.msg.state = op.state; else shots.at(-1).state = op.state; } else applyState(op.state);
       if (tanks[op.k]?.group.visible) labBurst(tanks[op.k]);
-      sfx.research(W.odds <= 3);
+      sfx.research((W.tier ?? 0) >= 3);
     }
   });
   ctx.onEphemeral((data, from) => {
@@ -2803,7 +2966,7 @@ export function mount(container, ctx) {
     else {
       const n = '1234567890'.indexOf(k);
       const w = n >= 0 && mine() >= 0 ? S.arsenalOf(game.players[mine()])[n] : null;
-      if (w && myTurn()) pickWeapon(w);
+      if (w && myTurn()) { pickWeapon(w); if (wpBtns[w]) showCard(w, wpBtns[w], 3000); }
     }
   };
   const onKeyUp = (e) => { held.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key); };

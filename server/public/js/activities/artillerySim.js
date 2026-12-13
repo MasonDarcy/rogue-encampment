@@ -9,14 +9,14 @@
  */
 
 export const FIELD = 1200;
-export const GRID = 129;
+export const GRID = 257;
 export const CELL = FIELD / (GRID - 1);
 export const G = 9.81;
 export const MAX_SPEED = 110;      // m/s at 100% power: about 1.2 km on flat ground at 45°
 export const TANK_HP = 100;
 export const TANK_REACH = 3.6;     // a shell this close to a tank's middle hits it
-export const MUZZLE = 3.2;         // barrel length, from the turret pivot
-export const PIVOT = 2.0;          // turret pivot height above the ground
+export const MUZZLE = 3.6;         // barrel length, from the pivot (the trunnions) to the muzzle
+export const PIVOT = 2.0;          // the barrel's pivot, above the ground
 export const MAX_WIND = 2.4;       // m/s² of sideways push, at most
 export const TURN_SECONDS = 90;
 export const MAX_PLAYERS = 8;
@@ -25,10 +25,10 @@ export const SAMPLE_EVERY = 3;     // path points: every 3 steps (20 a second)
 
 // ammo: how many each tank starts with (-1: no limit).
 export const WEAPONS = {
-  shell: { name: 'Shell', key: '1', radius: 15, damage: 40, crater: 4, ammo: -1, blurb: 'The standard round. As many as you like.' },
-  heavy: { name: 'Heavy shell', key: '2', radius: 28, damage: 70, crater: 9, ammo: 2, blurb: 'A big blast and a deep crater.' },
+  shell: { name: 'Shell', key: '1', radius: 15, damage: 40, crater: 5, ammo: -1, blurb: 'The standard round. As many as you like.' },
+  heavy: { name: 'Heavy shell', key: '2', radius: 28, damage: 70, crater: 11, ammo: 2, blurb: 'A big blast and a deep crater.' },
   cluster: { name: 'Cluster', key: '3', radius: 11, damage: 24, crater: 3, ammo: 2, split: 6, blurb: 'Bursts into 6 bomblets at the top of its arc.' },
-  sniper: { name: 'Rail slug', key: '4', radius: 5, damage: 85, crater: 1.5, ammo: 1, speed: 1.6, blurb: 'Half again as fast and barely touched by wind. Small blast, huge damage.' },
+  sniper: { name: 'Rail slug', key: '4', radius: 5, damage: 85, crater: 2, ammo: 1, speed: 1.6, blurb: 'Half again as fast and barely touched by wind. Small blast, huge damage.' },
 };
 export const WEAPON_IDS = Object.keys(WEAPONS);
 
@@ -108,19 +108,33 @@ export function heightAt(H, x, z) {
   return (a + (b - a) * tx) * (1 - tz) + (c + (d - c) * tx) * tz;
 }
 
-/** Blow a crater: a bowl `depth` deep and `radius` wide at x, z. Returns the grid cells it changed. */
+/**
+ * Blow a crater at x, z: a bowl `depth` deep with a ragged edge about `radius` out, and a lip of
+ * thrown-up earth just outside it. The ragged edge comes from where it is, so the server and
+ * every page cut the same shape. Returns the grid cells it changed, with .cuts: how far each
+ * went down (negative) or up.
+ */
 export function crater(H, x, z, radius, depth) {
-  const changed = [];
-  const ci = (x + FIELD / 2) / CELL, cj = (z + FIELD / 2) / CELL, rc = radius / CELL + 1;
+  const changed = [], cuts = [];
+  const r = rng(((Math.round(x * 10) * 73856093) ^ (Math.round(z * 10) * 19349663)) >>> 0);
+  const waves = [2, 3, 5, 7].map((n, q) => [n, r() * Math.PI * 2, (0.13 / (q + 1)) * (0.6 + r() * 0.8)]);
+  const edge = (a) => 1 + waves.reduce((sum, [n, ph, amp]) => sum + Math.sin(a * n + ph) * amp, 0);
+  const ci = (x + FIELD / 2) / CELL, cj = (z + FIELD / 2) / CELL, rc = (radius * 1.7) / CELL + 1;
   for (let j = Math.max(0, Math.floor(cj - rc)); j <= Math.min(GRID - 1, Math.ceil(cj + rc)); j++) {
     for (let i = Math.max(0, Math.floor(ci - rc)); i <= Math.min(GRID - 1, Math.ceil(ci + rc)); i++) {
-      const d = Math.hypot((i - ci) * CELL, (j - cj) * CELL);
-      if (d >= radius) continue;
+      const dx = (i - ci) * CELL, dz = (j - cj) * CELL;
+      const R = radius * edge(Math.atan2(dz, dx));
+      const d = Math.hypot(dx, dz) / R;
+      if (d >= 1.6) continue;
       const k = j * GRID + i;
-      H[k] = Math.max(-30, H[k] - depth * (1 - (d / radius) ** 2));
+      // Inside: a steep-sided bowl. Outside: a lip that falls away.
+      const cut = d < 1 ? -depth * (1 - d ** 2.6) : depth * 0.22 * Math.sin(((d - 1) / 0.6) * Math.PI) ** 2 * (1.6 - d) / 0.6;
+      H[k] = Math.max(-30, H[k] + cut);
       changed.push(k);
+      cuts.push(cut);
     }
   }
+  changed.cuts = cuts;
   return changed;
 }
 
@@ -165,6 +179,12 @@ export function muzzleOf(tank, bearing, elevation) {
   return { x: tank.x + d.x * MUZZLE, y: tank.y + PIVOT + d.y * MUZZLE, z: tank.z + d.z * MUZZLE };
 }
 
+/** A shell's acceleration in flight: gravity, and the wind's push (a rail slug feels a quarter of it). */
+export function shellAccel(weaponId, wind) {
+  const k = WEAPONS[weaponId]?.speed ? 0.25 : 1;
+  return { x: (wind?.x ?? 0) * k, y: -G, z: (wind?.z ?? 0) * k };
+}
+
 /**
  * Fly a shot. tanks: [{x, y, z, alive}] (the shooter included: its own shell can hit it, but not
  * for the first half second). Returns { paths: [[t, x, y, z, ...]], impacts: [{x, y, z, t, tank}] }:
@@ -176,21 +196,24 @@ export function flyShot(H, tanks, shooter, aim, wind, weaponId, seed) {
   const r = rng(seed);
   const d = aimDir(aim.bearing, aim.elevation);
   const speed = MAX_SPEED * (aim.power / 100) * (W.speed ?? 1);
-  const windK = W.speed ? 0.25 : 1;
+  const acc = shellAccel(weaponId, wind);
   const m = muzzleOf(tanks[shooter], aim.bearing, aim.elevation);
   const shells = [{ p: m, v: { x: d.x * speed, y: d.y * speed, z: d.z * speed }, t: 0, path: [], split: !!W.split }];
   const paths = [], impacts = [];
+  // Times to the millisecond and places to the centimetre: the page flies the shell between
+  // these points on the true arc (see shellAccel), so they have to be exact enough for that.
   const round1 = (v) => Math.round(v * 10) / 10;
-  const note = (s) => s.path.push(round1(s.t), round1(s.p.x), round1(s.p.y), round1(s.p.z));
+  const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000;
+  const note = (s) => s.path.push(r3(s.t), r2(s.p.x), r2(s.p.y), r2(s.p.z));
   while (shells.length) {
     const s = shells.shift();
     note(s);
     let step = 0, done = false;
     while (!done) {
       const prev = { ...s.p }, vy0 = s.v.y;
-      s.v.x += wind.x * windK * DT;
-      s.v.z += wind.z * windK * DT;
-      s.v.y -= G * DT;
+      s.v.x += acc.x * DT;
+      s.v.z += acc.z * DT;
+      s.v.y += acc.y * DT;
       s.p = { x: s.p.x + s.v.x * DT, y: s.p.y + s.v.y * DT, z: s.p.z + s.v.z * DT };
       s.t += DT;
       step++;
@@ -202,7 +225,7 @@ export function flyShot(H, tanks, shooter, aim, wind, weaponId, seed) {
         if (!tk.alive || (k === shooter && s.t < 0.5)) continue;
         if (Math.hypot(s.p.x - tk.x, s.p.y - (tk.y + 1.2), s.p.z - tk.z) < TANK_REACH) {
           note(s);
-          impacts.push({ x: round1(s.p.x), y: round1(s.p.y), z: round1(s.p.z), t: round1(s.t), tank: k });
+          impacts.push({ x: round1(s.p.x), y: round1(s.p.y), z: round1(s.p.z), t: r3(s.t), tank: k });
           done = true;
           break;
         }
@@ -221,7 +244,7 @@ export function flyShot(H, tanks, shooter, aim, wind, weaponId, seed) {
         s.p.y = heightAt(H, s.p.x, s.p.z);
         s.t -= DT * (1 - hi);
         note(s);
-        impacts.push({ x: round1(s.p.x), y: round1(s.p.y), z: round1(s.p.z), t: round1(s.t), tank: -1 });
+        impacts.push({ x: round1(s.p.x), y: round1(s.p.y), z: round1(s.p.z), t: r3(s.t), tank: -1 });
         done = true;
         break;
       }

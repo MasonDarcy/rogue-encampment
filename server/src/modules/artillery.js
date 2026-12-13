@@ -138,6 +138,7 @@ function fire(inst, op, user) {
 
   const H = ground(inst);
   const shooter = d.turn;
+  const wind = { ...d.wind }; // the wind it flew in (the next turn gets its own)
   const { paths, impacts } = flyShot(H, d.players, shooter, aim, d.wind, weapon, (Math.random() * 2 ** 31) >>> 0);
   const W = WEAPONS[weapon];
   const hits = [];
@@ -160,14 +161,14 @@ function fire(inst, op, user) {
     crater(H, ...c);
     d.craters.push(c);
   }
-  // Tanks settle onto the ground that's left.
+  // Guns settle onto the ground that's left.
   for (const p of d.players) p.y = Math.round(heightAt(H, p.x, p.z) * 100) / 100;
 
   const flight = Math.max(0, ...paths.map((p) => p[p.length - 4] ?? 0));
   inst.busyUntil = Date.now() + flight * 1000 + 2500;
   if (!checkOver(inst)) nextTurn(inst);
   saveSoon(inst);
-  toAll(inst, { t: 'shot', by: user.id, shooter, weapon, aim, paths, impacts, hits, state: stateMsg(inst) });
+  toAll(inst, { t: 'shot', by: user.id, shooter, weapon, aim, wind, paths, impacts, hits, state: stateMsg(inst) });
 }
 
 export const artilleryType = {

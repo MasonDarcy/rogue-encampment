@@ -44,7 +44,8 @@ const APP_CSP = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "media-src 'self' blob:",
-  "connect-src 'self' wss: https:",
+  // blob: for the textures inside 3D models (three.js's glTF loader fetches them as blobs).
+  "connect-src 'self' wss: https: blob:",
   // World of Warcraft: the game page comes from the WoW gate on Mason's PC (src/wow.js).
   "frame-src 'self' https://wow.m450n.lol:9447",
   "frame-ancestors 'none'",

@@ -148,7 +148,7 @@ export const ACTIVITY_TYPES = {
   artillery: {
     label: 'Artillery',
     icon: 'artillery',
-    blurb: 'Tanks on a 3D field take turns shelling each other: set bearing, elevation and power, mind the wind, read the spotter\'s call. Four kinds of shell. Last tank standing wins; on your own, a practice target.',
+    blurb: 'Field guns on a 3D field take turns shelling each other: set bearing, elevation and power, mind the wind, read the spotter\'s call. Four kinds of shell. Last gun standing wins; on your own, a practice target.',
     load: () => import('./activities/artillery.js'),
   },
   w40k: {

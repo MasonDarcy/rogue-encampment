@@ -1,1 +1,5 @@
 three.js 0.187.0 (https://threejs.org), MIT licence (LICENSE here), unmodified build/three.module.js and build/three.core.js from the npm package. Used by the Artillery activity.
+
+addons/: GLTFLoader.js, utils/BufferGeometryUtils.js and utils/SkeletonUtils.js from three 0.186.0's
+examples/jsm (same licence), with only the bare 'three' import changed to the relative
+'../../three.module.js' so the browser can load them without an import map.

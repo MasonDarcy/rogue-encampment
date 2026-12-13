@@ -1,21 +1,26 @@
 import * as THREE from '../vendor/three/three.module.js';
+import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
 import { h, toast } from '../util.js';
 import { registerChannel } from '../audioHub.js';
 import { setView } from '../app.js';
 import * as S from './artillerySim.js';
 
 /**
- * Artillery: tanks on a 3D field take turns shelling each other; last one standing wins.
+ * Artillery: field guns on a 3D field take turns shelling each other; last one standing wins.
  *
  * The server keeps the game and flies every shot (server/src/modules/artillery.js, with the
  * shared physics in artillerySim.js); this draws it with three.js (public/js/vendor/three) and
  * lets you aim. The ground comes from the game's seed and the craters so far, so it's the same
- * for everyone without being sent. While you aim, the others see your turret turn (ephemeral
+ * for everyone without being sent. While you aim, the others see your gun turn (ephemeral
  * {t:'aim'}); nothing about aiming is stored until you fire.
  *
  * Keys (with the activity in view, not typing): ←/→ or A/D bearing, ↑/↓ or W/S elevation,
  * Q/E power (hold Shift to go fine), 1-4 weapon, Space fire, C the camera behind your barrel,
- * V the overview. Drag to look around, right-drag (or Shift-drag) to move, wheel to zoom.
+ * V the overview, Tab/F the view while a shell flies. Drag to look around, right-drag (or
+ * Shift-drag) to move, wheel to zoom.
+ *
+ * The guns are two Meshy models (public/models/artillery: the carriage, and the barrel on its
+ * own so it can elevate), drawn as simple shapes until they've loaded or if they can't be.
  */
 
 // Styled here rather than in style.css: style.css is loaded once when the app starts, and this can
@@ -53,6 +58,8 @@ const CSS = `
 .art-small { font: inherit; font-size: 11px; padding: 3px 8px; border-radius: 5px; border: 1px solid #4a4436; background: #1a1712; color: #cfc6b0; cursor: pointer; }
 .art-wait { padding: 8px 4px; font-size: 13px; }
 .art-cams { position: absolute; left: 10px; top: 46px; display: flex; gap: 6px; }
+.art-flightcam { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); font: inherit; font-size: 13px; padding: 6px 14px; border-radius: 16px; border: 1px solid #ffd27a88; background: #0b0f14cc; color: #ffe9b0; cursor: pointer; display: none; }
+.art-flightcam.on { display: block; }
 .art-call { position: absolute; top: 84px; left: 10px; padding: 8px 16px; border-radius: 8px; background: #0b0f14e6; color: #ffe9b0; font-size: 15px; text-align: center; pointer-events: none; opacity: 0; transition: opacity .3s; max-width: calc(100% - 260px); }
 .art-call.on { opacity: 1; }
 .art-call small { display: block; color: #d9cfb8; font-size: 12px; margin-top: 3px; }
@@ -76,14 +83,27 @@ const CSS = `
 const COLORS = ['#e0544b', '#4f9de0', '#6fd06a', '#f0c94f', '#c46fe0', '#47d3c8', '#f08a3c', '#e8e8e8'];
 const TARGET_COLOR = '#b8a27a';
 const PALETTES = {
-  hills: { low: [0.27, 0.48, 0.17], high: [0.5, 0.56, 0.26], rock: [0.47, 0.42, 0.34], sky: 0x9cc4e4, fog: 0xb9d3e6, plain: [0.31, 0.44, 0.21] },
-  highlands: { low: [0.2, 0.4, 0.17], high: [0.46, 0.47, 0.4], rock: [0.4, 0.39, 0.38], snow: [0.93, 0.94, 0.96], sky: 0x8fb3d6, fog: 0xc4d4e4, plain: [0.24, 0.36, 0.19] },
-  mesas: { low: [0.78, 0.53, 0.32], high: [0.72, 0.42, 0.27], rock: [0.58, 0.3, 0.2], sky: 0xe7c9a0, fog: 0xe9cfa8, plain: [0.77, 0.55, 0.34] },
-  dunes: { low: [0.85, 0.72, 0.48], high: [0.9, 0.79, 0.56], rock: [0.74, 0.6, 0.38], sky: 0xf0d9a8, fog: 0xf1dfb4, plain: [0.84, 0.71, 0.47] },
+  hills: { low: [0.27, 0.48, 0.17], high: [0.5, 0.56, 0.26], rock: [0.47, 0.42, 0.34], dirt: [0.3, 0.22, 0.14], sky: 0x9cc4e4, fog: 0xb9d3e6, plain: [0.31, 0.44, 0.21] },
+  highlands: { low: [0.2, 0.4, 0.17], high: [0.46, 0.47, 0.4], rock: [0.4, 0.39, 0.38], dirt: [0.28, 0.23, 0.18], snow: [0.93, 0.94, 0.96], sky: 0x8fb3d6, fog: 0xc4d4e4, plain: [0.24, 0.36, 0.19] },
+  mesas: { low: [0.78, 0.53, 0.32], high: [0.72, 0.42, 0.27], rock: [0.58, 0.3, 0.2], dirt: [0.48, 0.26, 0.15], sky: 0xe7c9a0, fog: 0xe9cfa8, plain: [0.77, 0.55, 0.34] },
+  dunes: { low: [0.85, 0.72, 0.48], high: [0.9, 0.79, 0.56], rock: [0.74, 0.6, 0.38], dirt: [0.6, 0.45, 0.28], sky: 0xf0d9a8, fog: 0xf1dfb4, plain: [0.84, 0.71, 0.47] },
 };
 const rad = (d) => (d * Math.PI) / 180;
 const deg = (r) => (r * 180) / Math.PI;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+// The gun models, loaded once for the page and cloned for every gun.
+let gunModels = null;
+function loadGunModels() {
+  if (!gunModels) {
+    const loader = new GLTFLoader();
+    const get = (name) => loader.loadAsync(`/models/artillery/${name}.glb`).then((g) => g.scene);
+    gunModels = Promise.all([get('carriage'), get('barrel')])
+      .then(([carriage, barrel]) => ({ carriage, barrel }))
+      .catch((e) => { console.warn('artillery: no gun models', e); gunModels = null; return null; });
+  }
+  return gunModels;
+}
 
 function injectCss() {
   if (document.getElementById('art-css')) return;
@@ -118,15 +138,18 @@ export function mount(container, ctx) {
   let groundKey = '';        // seed:kind of the ground drawn
   let applied = 0;           // craters drawn on it
   let range = [0, 1];
-  let scorch = null;
+  let scorch = null, dug = null, lip = null;
   const groundGeo = new THREE.BufferGeometry();
   {
-    const pos = new Float32Array(S.GRID * S.GRID * 3);
+    const pos = new Float32Array(S.GRID * S.GRID * 3), uv = new Float32Array(S.GRID * S.GRID * 2);
     for (let j = 0; j < S.GRID; j++) for (let i = 0; i < S.GRID; i++) {
       const k = j * S.GRID + i;
       pos[k * 3] = -S.FIELD / 2 + i * S.CELL;
       pos[k * 3 + 2] = -S.FIELD / 2 + j * S.CELL;
+      uv[k * 2] = i / (S.GRID - 1);
+      uv[k * 2 + 1] = j / (S.GRID - 1);
     }
+    groundGeo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     const idx = [];
     for (let j = 0; j < S.GRID - 1; j++) for (let i = 0; i < S.GRID - 1; i++) {
       const a = j * S.GRID + i, b = a + 1, c = a + S.GRID, d = c + 1;
@@ -136,7 +159,29 @@ export function mount(container, ctx) {
     groundGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(S.GRID * S.GRID * 3), 3));
     groundGeo.setIndex(idx);
   }
-  const ground = new THREE.Mesh(groundGeo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  // Grain on the ground up close: a tiled speckle over the vertex colours.
+  const grain = (() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const g = c.getContext('2d'), img = g.createImageData(256, 256), r = S.rng(7);
+    for (let k = 0; k < 256 * 256; k++) {
+      const v = 215 + (r() - 0.5) * 36 + (r() < 0.03 ? -30 : 0);
+      img.data.set([v, v, v * 0.97, 255], k * 4);
+    }
+    g.putImageData(img, 0, 0);
+    // Softer blotches on top.
+    for (let q = 0; q < 90; q++) {
+      g.fillStyle = `rgba(${r() < 0.5 ? '255,255,255' : '0,0,0'},${0.012 + r() * 0.025})`;
+      g.beginPath(); g.arc(r() * 256, r() * 256, 4 + r() * 18, 0, Math.PI * 2); g.fill();
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(170, 170);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    return t;
+  })();
+  const ground = new THREE.Mesh(groundGeo, new THREE.MeshLambertMaterial({ vertexColors: true, map: grain }));
   scene.add(ground);
 
   function paintGround() {
@@ -153,6 +198,9 @@ export function mount(container, ctx) {
       const c = [0, 1, 2].map((q) => P.low[q] + (P.high[q] - P.low[q]) * t);
       for (let q = 0; q < 3; q++) c[q] += (P.rock[q] - c[q]) * slope;
       if (P.snow && t > 0.72) { const s = clamp((t - 0.72) / 0.12, 0, 1) * (1 - slope * 0.7); for (let q = 0; q < 3; q++) c[q] += (P.snow[q] - c[q]) * s; }
+      // Torn-up ground: bare soil where a crater went down, thrown earth on its lip.
+      const soil = Math.min(1, dug[k] * 1.6 + lip[k] * 0.55);
+      for (let q = 0; q < 3; q++) c[q] += (P.dirt[q] - c[q]) * soil;
       const dark = 1 - Math.min(0.75, scorch[k]);
       // A little grain, the same everywhere for the same ground.
       const n = 0.94 + (((k * 2654435761) >>> 0) % 1000) / 1000 * 0.12;
@@ -167,6 +215,8 @@ export function mount(container, ctx) {
     for (const v of H) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
     range = [lo, hi];
     scorch = new Float32Array(H.length);
+    dug = new Float32Array(H.length);
+    lip = new Float32Array(H.length);
     applied = 0;
     groundKey = `${game.seed}:${game.kind}`;
     const P = PALETTES[game.kind] ?? PALETTES.hills;
@@ -228,41 +278,67 @@ export function mount(container, ctx) {
     }
     const cells = S.crater(H, c[0], c[1], c[2], c[3]);
     const ci = (c[0] + S.FIELD / 2) / S.CELL, cj = (c[1] + S.FIELD / 2) / S.CELL;
-    for (const k of cells) {
+    cells.forEach((k, n) => {
       const i = k % S.GRID, j = Math.floor(k / S.GRID);
       const d = Math.hypot((i - ci) * S.CELL, (j - cj) * S.CELL) / (c[2] * 1.3);
-      scorch[k] = Math.min(0.8, scorch[k] + Math.max(0, 0.55 * (1 - d)));
-    }
+      scorch[k] = Math.min(0.8, scorch[k] + Math.max(0, 0.45 * (1 - d)));
+      const cut = cells.cuts[n] / (c[3] || 1);
+      if (cut < 0) dug[k] = Math.min(1, dug[k] + Math.min(1, -cut * 3));
+      else lip[k] = Math.min(1, lip[k] + cut * 5);
+    });
     applied += 1;
     if (repaint) paintGround();
   }
 
-  // ---------- tanks ----------
+  // ---------- the guns (tanks[] for short: one per player) ----------
   const tanks = [];         // per player index: { group, yaw, pitch, label, beam, ring, aim (shown), want (target aim) }
   const colorOf = (p, i) => (p.uid === 0 ? TARGET_COLOR : COLORS[i % COLORS.length]);
   const nameOf = (uid) => (uid === 0 ? 'Practice target' : ctx.user(uid)?.displayName ?? 'Someone');
 
   function makeTank(color) {
     const g = new THREE.Group();
-    const paint = new THREE.MeshLambertMaterial({ color });
     const dark = new THREE.MeshLambertMaterial({ color: 0x2a2a28 });
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.1, 4.8), paint);
-    hull.position.y = 0.95;
-    const trackL = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 5.2), dark);
-    trackL.position.set(-1.75, 0.5, 0);
-    const trackR = trackL.clone();
-    trackR.position.x = 1.75;
+    const olive = new THREE.MeshLambertMaterial({ color: 0x5b5a36 });
+    // The whole gun turns to the bearing (a towed gun has no turret): yaw holds the carriage,
+    // pitch the barrel, recoil the barrel again so it can slide back when it fires.
     const yaw = new THREE.Group();
     yaw.position.y = S.PIVOT;
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(1.25, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), paint);
-    dome.position.y = -0.5;
     const pitch = new THREE.Group();
-    const barrelGeo = new THREE.CylinderGeometry(0.17, 0.24, S.MUZZLE, 10).translate(0, S.MUZZLE / 2, 0).rotateX(-Math.PI / 2);
-    const barrel = new THREE.Mesh(barrelGeo, dark);
-    pitch.add(barrel);
-    yaw.add(dome, pitch);
-    g.add(hull, trackL, trackR, yaw);
-    // A pale column of light above each tank, to find it from afar.
+    const recoil = new THREE.Group();
+    pitch.add(recoil);
+    yaw.add(pitch);
+    g.add(yaw);
+    // Simple shapes, until the models are in (and for good if they can't load).
+    const simple = new THREE.Group();
+    const wheelGeo = new THREE.CylinderGeometry(0.95, 0.95, 0.3, 18).rotateZ(Math.PI / 2);
+    for (const x of [-1.45, 1.45]) { const w = new THREE.Mesh(wheelGeo, dark); w.position.set(x, 0.95 - S.PIVOT, 0.2); simple.add(w); }
+    const axle = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.25, 0.25), olive);
+    axle.position.set(0, 0.95 - S.PIVOT, 0.2);
+    const shield = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.5, 0.12), olive);
+    shield.position.set(0, 1.55 - S.PIVOT, -0.4);
+    shield.rotation.x = -0.15;
+    simple.add(axle, shield);
+    for (const sx of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 3.6), olive);
+      leg.position.set(sx * 0.75, 0.55 - S.PIVOT, 2.0);
+      leg.rotation.set(-0.22, sx * 0.2, 0);
+      simple.add(leg);
+    }
+    const simpleBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.26, S.MUZZLE + 1.2, 12).translate(0, (S.MUZZLE - 1.2) / 2, 0).rotateX(-Math.PI / 2), olive);
+    yaw.add(simple);
+    recoil.add(simpleBarrel);
+    // A pennant in the player's colour on a whip aerial at the back of the shield.
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 3.2, 5).translate(0, 1.6, 0), dark);
+    pole.position.set(1.15, 0.2 - S.PIVOT + 1.2, 0.6);
+    const flagGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -0.6, 0), new THREE.Vector3(0, -0.3, 1.1)]);
+    flagGeo.computeVertexNormals();
+    const flag = new THREE.Mesh(flagGeo, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
+    flag.position.y = 3.2;
+    pole.add(flag);
+    yaw.add(pole);
+    const t = { group: g, yaw, pitch, recoil, kick: 0, flag, simple, simpleBarrel, models: null };
+    loadGunModels().then((m) => { if (m) fitModels(t, m); }).catch(() => {});
+    // A pale column of light above each gun, to find it from afar.
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 120, 8, 1, true).translate(0, 64, 0),
       new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.22, depthWrite: false, fog: false }));
     g.add(beam);
@@ -280,7 +356,39 @@ export function mount(container, ctx) {
     label.position.y = 9;
     label.renderOrder = 10;
     g.add(label);
-    return { group: g, yaw, pitch, paint, beam, ring, label, canvas, tex, aim: { bearing: 0, elevation: 30 }, want: { bearing: 0, elevation: 30 }, drawn: '' };
+    return Object.assign(t, { beam, ring, label, canvas, tex, aim: { bearing: 0, elevation: 30 }, want: { bearing: 0, elevation: 30 }, drawn: '' });
+  }
+
+  /**
+   * Swap the simple shapes for the models. The carriage's long axis is +x in its file (wheels
+   * forward, trail legs back), the barrel's too but with the muzzle at -x; both are 0.96 units
+   * long. Here forward is -z, and the barrel's pivot (its trunnions) sits at the yaw group's
+   * origin, S.PIVOT above the ground.
+   */
+  function fitModels(t, m) {
+    if (!tanks.includes(t) && !t.group.parent) return;
+    const CS = S.PIVOT / 0.35;           // the carriage: its ground is at y -0.22, the cradle at 0.13
+    const carriage = m.carriage.clone();
+    carriage.scale.setScalar(CS);
+    carriage.rotation.y = Math.PI / 2;  // +x to -z
+    carriage.position.set(-0.015 * CS, -0.13 * CS, 0.2 * CS);
+    const BS = S.MUZZLE / 0.6;           // the barrel: muzzle at x -0.48, pivot at 0.12
+    const barrel = m.barrel.clone();
+    barrel.scale.setScalar(BS);
+    barrel.rotation.y = -Math.PI / 2;   // -x to -z
+    barrel.position.set(0, 0.005 * BS, -0.12 * BS);
+    t.models = { carriage, barrel, mats: [] };
+    // Each gun its own materials, to tint and to char when it's knocked out.
+    for (const o of [carriage, barrel]) o.traverse((x) => { if (x.isMesh) { x.material = x.material.clone(); t.models.mats.push(x.material); } });
+    t.yaw.remove(t.simple);
+    t.recoil.remove(t.simpleBarrel);
+    t.yaw.add(carriage);
+    t.recoil.add(barrel);
+    tintGun(t);
+  }
+  function tintGun(t) {
+    if (!t.models) return;
+    for (const m of t.models.mats) m.color.set(t.alive === false ? 0x3a3631 : 0xffffff);
   }
 
   function drawLabel(t, name, hp, color, alive) {
@@ -312,14 +420,11 @@ export function mount(container, ctx) {
     ps.forEach((p, i) => {
       if (!tanks[i]) { tanks[i] = makeTank(colorOf(p, i)); scene.add(tanks[i].group); tanks[i].uid = null; }
       const t = tanks[i];
-      if (t.uid !== p.uid) { t.paint.color.set(colorOf(p, i)); t.beam.material.color.set(colorOf(p, i)); t.uid = p.uid; t.drawn = ''; }
+      if (t.uid !== p.uid) { t.flag.material.color.set(colorOf(p, i)); t.beam.material.color.set(colorOf(p, i)); t.uid = p.uid; t.drawn = ''; }
       t.group.position.set(p.x, p.y, p.z);
-      // Face the hull towards the middle of the field.
-      t.group.rotation.y = Math.atan2(p.x, p.z);
-      t.yaw.rotation.y = 0;
       if (fromState && p.aim && !(i === mine() && aiming)) t.want = { bearing: p.aim.bearing, elevation: p.aim.elevation };
-      t.paint.color.set(p.alive ? colorOf(p, i) : '#2b2724');
-      t.alive = p.alive;
+      if (t.alive !== p.alive) { t.alive = p.alive; tintGun(t); t.simpleBarrel.material.color.set(p.alive ? 0x5b5a36 : 0x2b2724); }
+      t.flag.visible = p.alive;
       t.ring.visible = p.alive && game.phase === 'play' && game.turn === i;
       drawLabel(t, nameOf(p.uid), p.hp, colorOf(p, i), p.alive);
     });
@@ -331,9 +436,14 @@ export function mount(container, ctx) {
     const k = Math.min(1, dt * 8);
     t.aim.bearing = (t.aim.bearing + db * k + 360) % 360;
     t.aim.elevation += (t.want.elevation - t.aim.elevation) * k;
-    // The turret is a child of the hull, which is turned to face the middle.
-    t.yaw.rotation.y = -rad(t.aim.bearing) - t.group.rotation.y;
+    t.yaw.rotation.y = -rad(t.aim.bearing);
     t.pitch.rotation.x = rad(t.aim.elevation);
+    // Recoil: the barrel slams back when it fires and runs out again.
+    if (t.kick > 0) {
+      t.kick = Math.max(0, t.kick - dt);
+      const f = t.kick / 0.9;
+      t.recoil.position.z = 1.1 * (f > 0.9 ? (1 - f) / 0.1 : (f / 0.9) ** 2);
+    }
   }
 
   // ---------- my aim ----------
@@ -360,7 +470,96 @@ export function mount(container, ctx) {
   const camWant = { target: new THREE.Vector3(), yaw: 0, pitch: 0.5, dist: 120 };
   let camMode = 'overview';  // aim | tank | overview | free | shot
   let shotFocus = null;      // a Vector3 the shot camera watches
+  // While a shell flies: which view (Tab or F to change, remembered on this computer).
+  const FLIGHT_CAMS = [
+    ['follow', 'Follow'], ['chase', 'Chase'], ['nose', 'On the shell'], ['side', 'From the side'], ['impact', 'At the target'], ['gun', 'From the gun'],
+  ];
+  let flightCam = FLIGHT_CAMS.some(([k]) => k === localStorage.getItem('artillery:flightcam')) ? localStorage.getItem('artillery:flightcam') : 'follow';
+  const shotCam = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
+  function cycleFlightCam(step = 1) {
+    const i = FLIGHT_CAMS.findIndex(([k]) => k === flightCam);
+    flightCam = FLIGHT_CAMS[(i + step + FLIGHT_CAMS.length) % FLIGHT_CAMS.length][0];
+    localStorage.setItem('artillery:flightcam', flightCam);
+    if (flying) camMode = 'shot';
+    renderFlightCam();
+  }
+  const V = () => new THREE.Vector3();
+  const UP = new THREE.Vector3(0, 1, 0);
+  const tmpA = V(), tmpB = V(), tmpC = V();
+  /** Where the flight camera wants to be, and to look, for the shell at p moving at v. */
+  function flightPose(p, v, landed) {
+    const f = flying;
+    const dir = tmpA.copy(v);
+    if (dir.lengthSq() < 1e-6) dir.set(Math.sin(rad(f.msg.aim.bearing)), 0, -Math.cos(rad(f.msg.aim.bearing)));
+    dir.normalize();
+    // Across the line of fire, flat: from where it was fired to where it comes down.
+    const along = tmpB.set(f.end3.x - f.start3.x, 0, f.end3.z - f.start3.z);
+    if (along.lengthSq() < 1) along.set(Math.sin(rad(f.msg.aim.bearing)), 0, -Math.cos(rad(f.msg.aim.bearing)));
+    along.normalize();
+    const across = tmpC.set(-along.z, 0, along.x);
+    const pos = V(), look = V();
+    const mode = landed && flightCam === 'nose' ? 'chase' : flightCam;
+    switch (mode) {
+      case 'chase': {
+        // Behind it on the level and a little above, looking just ahead of it along its path:
+        // the shell sits below the middle of the picture climbing, above it diving.
+        const flat = V().set(dir.x, 0, dir.z);
+        if (flat.lengthSq() < 1e-4) flat.copy(along); else flat.normalize();
+        pos.copy(p).addScaledVector(flat, -26).add(V().set(0, 6, 0));
+        look.copy(p).addScaledVector(dir, 12);
+        if (landed) { pos.copy(p).addScaledVector(along, -45).add(V().set(0, 22, 0)); look.copy(p); }
+        break;
+      }
+      case 'nose':
+        // Riding it: just behind and above, looking down its path. Held exactly, no smoothing.
+        pos.copy(p).addScaledVector(dir, -4.5).add(V().set(0, 1.4, 0));
+        look.copy(p).addScaledVector(dir, 70).lerp(f.end3, 0.12);
+        break;
+      case 'side': {
+        const range = Math.hypot(f.end3.x - f.start3.x, f.end3.z - f.start3.z);
+        const mid = V().addVectors(f.start3, f.end3).multiplyScalar(0.5);
+        pos.copy(mid).addScaledVector(across, clamp(range * 0.42, 60, 480));
+        pos.y = Math.max(f.start3.y, f.end3.y) + clamp(f.apex * 0.45, 10, 260);
+        look.copy(p);
+        break;
+      }
+      case 'impact':
+        pos.copy(f.end3).addScaledVector(along, 55).addScaledVector(across, 22);
+        pos.y = f.end3.y + 18;
+        look.copy(p);
+        break;
+      case 'gun':
+        pos.copy(f.start3).addScaledVector(along, -14).add(V().set(0, 5, 0));
+        look.copy(p);
+        break;
+      default: // follow: behind and above, along the line of fire
+        pos.copy(p).addScaledVector(along, -55).add(V().set(0, 22, 0));
+        look.copy(p);
+    }
+    // Never underground.
+    if (H) pos.y = Math.max(pos.y, S.heightAt(H, pos.x, pos.z) + 2.5);
+    return { pos, look, snap: mode === 'nose' };
+  }
+  function orbitFromCamera(target) {
+    cam.target.copy(target);
+    const d = V().subVectors(camera.position, target);
+    cam.dist = Math.max(8, d.length());
+    cam.pitch = clamp(Math.asin(clamp(d.y / cam.dist, -1, 1)), 0.05, 1.45);
+    cam.yaw = Math.atan2(-d.x, d.z);
+  }
   function placeCamera(dt) {
+    if (camMode === 'shot' && flying && shotFocus) {
+      const { pos, look, snap } = flightPose(shotFocus, flying.vel, !flying.live);
+      const k = snap ? 1 : 1 - Math.exp(-dt * (flightCam === 'chase' ? 12 : 7));
+      shotCam.pos.lerp(pos, k);
+      shotCam.look.lerp(look, snap ? 1 : 1 - Math.exp(-dt * 14));
+      camera.position.copy(shotCam.pos);
+      camera.lookAt(shotCam.look);
+      // Keep the orbit camera where this one is, so leaving the flight view doesn't jump.
+      orbitFromCamera(shotCam.look);
+      shakeCamera(dt);
+      return;
+    }
     const i = mine();
     const t = game?.players?.[game.turn];
     if (camMode === 'aim' && tanks[i]) {
@@ -398,7 +597,19 @@ export function mount(container, ctx) {
     const floor = (H ? S.heightAt(H, camera.position.x, camera.position.z) : 0) + 3;
     if (camera.position.y < floor) camera.position.y = floor;
     camera.lookAt(cam.target);
+    shakeCamera(dt);
   }
+  // A blast shakes the view, more the closer it is; it dies away in about a second.
+  let shake = 0;
+  function shakeCamera(dt) {
+    if (shake < 0.002) return;
+    const a = shake * shake;
+    camera.position.x += (Math.random() - 0.5) * a * 1.6;
+    camera.position.y += (Math.random() - 0.5) * a * 1.6;
+    camera.rotateZ((Math.random() - 0.5) * a * 0.03);
+    shake *= Math.exp(-dt * 3.2);
+  }
+  const jolt = (p, size) => { shake = Math.min(1.4, Math.max(shake, (size * 2.2) / Math.max(15, camera.position.distanceTo(p)))); };
   function focusMine() {
     if (myTurn()) camMode = 'aim';
     else if (game?.phase === 'play') camMode = 'tank';
@@ -484,8 +695,140 @@ export function mount(container, ctx) {
   const effects = [];        // explosions, smoke: { update(dt) -> keep? }
   const busy = () => !!flying || shots.length > 0;
 
-  const shellGeo = new THREE.SphereGeometry(0.55, 10, 8);
-  const shellMat = new THREE.MeshBasicMaterial({ color: 0xfff0b0 });
+  // The shell: a lathed body pointing along +y, turned each frame to where it's going. Drawn
+  // about twice life size so it reads on screen.
+  const shellGeo = new THREE.LatheGeometry([[0, -0.75], [0.17, -0.75], [0.2, -0.66], [0.2, -0.5], [0.185, -0.45], [0.185, 0.12], [0.15, 0.38], [0.09, 0.58], [0.03, 0.72], [0, 0.75]]
+    .map(([r, y]) => new THREE.Vector2(r, y)), 14);
+  const shellMat = new THREE.MeshLambertMaterial({ color: 0x6f6a45, emissive: 0x1a1608 });
+  const bandMat = new THREE.MeshLambertMaterial({ color: 0xb07a3c, emissive: 0x2a1a08 });
+  const bandGeo = new THREE.CylinderGeometry(0.205, 0.205, 0.08, 14).translate(0, -0.55, 0);
+  const softTex = (size, paint) => {
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    paint(c.getContext('2d'), size);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  // A soft round puff (fire, flashes), and a lumpier one for smoke and dust.
+  const puffTex = softTex(64, (g) => {
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  });
+  const smokeTex = softTex(128, (g) => {
+    const r = S.rng(99);
+    for (let q = 0; q < 26; q++) {
+      const a = r() * Math.PI * 2, d = r() * 30, x = 64 + Math.cos(a) * d, y = 64 + Math.sin(a) * d, rr = 18 + r() * 22;
+      const gr = g.createRadialGradient(x, y, 0, x, y, rr);
+      gr.addColorStop(0, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    }
+  });
+  const glowMat = new THREE.SpriteMaterial({ map: puffTex, color: 0xffb050, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: false, transparent: true });
+
+  // ---------- particles: fire, smoke, dust, sparks ----------
+  const parts = [];
+  const rnd = (lo, hi) => lo + Math.random() * (hi - lo);
+  const randDir = (up = 0) => { const v = V().set(Math.random() - 0.5, Math.random() - 0.5 + up, Math.random() - 0.5); return v.lengthSq() < 1e-6 ? v.set(0, 1, 0) : v.normalize(); };
+  /**
+   * One sprite that grows from s0 to s1 metres and fades over `life` seconds, going from colour c0
+   * to c1. v its velocity, slowed by drag, pulled by rise (up) and grav (down), pushed by the wind
+   * times `wind`; add: glowing (fire) rather than solid (smoke).
+   */
+  function emit(o) {
+    const mat = new THREE.SpriteMaterial({
+      map: o.tex ?? puffTex, color: o.c0, transparent: true, depthWrite: false, opacity: 0,
+      blending: o.add ? THREE.AdditiveBlending : THREE.NormalBlending, rotation: Math.random() * Math.PI * 2,
+    });
+    const sp = new THREE.Sprite(mat);
+    sp.position.copy(o.p);
+    sp.scale.setScalar(o.s0);
+    sp.visible = !(o.delay > 0);
+    scene.add(sp);
+    parts.push({
+      sp, v: o.v ? o.v.clone() : V(), age: -(o.delay ?? 0), life: o.life, s0: o.s0, s1: o.s1 ?? o.s0,
+      c0: new THREE.Color(o.c0), c1: new THREE.Color(o.c1 ?? o.c0), op: o.op ?? 1, drag: o.drag ?? 0, rise: o.rise ?? 0,
+      grav: o.grav ?? 0, wind: o.wind ?? 0, spin: (Math.random() - 0.5) * (o.spin ?? 0.8), fadeIn: o.fadeIn ?? 0.06, land: !!o.grav,
+    });
+  }
+  function stepParts(dt) {
+    const wx = game?.wind?.x ?? 0, wz = game?.wind?.z ?? 0;
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const q = parts[i];
+      q.age += dt;
+      if (q.age < 0) continue;
+      const f = q.age / q.life;
+      if (f >= 1) { scene.remove(q.sp); q.sp.material.dispose(); parts.splice(i, 1); continue; }
+      q.sp.visible = true;
+      q.v.multiplyScalar(Math.exp(-q.drag * dt));
+      q.v.y += (q.rise - q.grav) * dt;
+      const P = q.sp.position;
+      P.addScaledVector(q.v, dt);
+      if (q.wind) { P.x += wx * q.wind * dt; P.z += wz * q.wind * dt; }
+      if (q.land && H) { const gy = S.heightAt(H, P.x, P.z) + q.sp.scale.x * 0.3; if (P.y < gy) { P.y = gy; q.v.multiplyScalar(0.3); q.v.y = 0; } }
+      q.sp.scale.setScalar(q.s0 + (q.s1 - q.s0) * (1 - (1 - f) ** 2.2));
+      q.sp.material.color.copy(q.c0).lerp(q.c1, Math.min(1, f * 1.8));
+      q.sp.material.opacity = q.op * Math.min(1, q.age / (q.fadeIn * q.life + 1e-3)) * (1 - f) ** 1.4;
+      q.sp.material.rotation += q.spin * dt;
+    }
+  }
+
+  // ---------- debris: chunks of the ground thrown out of a crater ----------
+  const chunkGeo = new THREE.DodecahedronGeometry(1, 0);
+  const chunkMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  const debris = [];
+  function groundColor(x, z, out) {
+    const i = clamp(Math.round((x + S.FIELD / 2) / S.CELL), 0, S.GRID - 1), j = clamp(Math.round((z + S.FIELD / 2) / S.CELL), 0, S.GRID - 1);
+    const col = groundGeo.attributes.color, k = j * S.GRID + i;
+    return out.setRGB(col.getX(k), col.getY(k), col.getZ(k));
+  }
+  function throwChunks(p, R, n) {
+    const mesh = new THREE.InstancedMesh(chunkGeo, chunkMat, n);
+    const P = (game?.kind && PALETTES[game.kind]) || PALETTES.hills;
+    const base = groundColor(p.x, p.z, new THREE.Color()), soil = new THREE.Color(...P.dirt), c = new THREE.Color();
+    const list = [];
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, out = rnd(0.25, 0.9) * R, up = rnd(0.7, 1.7) * R;
+      list.push({
+        p: p.clone().add(V().set(Math.cos(a) * R * 0.15, 0.5, Math.sin(a) * R * 0.15)),
+        v: V().set(Math.cos(a) * out, up, Math.sin(a) * out),
+        size: R * rnd(0.018, 0.06) * (Math.random() < 0.15 ? 1.8 : 1),
+        q: new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(0, 6), rnd(0, 6), rnd(0, 6))),
+        spin: new THREE.Quaternion().setFromAxisAngle(randDir(), rnd(4, 12) / 60),
+        rest: false,
+      });
+      mesh.setColorAt(i, c.copy(base).lerp(soil, rnd(0.2, 0.7)).multiplyScalar(rnd(0.85, 1.15)));
+    }
+    mesh.instanceColor.needsUpdate = true;
+    scene.add(mesh);
+    debris.push({ mesh, list, age: 0 });
+  }
+  const tmpM = new THREE.Matrix4(), tmpS = V();
+  function stepDebris(dt) {
+    for (let d = debris.length - 1; d >= 0; d--) {
+      const D = debris[d];
+      D.age += dt;
+      // They lie a few seconds, then sink away.
+      const sink = D.age > 4 ? Math.max(0, 1 - (D.age - 4) / 1.5) : 1;
+      D.list.forEach((c, i) => {
+        if (!c.rest) {
+          c.v.y -= S.G * 1.6 * dt;
+          c.p.addScaledVector(c.v, dt);
+          c.q.multiply(c.spin);
+          const gy = H ? S.heightAt(H, c.p.x, c.p.z) : 0;
+          if (c.p.y < gy + c.size * 0.5) {
+            c.p.y = gy + c.size * 0.5;
+            if (c.v.y < -4) { c.v.y *= -0.3; c.v.x *= 0.5; c.v.z *= 0.5; } else c.rest = true;
+          }
+        }
+        tmpM.compose(c.p, c.q, tmpS.setScalar(c.size * sink));
+        D.mesh.setMatrixAt(i, tmpM);
+      });
+      D.mesh.instanceMatrix.needsUpdate = true;
+      if (D.age > 5.5) { scene.remove(D.mesh); D.mesh.dispose(); debris.splice(d, 1); }
+    }
+  }
 
   function startShot(msg) {
     const shooter = msg.shooter;
@@ -493,105 +836,147 @@ export function mount(container, ctx) {
     if (t) t.want = { bearing: msg.aim.bearing, elevation: msg.aim.elevation };
     const shells = msg.paths.map((path) => {
       const mesh = new THREE.Mesh(shellGeo, shellMat);
+      mesh.add(new THREE.Mesh(bandGeo, bandMat));
       mesh.visible = false;
+      // The tracer at its base: a fixed size on screen, so it can be followed from far away.
+      const glow = new THREE.Sprite(glowMat);
+      glow.scale.set(0.016, 0.016, 1);
+      glow.position.y = -0.8;
+      mesh.add(glow);
       const trailGeo = new THREE.BufferGeometry();
       const pts = new Float32Array((path.length / 4 + 2) * 3);
       trailGeo.setAttribute('position', new THREE.BufferAttribute(pts, 3));
       trailGeo.setDrawRange(0, 0);
-      const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: 0xfff6d0, transparent: true, opacity: 0.75 }));
+      const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: 0xfff6d0, transparent: true, opacity: 0.4 }));
       scene.add(mesh, trail);
-      return { path, mesh, trail, pts, n: 0, t0: path[0], t1: path[path.length - 4] };
+      return { path, mesh, trail, pts, n: 0, i: 0, t0: path[0], t1: path[path.length - 4], puffAt: null };
     });
     const end = Math.max(...shells.map((s) => s.t1), 0);
-    flying = { msg, t: -0.35, shells, end, booms: msg.impacts.map((im) => ({ ...im, done: false })), hitsShown: false };
-    camMode = 'shot';
     const m = msg.paths[0];
+    const lastShell = shells.reduce((a, s) => (s.t1 > a.t1 ? s : a), shells[0]);
+    const lp = lastShell.path, ln = lp.length - 4;
+    let apex = 0;
+    for (const s of shells) for (let i = 2; i < s.path.length; i += 4) apex = Math.max(apex, s.path[i] - m[2]);
+    flying = {
+      msg, t: -0.35, shells, end, booms: msg.impacts.map((im) => ({ ...im, done: false })), hitsShown: false,
+      acc: S.shellAccel(msg.weapon, msg.wind ?? game?.wind),
+      start3: new THREE.Vector3(m[1], m[2], m[3]), end3: new THREE.Vector3(lp[ln + 1], lp[ln + 2], lp[ln + 3]), apex,
+      vel: new THREE.Vector3(), live: true,
+    };
+    if (camMode !== 'free') camMode = 'shot';
     shotFocus = new THREE.Vector3(m[1], m[2], m[3]);
-    cam.yaw = rad(msg.aim.bearing);
-    // Muzzle flash and the report.
-    explode(new THREE.Vector3(m[1], m[2], m[3]), 2.2, 0xffd27a, 0.25);
+    shotCam.pos.copy(camera.position);
+    shotCam.look.copy(shotFocus);
+    renderFlightCam();
+    // The report: muzzle flash, a blast of smoke down the line of fire, dust kicked up round the
+    // gun, and the barrel slamming back.
+    const muzzle = new THREE.Vector3(m[1], m[2], m[3]);
+    const ad = S.aimDir(msg.aim.bearing, msg.aim.elevation), d = new THREE.Vector3(ad.x, ad.y, ad.z);
+    muzzleBlast(muzzle, d, t?.group.position);
+    if (t) t.kick = 0.9;
+    jolt(muzzle, 4);
     boom(heard(shotFocus) * 0.7, 0.45, 900);
   }
 
-  function pointAt(path, t) {
-    const n = path.length / 4;
-    if (t <= path[0]) return [path[1], path[2], path[3]];
-    for (let i = 1; i < n; i++) {
-      if (path[i * 4] >= t) {
-        const a = (i - 1) * 4, b = i * 4, f = (t - path[a]) / ((path[b] - path[a]) || 1);
-        return [path[a + 1] + (path[b + 1] - path[a + 1]) * f, path[a + 2] + (path[b + 2] - path[a + 2]) * f, path[a + 3] + (path[b + 3] - path[a + 3]) * f];
-      }
-    }
-    return [path[(n - 1) * 4 + 1], path[(n - 1) * 4 + 2], path[(n - 1) * 4 + 3]];
+  /**
+   * Where a shell is at time t, and how fast it's going, on the true arc. Between two of the
+   * server's points the acceleration (gravity and wind) is constant, so the arc through them is
+   * exact: p(τ) = p0 + v0·τ + ½·a·τ², with v0 from the two points. s.i remembers the segment.
+   */
+  function motion(s, t, acc, outP, outV) {
+    const path = s.path, n = path.length / 4;
+    if (n < 2 || t <= path[0]) { outP.set(path[1], path[2], path[3]); outV.set(0, 0, 0); return; }
+    while (s.i < n - 2 && path[(s.i + 1) * 4] <= t) s.i++;
+    while (s.i > 0 && path[s.i * 4] > t) s.i--;
+    const a = s.i * 4, b = a + 4;
+    const d = path[b] - path[a];
+    if (d < 1e-6) { outP.set(path[b + 1], path[b + 2], path[b + 3]); return; }
+    const tau = Math.min(d, Math.max(0, t - path[a]));
+    const v0x = (path[b + 1] - path[a + 1]) / d - 0.5 * acc.x * d;
+    const v0y = (path[b + 2] - path[a + 2]) / d - 0.5 * acc.y * d;
+    const v0z = (path[b + 3] - path[a + 3]) / d - 0.5 * acc.z * d;
+    outP.set(path[a + 1] + v0x * tau + 0.5 * acc.x * tau * tau, path[a + 2] + v0y * tau + 0.5 * acc.y * tau * tau, path[a + 3] + v0z * tau + 0.5 * acc.z * tau * tau);
+    outV.set(v0x + acc.x * tau, v0y + acc.y * tau, v0z + acc.z * tau);
   }
 
-  function explode(p, size, color, life = 0.9) {
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 12), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthWrite: false }));
-    mesh.position.copy(p);
-    const light = new THREE.PointLight(color, 3, size * 8);
-    light.position.copy(p).add(new THREE.Vector3(0, size * 0.5, 0));
-    scene.add(mesh, light);
-    // Dirt thrown up.
-    const N = Math.round(clamp(size * 4, 6, 80));
-    const geo = new THREE.BufferGeometry();
-    const pos = new Float32Array(N * 3), vel = [];
-    for (let i = 0; i < N; i++) {
-      pos.set([p.x, p.y, p.z], i * 3);
-      const a = Math.random() * Math.PI * 2, s = size * (0.8 + Math.random() * 1.6);
-      vel.push([Math.cos(a) * s * 0.6, s * (0.8 + Math.random()), Math.sin(a) * s * 0.6]);
+  function muzzleBlast(p, d, base) {
+    emit({ p, s0: 1.5, s1: 6, life: 0.14, c0: 0xfff4c8, c1: 0xffa040, add: true, op: 1 });
+    for (let i = 0; i < 6; i++) {
+      emit({ p: p.clone().addScaledVector(d, i * 0.5), v: d.clone().multiplyScalar(rnd(20, 55)).add(randDir().multiplyScalar(4)), drag: 9, s0: 0.8, s1: rnd(2, 3.5), life: rnd(0.18, 0.3), c0: 0xffe6a0, c1: 0xff5a1a, add: true });
     }
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const dirt = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0x3b2e20, size: Math.max(0.6, size * 0.09), transparent: true, opacity: 1 }));
-    scene.add(dirt);
-    let age = 0;
+    for (let i = 0; i < 10; i++) {
+      emit({ p: p.clone().addScaledVector(d, rnd(0, 2)), v: d.clone().multiplyScalar(rnd(6, 24)).add(randDir(0.3).multiplyScalar(3)), drag: 2.2, rise: 0.8, wind: 2.5, s0: 1.2, s1: rnd(4.5, 7.5), life: rnd(2.2, 3.6), c0: 0xd9d2c4, c1: 0xa8a296, op: 0.55, tex: smokeTex, delay: rnd(0, 0.08) });
+    }
+    if (base && H) {
+      const P = (game?.kind && PALETTES[game.kind]) || PALETTES.hills, dust = new THREE.Color(...P.high).lerp(new THREE.Color(0xd8cdb8), 0.5);
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        emit({ p: V().set(base.x + Math.cos(a) * 2.5, base.y + 0.6, base.z + Math.sin(a) * 2.5), v: V().set(Math.cos(a), 0.15, Math.sin(a)).multiplyScalar(rnd(7, 12)), drag: 2.5, wind: 2, s0: 1.2, s1: rnd(3.5, 5), life: rnd(1.4, 2.2), c0: dust, op: 0.45, tex: smokeTex });
+      }
+    }
+  }
+
+  /** A shell going off at p, a blast of radius R: flash, fireball, earth and smoke, chunks of ground. */
+  function explode(p, R) {
+    const P = (game?.kind && PALETTES[game.kind]) || PALETTES.hills;
+    const earth = H ? groundColor(p.x, p.z, new THREE.Color()).lerp(new THREE.Color(...P.dirt), 0.5) : new THREE.Color(0x4a3a28);
+    const earthLight = earth.clone().lerp(new THREE.Color(0xd8cdb8), 0.45);
+    // The flash, and light on everything round it.
+    emit({ p: p.clone().add(V().set(0, R * 0.15, 0)), s0: R * 0.6, s1: R * 2.4, life: 0.2, c0: 0xfff6d8, c1: 0xffb050, add: true, fadeIn: 0 });
+    const light = new THREE.PointLight(0xffa050, 0, R * 14, 0);
+    light.position.copy(p).add(V().set(0, R * 0.4, 0));
+    scene.add(light);
+    let la = 0;
     effects.push((dt) => {
-      age += dt;
-      const f = age / life;
-      mesh.scale.setScalar(size * (0.3 + 0.9 * Math.min(1, f * 2.2)));
-      mesh.material.opacity = Math.max(0, 0.95 * (1 - f));
-      light.intensity = Math.max(0, 3 * (1 - f * 1.6));
-      const a = geo.attributes.position;
-      for (let i = 0; i < N; i++) {
-        vel[i][1] -= S.G * dt * 1.5;
-        a.setXYZ(i, a.getX(i) + vel[i][0] * dt, Math.max(H ? S.heightAt(H, a.getX(i), a.getZ(i)) : 0, a.getY(i) + vel[i][1] * dt), a.getZ(i) + vel[i][2] * dt);
-      }
-      a.needsUpdate = true;
-      dirt.material.opacity = Math.max(0, 1 - Math.max(0, age - life) / 1.2);
-      if (age > life + 1.2) {
-        scene.remove(mesh, light, dirt);
-        mesh.geometry.dispose(); mesh.material.dispose(); geo.dispose(); dirt.material.dispose(); light.dispose?.();
-        return false;
-      }
-      return true;
+      la += dt;
+      light.intensity = Math.max(0, 6 * (1 - la / 0.45));
+      if (la < 0.45) return true;
+      scene.remove(light); light.dispose?.();
+      return false;
     });
+    // The fireball: hot puffs flung out and slowed by the air, going from yellow to red.
+    const nf = Math.round(8 + R * 0.6);
+    for (let i = 0; i < nf; i++) {
+      emit({ p: p.clone().add(V().set(0, R * 0.1, 0)), v: randDir(0.55).multiplyScalar(R * rnd(0.6, 1.4)), drag: 3.5, rise: 3, s0: R * 0.18, s1: R * rnd(0.45, 0.75), life: rnd(0.5, 0.95), c0: 0xffe9a8, c1: 0xc2410c, add: true, op: 0.95, delay: rnd(0, 0.06) });
+    }
+    // Earth thrown up in a column, which falls back.
+    const nd = Math.round(6 + R * 0.5);
+    for (let i = 0; i < nd; i++) {
+      const v = randDir(2.2).multiplyScalar(R * rnd(0.9, 1.9));
+      v.x *= 0.45; v.z *= 0.45;
+      emit({ p: p.clone(), v, grav: 12, drag: 0.5, s0: R * 0.12, s1: R * rnd(0.3, 0.5), life: rnd(1.2, 1.9), c0: earth, c1: earthLight, op: 0.95, tex: smokeTex, fadeIn: 0.02 });
+    }
+    // Dust rolling out along the ground.
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2 + Math.random() * 0.3;
+      emit({ p: p.clone().add(V().set(0, R * 0.1, 0)), v: V().set(Math.cos(a), 0.05, Math.sin(a)).multiplyScalar(R * rnd(1.3, 2)), drag: 2.6, wind: 2, s0: R * 0.2, s1: R * rnd(0.55, 0.8), life: rnd(1.6, 2.4), c0: earthLight, op: 0.6, tex: smokeTex, delay: 0.05 });
+    }
+    // Smoke, rising and drifting with the wind, long after.
+    const ns = Math.round(5 + R * 0.45);
+    for (let i = 0; i < ns; i++) {
+      emit({ p: p.clone().add(randDir(1).multiplyScalar(R * 0.3)), v: V().set((Math.random() - 0.5) * R * 0.3, R * rnd(0.2, 0.5), (Math.random() - 0.5) * R * 0.3), drag: 0.8, rise: 1.4, wind: 3, s0: R * 0.35, s1: R * rnd(1.1, 1.7), life: rnd(3.5, 5.5), c0: 0x3a332c, c1: 0x8d877e, op: 0.7, tex: smokeTex, delay: rnd(0.12, 0.4), spin: 0.3 });
+    }
+    // Sparks.
+    for (let i = 0; i < 10; i++) {
+      emit({ p: p.clone(), v: randDir(1).multiplyScalar(R * rnd(1.2, 2.4)), grav: 14, s0: R * 0.04, s1: R * 0.02, life: rnd(0.7, 1.3), c0: 0xffe0a0, c1: 0xff4a10, add: true, fadeIn: 0 });
+    }
+    throwChunks(p, R, Math.round(clamp(R * 1.6, 10, 50)));
+    jolt(p, R);
   }
 
+  // A knocked-out gun burns: black smoke and a little fire for a good while.
   function smoke(tankIndex) {
     const t = tanks[tankIndex];
     if (!t) return;
-    const puffs = [];
-    const mat = new THREE.MeshBasicMaterial({ color: 0x2b2a28, transparent: true, opacity: 0.5, depthWrite: false });
     let age = 0, next = 0;
     effects.push((dt) => {
       age += dt;
-      if (age < 25 && age > next) {
-        next = age + 0.25;
-        const m = new THREE.Mesh(new THREE.SphereGeometry(1.2, 8, 6), mat.clone());
-        m.position.copy(t.group.position).add(new THREE.Vector3((Math.random() - 0.5) * 2, 2.5, (Math.random() - 0.5) * 2));
-        m.userData.age = 0;
-        scene.add(m);
-        puffs.push(m);
-      }
-      for (const m of puffs) {
-        m.userData.age += dt;
-        m.position.y += dt * 4;
-        m.position.x += (game?.wind?.x ?? 0) * dt * 2;
-        m.position.z += (game?.wind?.z ?? 0) * dt * 2;
-        m.scale.setScalar(1 + m.userData.age * 1.2);
-        m.material.opacity = Math.max(0, 0.5 - m.userData.age * 0.09);
-      }
-      while (puffs.length && puffs[0].material.opacity <= 0) { const m = puffs.shift(); scene.remove(m); m.geometry.dispose(); m.material.dispose(); }
-      if (age > 32 || !tanks.includes(t)) { for (const m of puffs) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } return false; }
+      if (age > 30 || !tanks.includes(t)) return false;
+      if (age < next) return true;
+      next = age + 0.12;
+      const p = t.group.position.clone().add(V().set(rnd(-1, 1), 1.6, rnd(-1, 1)));
+      emit({ p, v: V().set(0, rnd(3, 6), 0), drag: 0.4, rise: 1.2, wind: 3, s0: 1.4, s1: rnd(6, 10), life: rnd(3, 4.5), c0: 0x1e1b18, c1: 0x57524b, op: 0.65 * Math.min(1, (30 - age) / 8), tex: smokeTex });
+      if (age < 12 && Math.random() < 0.6) emit({ p, v: V().set(0, rnd(2, 4), 0), s0: 0.9, s1: 0.3, life: 0.5, c0: 0xffc060, c1: 0xff4010, add: true });
       return true;
     });
   }
@@ -600,13 +985,30 @@ export function mount(container, ctx) {
     const f = flying;
     f.t += dt;
     let lead = null;
+    const vel = V();
     for (const s of f.shells) {
       const live = f.t >= s.t0 && f.t <= s.t1;
       s.mesh.visible = live;
       if (f.t < s.t0) continue;
       const tt = Math.min(f.t, s.t1);
-      const [x, y, z] = pointAt(s.path, tt);
-      s.mesh.position.set(x, y, z);
+      motion(s, tt, f.acc, s.mesh.position, vel);
+      const { x, y, z } = s.mesh.position;
+      if (live && vel.lengthSq() > 1e-4) {
+        s.mesh.quaternion.setFromUnitVectors(UP, tmpA.copy(vel).normalize());
+        // Its smoke trail: a puff every few metres along the way.
+        const sp = vel.length(), gap = Math.max(2.2, sp * 0.03);
+        if (!s.puffAt) s.puffAt = s.mesh.position.clone();
+        const dist = s.puffAt.distanceTo(s.mesh.position);
+        if (dist >= gap) {
+          const steps = Math.min(6, Math.floor(dist / gap));
+          for (let q = 1; q <= steps; q++) {
+            const at = s.puffAt.clone().lerp(s.mesh.position, q / steps);
+            emit({ p: at, v: randDir().multiplyScalar(0.6), drag: 1, rise: 0.4, wind: 2, s0: 0.7, s1: rnd(2.8, 4.2), life: rnd(1.8, 2.8), c0: 0xf0ece4, c1: 0xc9c4ba, op: 0.42, tex: smokeTex, fadeIn: 0.02 });
+          }
+          s.puffAt.copy(s.mesh.position);
+        }
+      }
+      if (live && !lead) f.vel.copy(vel);
       // The trail: the path's points so far, then where the shell is now.
       let n = 0;
       for (let i = 0; i < s.path.length / 4 && s.path[i * 4] <= tt; i++) { s.pts.set([s.path[i * 4 + 1], s.path[i * 4 + 2], s.path[i * 4 + 3]], n * 3); n++; }
@@ -615,17 +1017,19 @@ export function mount(container, ctx) {
       s.trail.geometry.setDrawRange(0, n + 1);
       if (live && !lead) lead = s.mesh.position;
     }
-    if (lead) shotFocus.lerp(lead, Math.min(1, dt * 8));
+    // The camera watches the shell exactly (its own smoothing is in placeCamera).
+    f.live = !!lead;
+    if (lead) shotFocus.copy(lead);
     for (const b of f.booms) {
       if (b.done || f.t < b.t) continue;
       b.done = true;
       const W = S.WEAPONS[f.msg.weapon] ?? S.WEAPONS.shell;
       const p = new THREE.Vector3(b.x, b.y, b.z);
-      explode(p, W.radius * 0.55, 0xffa040);
+      explode(p, W.radius);
       boom(heard(p), 0.9 + W.radius / 30, 260 + W.radius * 6);
       addCrater([b.x, b.z, Math.round(W.radius * 8) / 10, W.crater]);
       if (!lead) shotFocus.copy(p);
-      // Settle any tank on the ground under it.
+      // Settle any gun on the ground under it.
       for (const t of tanks) t.group.position.y = S.heightAt(H, t.group.position.x, t.group.position.z);
     }
     if (f.t > f.end + 0.1 && !f.hitsShown) {
@@ -639,6 +1043,7 @@ export function mount(container, ctx) {
     const f = flying;
     for (const s of f.shells) { scene.remove(s.mesh, s.trail); s.trail.geometry.dispose(); s.trail.material.dispose(); }
     flying = null;
+    renderFlightCam();
     const before = game;
     applyState(f.msg.state, true);
     // Smoke from those it finished off.
@@ -658,7 +1063,7 @@ export function mount(container, ctx) {
     let line;
     if (!im) line = 'Lost: off the map';
     else {
-      // Against the nearest tank that isn't the shooter's own.
+      // Against the nearest gun that isn't the shooter's own.
       let best = null, bd = Infinity;
       st.players.forEach((p, k) => {
         if (k === msg.shooter || !(game.players[k]?.alive)) return;
@@ -684,11 +1089,16 @@ export function mount(container, ctx) {
   const sideEl = h('div', { class: 'art-side' });
   const aimEl = h('div', { class: 'art-aim' });
   const camsEl = h('div', { class: 'art-cams' },
-    h('button', { class: 'art-small', title: 'Behind your barrel (C)', onclick: () => { camMode = mine() >= 0 && game?.phase === 'play' ? 'aim' : 'overview'; root.focus(); } }, 'My tank'),
-    h('button', { class: 'art-small', title: 'Whoever\'s turn it is', onclick: () => { camMode = 'tank'; root.focus(); } }, 'Their tank'),
+    h('button', { class: 'art-small', title: 'Behind your barrel (C)', onclick: () => { camMode = mine() >= 0 && game?.phase === 'play' ? 'aim' : 'overview'; root.focus(); } }, 'My gun'),
+    h('button', { class: 'art-small', title: 'Whoever\'s turn it is', onclick: () => { camMode = 'tank'; root.focus(); } }, 'Their gun'),
     h('button', { class: 'art-small', title: 'The whole field (V)', onclick: () => { camMode = 'overview'; root.focus(); } }, 'Overview'));
   const panelEl = h('div', { class: 'art-panel' });
-  root.append(topEl, sideEl, aimEl, camsEl, callEl, panelEl);
+  const flightCamEl = h('button', { class: 'art-flightcam', title: 'Change the view while the shell flies (Tab or F)', onclick: () => { cycleFlightCam(); root.focus(); } });
+  function renderFlightCam() {
+    flightCamEl.classList.toggle('on', !!flying);
+    flightCamEl.textContent = `🎥 ${FLIGHT_CAMS.find(([k]) => k === flightCam)[1]} · Tab to change`;
+  }
+  root.append(topEl, sideEl, aimEl, camsEl, callEl, flightCamEl, panelEl);
 
   let turnLeftAt = 0, turnLeft = null;
   function renderTop() {
@@ -796,11 +1206,11 @@ export function mount(container, ctx) {
     }
     panelEl.replaceChildren(h('div', { class: 'art-card' },
       h('h2', null, 'Artillery'),
-      h('p', null, 'Take turns shelling each other across a 3D field. Set the bearing, elevation and power, mind the wind, and fire; the spotter tells you how far off you were. Last tank standing wins. On your own you get a practice target.'),
+      h('p', null, 'Take turns shelling each other across a 3D field. Set the bearing, elevation and power, mind the wind, and fire; the spotter tells you how far off you were. Last gun standing wins. On your own you get a practice target.'),
       h('div', { class: 'art-roster' }, joined.length ? joined.map((p, i) => h('div', null, h('span', { class: 'sw', style: { background: COLORS[i % COLORS.length] } }), nameOf(p.uid) + (p.uid === me ? ' (you)' : '')))
         : h('div', { style: { color: '#8d846f' } }, 'Nobody has joined yet.')),
       h('div', { class: 'art-btns' },
-        inIt ? h('button', { class: 'art-btn', onclick: () => send({ t: 'start' }) }, joined.length === 1 ? 'Start practice' : `Start (${joined.length} tanks)`) : h('button', { class: 'art-btn', onclick: () => send({ t: 'join' }) }, 'Join'),
+        inIt ? h('button', { class: 'art-btn', onclick: () => send({ t: 'start' }) }, joined.length === 1 ? 'Start practice' : `Start (${joined.length} guns)`) : h('button', { class: 'art-btn', onclick: () => send({ t: 'join' }) }, 'Join'),
         inIt ? h('button', { class: 'art-btn alt', onclick: () => send({ t: 'leave' }) }, 'Leave') : null),
       h('div', { class: 'art-keys' }, 'Aim with ←/→ (bearing), ↑/↓ (elevation), Q/E (power); hold Shift for fine steps. 1–4 pick a weapon, Space fires. Drag to look around, right-drag to move, wheel to zoom; C goes behind your barrel, V to the overview.')));
   }
@@ -886,6 +1296,7 @@ export function mount(container, ctx) {
     }
     if (!root.contains(document.activeElement)) return;
     if (k === ' ') { e.preventDefault(); fire(); }
+    else if (k === 'Tab' || k === 'f') { e.preventDefault(); cycleFlightCam(e.shiftKey ? -1 : 1); }
     else if (k === 'c') camMode = mine() >= 0 && game?.phase === 'play' ? 'aim' : 'overview';
     else if (k === 'v') camMode = 'overview';
     else {
@@ -935,6 +1346,8 @@ export function mount(container, ctx) {
     keysAim(dt, shift);
     if (flying) stepShot(dt);
     for (let i = effects.length - 1; i >= 0; i--) if (!effects[i](dt)) effects.splice(i, 1);
+    stepParts(dt);
+    stepDebris(dt);
     tanks.forEach((t) => poseTank(t, dt));
     for (const t of tanks) {
       if (t.ring.visible) t.ring.material.opacity = 0.55 + 0.4 * Math.sin(now / 250);

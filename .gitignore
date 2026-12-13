@@ -13,6 +13,7 @@ showdown/*.log
 
 # Patch notes snapshot, written by deploy/deploy.sh from git history
 server/patchnotes.json
+server/push-patchnotes.log
 
 # Built by deploy/reliquary/build.sh
 deploy/reliquary/dist/

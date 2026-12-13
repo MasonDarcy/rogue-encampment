@@ -23,7 +23,7 @@ import { netwatchType, netlog, sources, nameOf, cleanIp } from './netwatch.js';
  * This file owns what every activity needs: creating/renaming/deleting instances, who is in
  * each one, relaying live "ephemeral" messages (cursors, half-drawn strokes) and routing
  * operations to the activity's own server logic. Each activity type then only has to say:
- *   snapshot(inst)            -> what a newcomer receives
+ *   snapshot(inst, userId)    -> what a newcomer receives (made for them, if it matters)
  *   applyOp(inst, op, user)   -> validate/persist an operation; return what to broadcast (or null)
  *   onActive/onIdle(inst)     -> optional, e.g. start/stop a simulation while people are watching
  */
@@ -225,7 +225,7 @@ export function attachModules(io) {
         socket.join(inst.room);
         if (wasEmpty) inst.type.onActive?.(inst);
         broadcastPresence(inst);
-        return { module: publicModule(inst.row), snapshot: inst.type.snapshot(inst) };
+        return { module: publicModule(inst.row), snapshot: inst.type.snapshot(inst, userId) };
       });
 
       on('mod:leave', ({ id }) => {

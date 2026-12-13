@@ -26,15 +26,60 @@ export const MOVES = 2;            // relocations each gun gets a game
 export const MOVE_RANGE = 150;     // how far one goes, at most (metres)
 export const MOVE_CLEAR = 25;      // how close to another gun it may land
 export const GUIDE = 35;           // metres of the shell's path shown while aiming
+export const WIND_REF = 250;       // the wind given as a game's wind is the wind at this height
 
-// ammo: how many each tank starts with (-1: no limit).
+/**
+ * Fog of war (a lobby option, on by default): nobody knows where the others are until they find
+ * them, and each fire-control computer has only a rough model of the ground until it's surveyed.
+ * Ways to learn: your own survey round your gun (HOME), anything within SIGHT of it, scout drones
+ * (DRONES a game, flown live), every shell you fire (a strip under its flight, a patch where it
+ * lands, guns near the impact spotted, the wind measured at its top), and others' muzzle flashes
+ * (a rough fix, FLASH_ERR). A weather drone (WEATHER a game) gives the exact winds aloft for
+ * WEATHER_TURNS of your turns; otherwise you know the wind at your gun and a forecast aloft.
+ */
+export const FOG = {
+  HOME: 170, SIGHT: 120, MOVE_SCAN: 120,
+  DRONES: 3, DRONE_SPEED: 55, DRONE_BOOST: 85, DRONE_BATTERY: 20, DRONE_ALT: 85,
+  DRONE_SCAN: 105, DRONE_SPOT: 125, DRONE_HEARD: 260, DRONE_STEP: 30,
+  SHELL_SWATH: 32, SHELL_STEP: 40, IMPACT_SCAN: 85, IMPACT_SPOT: 75,
+  FLASH_ERR: 90, WEATHER: 2, WEATHER_TURNS: 3,
+  FORECAST_ANG: 35, FORECAST_SPD: 0.6,  // how far out the forecast aloft can be (degrees, m/s²)
+};
+
+// Every gun starts with the Shell; the rest are found by research (one random weapon a turn spent
+// researching, instead of firing), and once found they never run out. Some are much better than
+// others, so a lucky first draw is worth a lot. odds: how likely research is to turn it up,
+// against the others not yet found.
+//   split: bursts into that many at the top of its arc (spread: how wide)
+//   speed: muzzle speed against a shell's (and a fast one feels a quarter of the wind)
+//   fuse: bursts this high over the ground, or this close to a gun, coming down
+//   bounce: skips off the ground that many times first
+//   seek: steers at the nearest gun within this many metres, coming down
+//   flare: lights up the ground this far round where it lands (fog: surveyed, and guns there seen)
 export const WEAPONS = {
-  shell: { name: 'Shell', key: '1', radius: 15, damage: 40, crater: 5, ammo: -1, blurb: 'The standard round. As many as you like.' },
-  heavy: { name: 'Heavy shell', key: '2', radius: 28, damage: 70, crater: 11, ammo: 2, blurb: 'A big blast and a deep crater.' },
-  cluster: { name: 'Cluster', key: '3', radius: 11, damage: 24, crater: 3, ammo: 2, split: 6, blurb: 'Bursts into 6 bomblets at the top of its arc.' },
-  sniper: { name: 'Rail slug', key: '4', radius: 5, damage: 85, crater: 2, ammo: 1, speed: 1.6, blurb: 'Half again as fast and barely touched by wind. Small blast, huge damage.' },
+  shell: { name: 'Shell', radius: 15, damage: 40, crater: 5, odds: 0, blurb: 'The standard round.' },
+  heavy: { name: 'Heavy shell', radius: 28, damage: 70, crater: 11, odds: 10, blurb: 'A big blast and a deep crater.' },
+  cluster: { name: 'Cluster', radius: 11, damage: 24, crater: 3, split: 6, spread: 10, odds: 10, blurb: 'Bursts into 6 bomblets at the top of its arc.' },
+  sniper: { name: 'Rail slug', radius: 5, damage: 85, crater: 2, speed: 1.6, odds: 8, blurb: 'Half again as fast and barely touched by wind. Small blast, huge damage.' },
+  mirv: { name: 'MIRV', radius: 17, damage: 42, crater: 5, split: 3, spread: 24, odds: 6, blurb: 'Splits into three full warheads at the top of its arc, spread wide.' },
+  airburst: { name: 'Airburst', radius: 24, damage: 46, crater: 1, fuse: 9, odds: 9, blurb: 'A proximity fuse: bursts just over the ground, or as it passes a gun. Near misses count.' },
+  skipper: { name: 'Skipper', radius: 16, damage: 48, crater: 4, bounce: 1, odds: 9, blurb: 'Skips off the ground once and goes on, then goes off. For guns behind a crest.' },
+  buster: { name: 'Bunker buster', radius: 10, damage: 95, crater: 16, odds: 6, blurb: 'Tiny blast, near-total damage, a crater like a quarry.' },
+  seeker: { name: 'Seeker', radius: 13, damage: 50, crater: 4, seek: 90, odds: 6, blurb: 'Coming down, it steers itself at the nearest gun within 90 m (it can only turn so hard).' },
+  flare: { name: 'Star shell', radius: 8, damage: 12, crater: 1, flare: 230, odds: 8, blurb: 'Hardly a bang, but it lights up everything within 230 m of where it lands: ground surveyed, guns seen.' },
+  sunburst: { name: 'Sunburst', radius: 62, damage: 100, crater: 20, speed: 0.85, odds: 2, blurb: 'The jackpot. A slow, heavy round and an enormous blast.' },
 };
 export const WEAPON_IDS = Object.keys(WEAPONS);
+/** The weapons a gun has: old saved games had the first four, counted. */
+export const arsenalOf = (p) => p?.arsenal ?? ['shell', 'heavy', 'cluster', 'sniper'];
+/** Research: a weapon not yet found, by the odds (r: a random number 0..1). null when there's none left. */
+export function research(have, r) {
+  const left = WEAPON_IDS.filter((w) => !have.includes(w) && WEAPONS[w].odds > 0);
+  const total = left.reduce((a, w) => a + WEAPONS[w].odds, 0);
+  let x = r * total;
+  for (const w of left) { x -= WEAPONS[w].odds; if (x < 0) return w; }
+  return left.at(-1) ?? null;
+}
 
 export const KINDS = ['hills', 'highlands', 'mesas', 'dunes'];
 export const KIND_NAMES = { hills: 'Rolling hills', highlands: 'Highlands', mesas: 'Mesas', dunes: 'Dunes' };
@@ -196,10 +241,26 @@ export function muzzleOf(tank, bearing, elevation) {
   return { x: tank.x + d.x * MUZZLE, y: tank.y + PIVOT + d.y * MUZZLE, z: tank.z + d.z * MUZZLE };
 }
 
-/** A shell's acceleration in flight: gravity, and the wind's push (a rail slug feels a quarter of it). */
-export function shellAccel(weaponId, wind) {
+/**
+ * The wind at height y (metres above the field's lowest ground), from the game's wind (the wind
+ * at WIND_REF): near the ground it's under half as strong and backed about 28° (turned
+ * anticlockwise, seen from above); it strengthens and veers with height, and keeps on above
+ * WIND_REF. So a high lob drifts more, and differently, than a flat shot.
+ */
+export function windAt(w, y) {
+  const f = Math.max(0, Math.min(1.5, (y ?? 0) / WIND_REF));
+  const k = 0.42 + 0.58 * f, a = ((1 - f) * 28 * Math.PI) / 180;
+  const c = Math.cos(a), s = Math.sin(a);
+  const x = w?.x ?? 0, z = w?.z ?? 0;
+  // Anticlockwise seen from above (x east, z south): bearing goes down.
+  return { x: (x * c + z * s) * k, z: (-x * s + z * c) * k };
+}
+
+/** A shell's acceleration in flight at height y: gravity, and the wind there (a rail slug feels a quarter of it). */
+export function shellAccel(weaponId, wind, y = WIND_REF) {
   const k = WEAPONS[weaponId]?.speed ? 0.25 : 1;
-  return { x: (wind?.x ?? 0) * k, y: -G, z: (wind?.z ?? 0) * k };
+  const w = windAt(wind, y);
+  return { x: w.x * k, y: -G, z: w.z * k };
 }
 
 /**
@@ -213,9 +274,8 @@ export function flyShot(H, tanks, shooter, aim, wind, weaponId, seed) {
   const r = rng(seed);
   const d = aimDir(aim.bearing, aim.elevation);
   const speed = MAX_SPEED * (aim.power / 100) * (W.speed ?? 1);
-  const acc = shellAccel(weaponId, wind);
   const m = muzzleOf(tanks[shooter], aim.bearing, aim.elevation);
-  const shells = [{ p: m, v: { x: d.x * speed, y: d.y * speed, z: d.z * speed }, t: 0, path: [], split: !!W.split }];
+  const shells = [{ p: m, v: { x: d.x * speed, y: d.y * speed, z: d.z * speed }, t: 0, path: [], split: !!W.split, bounces: W.bounce ?? 0 }];
   const paths = [], impacts = [];
   // Times to the millisecond and places to the centimetre: the page flies the shell between
   // these points on the true arc (see shellAccel), so they have to be exact enough for that.
@@ -228,6 +288,20 @@ export function flyShot(H, tanks, shooter, aim, wind, weaponId, seed) {
     let step = 0, done = false;
     while (!done) {
       const prev = { ...s.p }, vy0 = s.v.y;
+      const acc = shellAccel(weaponId, wind, s.p.y);
+      // A seeker, coming down, pulls itself towards the nearest gun in reach.
+      if (W.seek && s.v.y < 0) {
+        let best = null, bd = W.seek;
+        tanks.forEach((tk, k) => { if (k === shooter || !tk.alive) return; const dd = Math.hypot(tk.x - s.p.x, tk.z - s.p.z); if (dd < bd) { bd = dd; best = tk; } });
+        if (best) {
+          // Steer for the velocity that would bring it down on the gun, in the time it has left.
+          const hh = Math.max(1, s.p.y - heightAt(H, s.p.x, s.p.z));
+          const left = Math.max(0.4, (s.v.y + Math.sqrt(s.v.y * s.v.y + 2 * G * hh)) / G);
+          const cap = (v) => Math.max(-11, Math.min(11, v));
+          acc.x += cap(((best.x - s.p.x) / left - s.v.x) * 2.5);
+          acc.z += cap(((best.z - s.p.z) / left - s.v.z) * 2.5);
+        }
+      }
       s.v.x += acc.x * DT;
       s.v.z += acc.z * DT;
       s.v.y += acc.y * DT;
@@ -249,6 +323,13 @@ export function flyShot(H, tanks, shooter, aim, wind, weaponId, seed) {
       }
       if (done) break;
       const g = heightAt(H, s.p.x, s.p.z);
+      // A proximity fuse, coming down: near the ground, or near a gun.
+      if (W.fuse && s.v.y < 0 && s.t > 1 && (s.p.y - g <= W.fuse || tanks.some((tk, k) => k !== shooter && tk.alive && Math.hypot(s.p.x - tk.x, s.p.y - tk.y, s.p.z - tk.z) <= W.fuse * 1.5))) {
+        note(s);
+        impacts.push({ x: round1(s.p.x), y: round1(s.p.y), z: round1(s.p.z), t: r3(s.t), tank: -1 });
+        done = true;
+        break;
+      }
       if (s.p.y <= g) {
         // Back up to where it met the ground.
         let lo = 0, hi = 1;
@@ -261,6 +342,16 @@ export function flyShot(H, tanks, shooter, aim, wind, weaponId, seed) {
         s.p.y = heightAt(H, s.p.x, s.p.z);
         s.t -= DT * (1 - hi);
         note(s);
+        if (s.bounces > 0) {
+          // Skip: off the slope there, losing most of its way.
+          s.bounces -= 1;
+          const e = 2, nx = heightAt(H, s.p.x - e, s.p.z) - heightAt(H, s.p.x + e, s.p.z), nz = heightAt(H, s.p.x, s.p.z - e) - heightAt(H, s.p.x, s.p.z + e);
+          const nl = Math.hypot(nx, 2 * e, nz), n = { x: nx / nl, y: (2 * e) / nl, z: nz / nl };
+          const dot = s.v.x * n.x + s.v.y * n.y + s.v.z * n.z;
+          s.v = { x: (s.v.x - 2 * dot * n.x) * 0.6, y: Math.max(6, (s.v.y - 2 * dot * n.y) * 0.45), z: (s.v.z - 2 * dot * n.z) * 0.6 };
+          s.p.y += 0.3;
+          continue;
+        }
         impacts.push({ x: round1(s.p.x), y: round1(s.p.y), z: round1(s.p.z), t: r3(s.t), tank: -1 });
         done = true;
         break;
@@ -269,8 +360,8 @@ export function flyShot(H, tanks, shooter, aim, wind, weaponId, seed) {
       if (s.split && vy0 > 0 && s.v.y <= 0) {
         note(s);
         for (let b = 0; b < W.split; b++) {
-          const a = (b / W.split) * Math.PI * 2 + r() * 0.6, k = 7 + r() * 6;
-          shells.push({ p: { ...s.p }, v: { x: s.v.x + Math.sin(a) * k, y: s.v.y + r() * 3, z: s.v.z - Math.cos(a) * k }, t: s.t, path: [], split: false });
+          const a = (b / W.split) * Math.PI * 2 + r() * 0.6, k = (W.spread ?? 10) * (0.7 + r() * 0.6);
+          shells.push({ p: { ...s.p }, v: { x: s.v.x + Math.sin(a) * k, y: s.v.y + r() * 3, z: s.v.z - Math.cos(a) * k }, t: s.t, path: [], split: false, bounces: 0 });
         }
         done = true;
         break;
@@ -305,4 +396,84 @@ export function spot(from, target, p) {
   if (Math.abs(along) >= 3) parts.push(`${Math.round(Math.abs(along))} m ${along > 0 ? 'long' : 'short'}`);
   if (Math.abs(across) >= 3) parts.push(`${Math.round(Math.abs(across))} m ${across > 0 ? 'right' : 'left'}`);
   return parts.length ? parts.join(', ') : 'on target';
+}
+
+// ---------- scouting ----------
+
+/**
+ * Add survey circles [x, z, r] to a list, skipping any already inside one there (so flying over
+ * the same ground again doesn't grow it). Returns the ones added.
+ */
+export function addScan(list, circles) {
+  const added = [];
+  for (const c of circles) {
+    const r3 = [Math.round(c[0]), Math.round(c[1]), Math.round(c[2])];
+    if (list.some((o) => Math.hypot(o[0] - r3[0], o[1] - r3[1]) + r3[2] <= o[2] + 2)) continue;
+    list.push(r3);
+    added.push(r3);
+  }
+  return added;
+}
+
+/**
+ * What a shell's telemetry surveys: a strip FOG.SHELL_SWATH wide under its flight (a circle every
+ * FOG.SHELL_STEP metres of ground covered) and FOG.IMPACT_SCAN round where each part lands.
+ * [x, z, r, t] with t the time it's surveyed, so the page can show it as the shell goes.
+ */
+export function shotSurvey(paths, impacts) {
+  const out = [];
+  for (const path of paths) {
+    let lx = null, lz = null;
+    for (let i = 0; i < path.length; i += 4) {
+      const x = path[i + 1], z = path[i + 3];
+      if (Math.abs(x) > FIELD / 2 || Math.abs(z) > FIELD / 2) continue;
+      if (lx == null || Math.hypot(x - lx, z - lz) >= FOG.SHELL_STEP) { out.push([x, z, FOG.SHELL_SWATH, path[i]]); lx = x; lz = z; }
+    }
+  }
+  for (const im of impacts) out.push([im.x, im.z, FOG.IMPACT_SCAN, im.t]);
+  return out;
+}
+
+/** The top of a shell's flight (its first path): { t, x, y, z }. */
+export function apexOf(path) {
+  let best = 1;
+  for (let i = 1; i < path.length / 4; i++) if (path[i * 4 + 2] > path[best * 4 + 2]) best = i;
+  const b = Math.min(best, path.length / 4 - 1) * 4;
+  return { t: path[b], x: path[b + 1], y: path[b + 2], z: path[b + 3] };
+}
+
+/**
+ * The ground as a fire-control computer has it before a survey: the real ground seen very
+ * coarsely (a sample every 150 m or so, smoothed between), so the big hills are there and
+ * everything smaller isn't.
+ */
+export function estimateGround(H) {
+  const N = 9, step = (GRID - 1) / (N - 1), C = new Float32Array(N * N);
+  // Each coarse sample is the average of the ground round it.
+  for (let b = 0; b < N; b++) for (let a = 0; a < N; a++) {
+    let sum = 0, n = 0;
+    const ci = Math.round(a * step), cj = Math.round(b * step), R = Math.round(step / 2);
+    for (let j = Math.max(0, cj - R); j <= Math.min(GRID - 1, cj + R); j += 2) for (let i = Math.max(0, ci - R); i <= Math.min(GRID - 1, ci + R); i += 2) { sum += H[j * GRID + i]; n++; }
+    C[b * N + a] = sum / n;
+  }
+  const E = new Float32Array(GRID * GRID);
+  for (let j = 0; j < GRID; j++) {
+    const fy = j / step, y0 = Math.min(N - 2, Math.floor(fy)), ty = smooth(fy - y0);
+    for (let i = 0; i < GRID; i++) {
+      const fx = i / step, x0 = Math.min(N - 2, Math.floor(fx)), tx = smooth(fx - x0);
+      const a = C[y0 * N + x0], b = C[y0 * N + x0 + 1], c = C[(y0 + 1) * N + x0], d = C[(y0 + 1) * N + x0 + 1];
+      E[j * GRID + i] = (a + (b - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty;
+    }
+  }
+  return E;
+}
+
+/** A forecast of the wind aloft: ea and es (-1..1, the server's dice) say how far out its direction and strength are. */
+export function forecastWind(w, ea, es) {
+  const sp = Math.hypot(w.x, w.z);
+  if (sp <= 0.01) return { x: Math.round(Math.abs(es) * FOG.FORECAST_SPD * 50) / 100, z: 0 };
+  const a = (ea * FOG.FORECAST_ANG * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  const k = Math.max(0, sp + es * FOG.FORECAST_SPD) / sp;
+  const x = (w.x * c - w.z * s) * k, z = (w.x * s + w.z * c) * k;
+  return { x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100 };
 }

@@ -17,8 +17,15 @@ Built from https://github.com/d07RiV/devilution (commit 798b512) with `campfire.
     shortcut stairs, Town Portal), with the new message `EMSG_IRONMAN`.
   - **Article** (`flags` bit 2): no town and no dungeon. Right after a level is generated
     (`cf_flatten_level`) its map becomes one 1000 x 2200 pixel page of plain floor with solid black
-    around it, the stairs down at the bottom, full light, half the monsters, and only chests,
-    barrels and shrines. None of the level art is drawn; each tile paints its part of the page
+    around it, the stairs down at the bottom, full light, and only chests, barrels and shrines.
+    Its monsters are a few of the game's named (unique) monsters from around that depth, about 5
+    at 100% density and never more than 7, chosen in `GetLevelMTypes` and placed in `InitMonsters`
+    without their minions. Each drops two items, about two in three of them unique: `SpawnItem`
+    tries other seeds until one comes out unique, as the odds are left alone so that a hero's
+    items, rebuilt from their seeds on load, stay what they were. The hero gets twice the life
+    and mana (+30 each), +50% damage, +20 to hit and +15 armour (`CalcPlrItemVals`), and knows
+    every spell with a book or a staff except Town Portal at level 1 or more (`ValidatePlayer`
+    lets them keep the staff-only ones). None of the level art is drawn; each tile paints its part of the page
     (world pixels, so it reads upright) before its sprites. The page lays the article out
     (floortext.js) and hands it over through `DApi_CfPage` / `DApi_CfPageReady` after
     `DApi.level_ready`. A new game skips town and goes straight to the first page. Chests and
@@ -28,7 +35,8 @@ Built from https://github.com/d07RiV/devilution (commit 798b512) with `campfire.
     page, or a random article on the last) and one in the side margins for each linked article,
     with a faint line from the link to it. Depth sets difficulty: the first page is level 1.
   - `DApi_CfTest` is for the automated tests (warp, walk, read state, try the stairs/Town Portal).
-- Hooks: `game_logic` (diablo.cpp), `ProcessMonsters`, `DirOK`, `M_WalkDir` and `InitMonsters` (monster.cpp),
+- Hooks: `game_logic` (diablo.cpp), `ProcessMonsters`, `DirOK`, `M_WalkDir`, `GetLevelMTypes`, `InitMonsters`,
+  `PlaceUniqueMonst` and `MonstStartKill` (monster.cpp), `SpawnItem` and `CalcPlrItemVals` (items.cpp), `ValidatePlayer` (player.cpp),
   `ProcessMissiles` (missiles.cpp), `LoadGameLevel` (diablo.cpp), the per-tile drawing (scrollrt.cpp), `StartWalk/2/3`, `StartNewLvl` and `CheckPlrSpell` (player.cpp), the message
   table (error.cpp/.h, enums.h). Single player only so far; co-op is next.
 - `build.js` and `Server/packet.hpp`: fixes for a current Emscripten (tested with 7.0.5).

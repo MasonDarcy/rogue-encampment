@@ -33,10 +33,10 @@ index 5d6ca55..70f648e 100644
      ptr_ += sizeof(T);
 diff --git a/Source/campfire.cpp b/Source/campfire.cpp
 new file mode 100644
-index 0000000..a9c8848
+index 0000000..738ffaf
 --- /dev/null
 +++ b/Source/campfire.cpp
-@@ -0,0 +1,802 @@
+@@ -0,0 +1,931 @@
 +// Campfire mods (single player for now):
 +//
 +//  - Turn-based combat, in rounds like a tabletop game. You explore in real time. Combat starts
@@ -513,6 +513,104 @@ index 0000000..a9c8848
 +  return cf_flattened ? cf_monster_density / 2 : cf_monster_density;
 +}
 +
++// ---------- article mode: a few named monsters, good drops, a stronger hero ----------
++// A page has a handful of the game's named (unique) monsters from around this depth, each from a
++// different part of the game, and none of the ordinary packs. They drop two items each, most of
++// them unique items (items.cpp). The hero is stronger and knows every spell from the start.
++#define CF_NAMED 5        // named monsters on a page at 100% density
++#define CF_UNIQUE_DROP 65 // % of their drops that are unique items
++
++static int cf_named[8], cf_nnamed = 0;
++
++BOOL cf_article_mode() {
++  return (cf_flags & CF_ARTICLE) != 0;
++}
++
++BOOL cf_article_level() {
++  return (cf_flags & CF_ARTICLE) && leveltype != DTYPE_TOWN && !setlevel;
++}
++
++// Not the quest ones (they have speeches, fixed places and quest state), nor any with a speech.
++static BOOL cf_named_ok(int u) {
++  return u > UMT_BUTCHER && UniqMonst[u].mtalkmsg == 0 && UniqMonst[u].mlevel > 0;
++}
++
++// From GetLevelMTypes: choose the page's named monsters and load their kinds.
++void cf_pick_monsters() {
++  int cand[128], n = 0, w, u, i, j, mt, want;
++  BOOL have;
++  cf_nnamed = 0;
++  // Those from around this depth: widen the window until there's a fair choice.
++  for (w = 1; w <= 16 && n < 10; w++) {
++    n = 0;
++    for (u = 0; UniqMonst[u].mtype != -1 && n < 128; u++)
++      if (cf_named_ok(u) && abs((int)UniqMonst[u].mlevel - currlevel) <= w)
++        cand[n++] = u;
++  }
++  want = (CF_NAMED * cf_monster_density + 50) / 100;
++  if (want < 1)
++    want = 1;
++  if (want > 7) // the game has room for 8 named monsters' colours on a level
++    want = 7;
++  while (n > 0 && cf_nnamed < want) {
++    i = random(90, n);
++    u = cand[i];
++    cand[i] = cand[--n];
++    mt = UniqMonst[u].mtype;
++    have = FALSE;
++    for (j = 0; j < nummtypes; j++)
++      have |= Monsters[j].mtype == mt;
++    if (!have && (nummtypes >= MAX_LVLMTYPES || monstimgtot + monsterdata[mt].mImage > 4000))
++      continue;
++    AddMonsterType(mt, 4);
++    cf_named[cf_nnamed++] = u;
++  }
++}
++
++// From InitMonsters: place them, on their own (no minions).
++void cf_place_monsters() {
++  int k, mt;
++  for (k = 0; k < cf_nnamed && nummonsters < MAXMONSTERS - 10; k++) {
++    for (mt = 0; mt < nummtypes; mt++)
++      if (Monsters[mt].mtype == UniqMonst[cf_named[k]].mtype)
++        break;
++    if (mt < nummtypes)
++      PlaceUniqueMonst(cf_named[k], mt, 0);
++  }
++}
++
++// A named monster's drop: try for a unique item?
++BOOL cf_unique_drop() {
++  return cf_article_level() && random(91, 100) < CF_UNIQUE_DROP;
++}
++
++// From CalcPlrItemVals: twice the life and mana (and a little more), +50% damage, more to hit
++// and more armour. Worked out afresh each time, so it never adds up.
++void cf_buff_player(int p, int *ihp, int *imana) {
++  if (!(cf_flags & CF_ARTICLE))
++    return;
++  *ihp += plr[p]._pMaxHPBase + (30 << 6);
++  *imana += plr[p]._pMaxManaBase + (30 << 6);
++  plr[p]._pIBonusDam += 50;
++  plr[p]._pIBonusToHit += 20;
++  plr[p]._pIBonusAC += 15;
++}
++
++// Every spell there is a book or a staff for (not Town Portal: there's no town; nor the ones
++// for other players), at level 1 at least.
++static void cf_teach_spells() {
++  int s;
++  for (s = 1; s < MAX_SPELLS; s++) {
++    if (spelldata[s].sBookLvl == -1 && spelldata[s].sStaffLvl == -1)
++      continue;
++    if (s == SPL_TOWN || s == SPL_RESURRECT || s == SPL_HEALOTHER)
++      continue;
++    plr[myplr]._pMemSpells |= (uint64_t)1 << (s - 1);
++    if (plr[myplr]._pSplLvl[s] < 1)
++      plr[myplr]._pSplLvl[s] = 1;
++  }
++}
++
 +// Only chests, barrels and shrines stay on a page: the rest (sarcophagi, bookcases, bodies on
 +// stakes...) would only cover the text.
 +static void cf_prune_objects() {
@@ -643,6 +741,8 @@ index 0000000..a9c8848
 +    memset(dLight, 0, sizeof(dLight));
 +    memset(dPreLight, 0, sizeof(dPreLight));
 +    cf_init_colors();
++    cf_teach_spells();
++    CalcPlrInv(myplr, FALSE); // the buff, if the hero was loaded before the mods were set
 +    cf_page_level = -1;
 +    api_level_ready(currlevel, leveltype, CF_PAGE_W, CF_PAGE_H,
 +        (CF_STAIRS - CF_STAIRS) * 32 - CF_PAGE_X0, CF_STAIRS * 32 + 16 - CF_PAGE_Y0);
@@ -797,6 +897,35 @@ index 0000000..a9c8848
 +    o[2] = dead;
 +    return (int)(size_t)o;
 +  }
++  case 10: { // article mode: [monsters, named, spells known, max life, base max life, +damage %, items, unique items]
++    int *o = cf_test_buf, named = 0, onmap = 0, spells = 0, uniq = 0;
++    for (int i = 0; i < nummonsters; i++)
++      if (monstactive[i] > 3 && monster[monstactive[i]]._mx && monster[monstactive[i]]._uniqtype)
++        named++;
++    for (int i = 0; i < nummonsters; i++)
++      if (monstactive[i] > 3 && monster[monstactive[i]]._mx)
++        onmap++;
++    for (int s = 1; s < MAX_SPELLS; s++)
++      if (plr[myplr]._pMemSpells & ((uint64_t)1 << (s - 1)))
++        spells++;
++    for (int i = 0; i < numitems; i++)
++      if (item[itemactive[i]]._iMagical == ITEM_QUALITY_UNIQUE)
++        uniq++;
++    o[0] = onmap;
++    o[1] = named;
++    o[2] = spells;
++    o[3] = plr[myplr]._pMaxHP >> 6;
++    o[4] = plr[myplr]._pMaxHPBase >> 6;
++    o[5] = plr[myplr]._pIBonusDam;
++    o[6] = numitems;
++    o[7] = uniq;
++    return (int)(size_t)o;
++  }
++  case 11: // kill every monster on the level, for their drops
++    for (int i = nummonsters - 1; i >= 0; i--)
++      if (monstactive[i] > 3 && monster[monstactive[i]]._mx && monster[monstactive[i]]._mhitpoints > 0)
++        M_StartKill(monstactive[i], myplr);
++    return 1;
 +  case 9: // a corpse on tile (a, b), to watch it go
 +    dDead[a][b] = 1;
 +    return 1;
@@ -891,10 +1020,10 @@ index bd2c399..7b5db7a 100644
  //#ifdef _DEBUG
  //	if (debug_mode_key_inverted_v && GetAsyncKeyState(KeyCode::SHIFT) & 0x8000) {
 diff --git a/Source/diablo.h b/Source/diablo.h
-index 38710b4..db01573 100644
+index 38710b4..9584917 100644
 --- a/Source/diablo.h
 +++ b/Source/diablo.h
-@@ -87,6 +87,23 @@ extern int glMid3Seed[NUMLEVELS];
+@@ -87,6 +87,29 @@ extern int glMid3Seed[NUMLEVELS];
  extern BOOL gbRunGameResult;
  extern int zoomflag;
  extern BOOL gbProcessPlayers;
@@ -911,6 +1040,12 @@ index 38710b4..db01573 100644
 +void cf_level_loaded();
 +void cf_flatten_level(int lvldir);
 +int cf_monster_percent();
++BOOL cf_article_mode();
++BOOL cf_article_level();
++void cf_pick_monsters();
++void cf_place_monsters();
++BOOL cf_unique_drop();
++void cf_buff_player(int p, int *ihp, int *imana);
 +void cf_draw_floor_text(int mx, int my, int dx, int dy);
 +BOOL cf_missile_waits(int mi);
 +BOOL cf_ironman_blocks_level(int pnum, int fom, int lvl);
@@ -965,6 +1100,36 @@ index 3de9945..06ec2b5 100644
 +extern const char *MsgStrings[45];
  
  #endif /* __ERROR_H__ */
+diff --git a/Source/items.cpp b/Source/items.cpp
+index a9f6bca..ea168f1 100644
+--- a/Source/items.cpp
++++ b/Source/items.cpp
+@@ -493,6 +493,7 @@ void CalcPlrItemVals(int p, BOOL Loadgfx)
+ 		madd += madd >> 1;
+ 	}
+ 	imana += (madd << 6);
++	cf_buff_player(p, &ihp, &imana); // Campfire article mode: a stronger hero (campfire.cpp)
+ 
+ 	plr[p]._pHitPoints = ihp + plr[p]._pHPBase;
+ 	plr[p]._pMaxHP = ihp + plr[p]._pMaxHPBase;
+@@ -2100,6 +2101,17 @@ void SpawnItem(int m, int x, int y, BOOL sendmsg)
+ 		itemactive[numitems] = ii;
+ 		if (monster[m]._uniqtype) {
+ 			SetupAllItems(ii, idx, GetRndSeed(), monster[m].MData->mLevel, 15, onlygood, 0, 0);
++			// Campfire article pages: most of a named monster's drops are unique items. The odds stay
++			// the game's own; it tries other seeds until one comes out unique, because a hero's items
++			// are rebuilt from their seeds when it's loaded, and that has to give the same item.
++			if (cf_unique_drop()) {
++				for (int k = 0; k < 120 && item[ii]._iMagical != ITEM_QUALITY_UNIQUE; k++) {
++					int j = RndUItem(m);
++					if (j < 0)
++						break;
++					SetupAllItems(ii, j, GetRndSeed(), monster[m].MData->mLevel, 15, onlygood, 0, 0);
++				}
++			}
+ 		} else {
+ 			SetupAllItems(ii, idx, GetRndSeed(), monster[m].MData->mLevel, 1, onlygood, 0, 0);
+ 		}
 diff --git a/Source/missiles.cpp b/Source/missiles.cpp
 index 092d2fe..ddc1831 100644
 --- a/Source/missiles.cpp
@@ -981,10 +1146,41 @@ index 092d2fe..ddc1831 100644
  		if (!(missile[mi]._miAnimFlags & MFLAG_LOCK_ANIMATION)) {
  			missile[mi]._miAnimCnt++;
 diff --git a/Source/monster.cpp b/Source/monster.cpp
-index 2f3a7ec..82f1012 100644
+index 2f3a7ec..227152b 100644
 --- a/Source/monster.cpp
 +++ b/Source/monster.cpp
-@@ -981,6 +981,7 @@ void InitMonsters()
+@@ -191,6 +191,10 @@ void GetLevelMTypes()
+ #endif
+ 
+ 	AddMonsterType(MT_GOLEM, 2);
++	if (cf_article_level()) {
++		cf_pick_monsters(); // Campfire article pages: a few named monsters (campfire.cpp)
++		return;
++	}
+ 	if (currlevel == 16) {
+ 		AddMonsterType(MT_ADVOCATE, 1);
+ 		AddMonsterType(MT_RBLACK, 1);
+@@ -752,7 +756,7 @@ void PlaceUniqueMonst(int uniqindex, int miniontype, int unpackfilesize)
+ 
+ 	nummonsters++;
+ 
+-	if (Uniq->mUnqAttr & 1) {
++	if ((Uniq->mUnqAttr & 1) && unpackfilesize > 0) { // Campfire: 0 for no minions
+ 		PlaceGroup(miniontype, unpackfilesize, Uniq->mUnqAttr, nummonsters - 1);
+ 	}
+ 
+@@ -966,6 +970,10 @@ void InitMonsters()
+ 				DoVision(s + trigs[i]._tx, t + trigs[i]._ty, 15, FALSE, FALSE);
+ 		}
+ 	}
++	if (cf_article_level()) {
++		cf_place_monsters(); // Campfire article pages: only the named ones (campfire.cpp)
++		totalmonsters = nummonsters;
++	} else {
+ #ifndef SPAWN
+   PlaceQuestMonsters();
+ #endif
+@@ -981,6 +989,7 @@ void InitMonsters()
  		numplacemonsters = na / 30;
  		if (gbMaxPlayers != 1)
  			numplacemonsters += numplacemonsters >> 1;
@@ -992,7 +1188,24 @@ index 2f3a7ec..82f1012 100644
  		if (nummonsters + numplacemonsters > 190)
  			numplacemonsters = 190 - nummonsters;
  		totalmonsters = nummonsters + numplacemonsters;
-@@ -2696,6 +2697,7 @@ void M_WalkDir(int i, int md)
+@@ -1001,6 +1010,7 @@ void InitMonsters()
+ 			PlaceGroup(mtype, na, 0, 0);
+ 		}
+ 	}
++	}
+ 	for (i = 0; i < nt; i++) {
+ 		for (s = -2; s < 2; s++) {
+ 			for (t = -2; t < 2; t++)
+@@ -1663,6 +1673,8 @@ void MonstStartKill(int i, int pnum, BOOL sendmsg)
+ 		CreateTypeItem(monster[i]._mx + 1, monster[i]._my + 1, TRUE, 4, FALSE, TRUE, FALSE);
+ 	} else if (i > 3) {
+ 		SpawnItem(i, monster[i]._mx, monster[i]._my, sendmsg);
++		if (monster[i]._uniqtype && cf_article_level()) // Campfire: named monsters drop two
++			SpawnItem(i, monster[i]._mx, monster[i]._my, sendmsg);
+ 	}
+ 	if (monster[i].MType->mtype == MT_DIABLO)
+ 		M_DiabloDeath(i, TRUE);
+@@ -2696,6 +2708,7 @@ void M_WalkDir(int i, int md)
  
  	if ((DWORD)i >= MAXMONSTERS)
  		app_fatal("M_WalkDir: Invalid monster %d", i);
@@ -1000,7 +1213,7 @@ index 2f3a7ec..82f1012 100644
  
  	mwi = monster[i].MType->Anims[MA_WALK].Frames - 1;
  	switch (md) {
-@@ -4512,6 +4514,8 @@ void ProcessMonsters()
+@@ -4512,6 +4525,8 @@ void ProcessMonsters()
  		mi = monstactive[i];
  		Monst = &monster[mi];
  		raflag = FALSE;
@@ -1009,7 +1222,7 @@ index 2f3a7ec..82f1012 100644
  		if (gbMaxPlayers > 1) {
  			SetRndSeed(Monst->_mAISeed);
  			Monst->_mAISeed = GetRndSeed();
-@@ -4555,7 +4559,9 @@ void ProcessMonsters()
+@@ -4555,7 +4570,9 @@ void ProcessMonsters()
  			}
  		}
  		do {
@@ -1020,7 +1233,7 @@ index 2f3a7ec..82f1012 100644
  				AiProc[Monst->_mAi](mi);
  			} else if (!MAI_Path(mi)) {
  				AiProc[Monst->_mAi](mi);
-@@ -4667,6 +4673,8 @@ BOOL DirOK(int i, int mdir)
+@@ -4667,6 +4684,8 @@ BOOL DirOK(int i, int mdir)
  
  	if ((DWORD)i >= MAXMONSTERS)
  		app_fatal("DirOK: Invalid monster %d", i);
@@ -1030,7 +1243,7 @@ index 2f3a7ec..82f1012 100644
  	fy = monster[i]._my + offset_y[mdir];
  	if (fy < 0 || fy >= MAXDUNY || fx < 0 || fx >= MAXDUNX || !PosOkMonst(i, fx, fy))
 diff --git a/Source/player.cpp b/Source/player.cpp
-index 989156d..04db732 100644
+index 989156d..c42a7d3 100644
 --- a/Source/player.cpp
 +++ b/Source/player.cpp
 @@ -1202,6 +1202,8 @@ void StartWalk(int pnum, int xvel, int yvel, int xadd, int yadd, int EndDir, int
@@ -1069,6 +1282,15 @@ index 989156d..04db732 100644
  	InitLevelChange(pnum);
  
  	if ((DWORD)pnum >= MAX_PLRS) {
+@@ -3342,7 +3350,7 @@ void ValidatePlayer()
+ 	}
+ 
+ 	for (b = 1; b < MAX_SPELLS; b++) {
+-		if (spelldata[b].sBookLvl != -1) {
++		if (spelldata[b].sBookLvl != -1 || (cf_article_mode() && spelldata[b].sStaffLvl != -1)) { // Campfire: article heroes keep staff-only spells
+ 			msk |= 1LL << (b - 1);
+ 			if (plr[myplr]._pSplLvl[b] > 15)
+ 				plr[myplr]._pSplLvl[b] = 15;
 @@ -3629,6 +3637,9 @@ void CheckPlrSpell()
  		return;
  	}

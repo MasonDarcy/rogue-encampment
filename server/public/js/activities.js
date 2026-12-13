@@ -61,7 +61,7 @@ export const ACTIVITY_TYPES = {
   patchnotes: {
     label: 'PATCH//NOTES',
     icon: 'terminal',
-    blurb: 'Every change to Campfire, straight from the code history, on a phosphor terminal: what changed, when, and where in the code. Pick a build and everyone follows (or reads on their own).',
+    blurb: 'Every change to Campfire and to our two WoW servers (Runeword and BG3), straight from the code history, on a phosphor terminal: what changed, when, and where in the code. A tab per project. Pick a build and everyone follows (or reads on their own).',
     load: () => import('./activities/patchnotes.js'),
   },
   netwatch: {

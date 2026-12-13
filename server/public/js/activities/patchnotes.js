@@ -2,18 +2,22 @@ import { h, add, avatar } from '../util.js';
 import { skinPicker } from './termSkins.js';
 
 /**
- * PATCH//NOTES: every change to Campfire, straight from the git history, on a phosphor terminal.
+ * PATCH//NOTES: every change to Campfire and to the group's two WoW servers (Runeword, BG3), straight
+ * from the git histories, on a phosphor terminal. A tab per project.
  *
  * Left: the build timeline, newest first, grouped by day; NEW marks builds since you last looked,
- * LIVE marks what the server is running. Right: the selected build, its notes and where the code
- * changed. The data comes from /api/patchnotes (server/src/patchnotes.js).
+ * LIVE marks what Campfire's server is running, vN the Runeword client update a build announced.
+ * Right: the selected build, its notes and where the code changed. The data comes from
+ * /api/patchnotes (server/src/patchnotes.js).
  *
  * Read together, like WIKI//TERM: the selected build is shared (server/src/modules/view.js, key
- * "sel", the build's hash), so picking one moves everyone following; FREE LOOK reads on your own.
+ * "sel", the build's hash, which also names its tab), so picking one moves everyone following,
+ * across tabs too; FREE LOOK reads on your own.
  * Each person's face sits by the build they're on (ephemeral, never stored). The search is yours.
  */
 
 const SEEN_KEY = 'campfire.patchnotes.seen';
+const seenKey = (id) => (id === 'campfire' ? SEEN_KEY : `${SEEN_KEY}.${id}`);
 const fmtN = (n) => (n >= 10000 ? `${(n / 1000).toFixed(n >= 100000 ? 0 : 1)}k` : String(n));
 const day = (iso) => iso.slice(0, 10).replace(/-/g, '.');
 const time = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -29,7 +33,7 @@ const HEARTBEAT_MS = 15000;
 const STALE_MS = 45000;
 
 export function mount(container, ctx) {
-  let data = null, sel = 0, query = '';
+  let all = null, data = null, sel = 0, query = '';
   let destroyed = false;
   const timers = [];
   const me = ctx.me.id;
@@ -38,7 +42,9 @@ export function mount(container, ctx) {
   const others = new Map(); // userId -> { sel, free, at }
   const name = (uid) => ctx.user(uid)?.displayName ?? 'someone';
   const followBtn = h('button', { class: 'pn-btn pn-follow', onclick: () => setFollow(!follow) });
-  const lastSeen = localStorage.getItem(SEEN_KEY);
+  const seenAtOpen = {};              // project id -> the newest hash you'd seen before this visit
+  let lastSeen = null;
+  const tabs = h('div', { class: 'pn-tabs' });
 
   const foot = h('div', { class: 'pn-foot' });
   const search = h('input', { class: 'pn-search', placeholder: 'grep the history…', spellcheck: false, maxLength: 60 });
@@ -51,6 +57,7 @@ export function mount(container, ctx) {
       h('div', { class: 'pn-search-wrap' }, h('span', { class: 'pn-prompt' }, 'grep>'), search),
       followBtn,
       h('span', { class: 'pn-skin-slot' })),
+    tabs,
     head,
     h('div', { class: 'pn-body' }, list, detail),
     foot,
@@ -61,7 +68,7 @@ export function mount(container, ctx) {
 
   const pre = h('pre', { class: 'pn-boot' });
   detail.appendChild(pre);
-  ['> ssh campfire', '> cd /srv/campfire && git log --stat', '> decoding history…'].forEach((l, i) => timers.push(setTimeout(() => { pre.textContent += `${l}\n`; }, i * 140)));
+  ['> ssh campfire', '> git log --stat', '> decoding history…'].forEach((l, i) => timers.push(setTimeout(() => { pre.textContent += `${l}\n`; }, i * 140)));
 
   fetch('/api/patchnotes').then(async (r) => {
     const d = await r.json();
@@ -69,26 +76,61 @@ export function mount(container, ctx) {
     return d;
   }).then((d) => {
     if (destroyed) return;
-    data = d;
+    all = d;
+    for (const p of d.projects) seenAtOpen[p.id] = localStorage.getItem(seenKey(p.id));
+    const found = group.sel ? locate(group.sel) : null;
+    show(found ? found.p : 0, { quiet: true, at: found ? found.i : 0 });
+  }).catch((e) => { pre.textContent += `> ERROR: ${e.message}\n`; });
+
+  // ---------------- tabs: one project each ----------------
+  /** {p: project index, i: build index} of a build hash, in whichever tab has it. */
+  function locate(hash) {
+    for (let p = 0; p < all.projects.length; p++) {
+      const i = all.projects[p].builds.findIndex((b) => b.hash === hash);
+      if (i >= 0) return { p, i };
+    }
+    return null;
+  }
+  const newIn = (p) => {
+    const seen = seenAtOpen[p.id];
+    if (!seen) return 0;
+    const k = p.builds.findIndex((x) => x.hash.startsWith(seen));
+    return k < 0 ? p.builds.length : k;
+  };
+  function renderTabs() {
+    tabs.innerHTML = '';
+    all.projects.forEach((p, k) => {
+      const n = p === data ? 0 : newIn(p);
+      tabs.appendChild(h('button', { class: `pn-tab ${p === data ? 'on' : ''}`, onclick: () => { if (p !== data) show(k); } },
+        p.name, n ? h('em', { class: 'pn-tag new' }, `${n} NEW`) : null));
+    });
+  }
+  /** Opens tab k at build `at` (its newest by default); unless quiet, everyone following comes along. */
+  function show(k, { quiet = false, at = 0 } = {}) {
+    data = all.projects[k];
+    lastSeen = seenAtOpen[data.id];
+    sel = -1;
+    detail.innerHTML = '';
+    renderTabs();
     renderHead();
     renderList();
-    const start = group.sel ? d.builds.findIndex((b) => b.hash === group.sel) : -1;
-    select(Math.max(0, start), { quiet: true });
+    select(at, { quiet });
     renderFoot();
-    if (d.builds[0]) localStorage.setItem(SEEN_KEY, d.builds[0].hash);
-  }).catch((e) => { pre.textContent += `> ERROR: ${e.message}\n`; });
+    if (data.builds[0]) localStorage.setItem(seenKey(data.id), data.builds[0].hash);
+  }
 
   // ---------------- header: the whole history at a glance ----------------
   function renderHead() {
     const b = data.builds;
     const added = b.reduce((s, x) => s + x.added, 0), removed = b.reduce((s, x) => s + x.removed, 0);
     const days = new Set(b.map((x) => day(x.date))).size;
-    const fresh = lastSeen ? b.findIndex((x) => x.hash.startsWith(lastSeen)) : -1;
-    const newCount = lastSeen ? (fresh < 0 ? b.length : fresh) : 0;
+    const newCount = newIn(data);
+    const rel = b.find((x) => x.release);
     head.innerHTML = '';
     add(head,
-      stat('LIVE BUILD', data.live ? data.live.slice(0, 7) : '—', data.dirty ? '+ uncommitted work' : null),
-      stat('SHIPPED', data.generated ? ago(data.generated) : '—'),
+      stat(data.id === 'campfire' ? 'LIVE BUILD' : 'LATEST BUILD', data.live ? data.live.slice(0, 7) : '—', data.dirty ? '+ uncommitted work' : null),
+      rel ? stat('CLIENT UPDATE', rel.release, `${ago(rel.date)} · ${data.releases} announced`)
+        : stat('SHIPPED', all.generated ? ago(all.generated) : '—'),
       stat('BUILDS', b.length, `over ${days} day${days === 1 ? '' : 's'}`),
       stat('LINES', `+${fmtN(added)}`, `-${fmtN(removed)}`),
       newCount ? stat('NEW FOR YOU', newCount, 'since your last visit', 'hot') : stat('STATUS', 'UP TO DATE', lastSeen ? 'nothing new since last visit' : 'first visit'));
@@ -98,6 +140,7 @@ export function mount(container, ctx) {
   // ---------------- timeline ----------------
   const matches = (b) => !query || `${b.title}\n${b.notes.join('\n')}\n${b.short}`.toLowerCase().includes(query);
   const isNew = (i) => lastSeen && (() => { const k = data.builds.findIndex((x) => x.hash.startsWith(lastSeen)); return k < 0 || i < k; })();
+  const liveTag = () => (data.id === 'campfire' ? 'LIVE' : 'LATEST');
   function renderList() {
     list.innerHTML = '';
     let lastDay = null, shown = 0;
@@ -110,7 +153,9 @@ export function mount(container, ctx) {
       list.appendChild(h('button', { class: `pn-item ${i === sel ? 'on' : ''}`, 'data-i': i, 'data-hash': b.hash, onclick: () => select(i) },
         h('span', { class: 'pn-hash' }, b.short),
         h('span', { class: 'pn-title' }, h('span', null, b.title),
-          b.hash === data.live ? h('em', { class: 'pn-tag live' }, 'LIVE') : null,
+          b.release ? h('em', { class: 'pn-tag rel', title: `Announced as client update ${b.release}` }, b.release) : null,
+          b.repo ? h('em', { class: 'pn-tag repo', title: 'A change to the server core (the AzerothCore fork)' }, b.repo.toUpperCase()) : null,
+          b.hash === data.live ? h('em', { class: 'pn-tag live' }, liveTag()) : null,
           isNew(i) ? h('em', { class: 'pn-tag new' }, 'NEW') : null),
         h('span', { class: 'pn-when' }, time(b.date)),
         h('span', { class: 'pn-size', style: { width: `${w}px` }, title: `+${b.added} / -${b.removed} lines` })));
@@ -157,16 +202,13 @@ export function mount(container, ctx) {
     followBtn.textContent = follow ? '◉ FOLLOWING GROUP' : '○ FREE LOOK';
     followBtn.classList.toggle('off', !follow);
     followBtn.title = follow ? 'You see the build the group is on, and picking one moves everyone. Click to read on your own.' : 'You\'re reading on your own. Click to rejoin the group.';
-    if (follow && data && group.sel) {
-      const i = data.builds.findIndex((b) => b.hash === group.sel);
-      if (i >= 0) select(i, { quiet: true });
-    }
+    if (follow && data && group.sel) followTo(group.sel);
     announce();
     renderFoot();
   }
   function renderFoot() {
     const who = group.by && group.by !== me ? ` · LAST PICK :: @${name(group.by).toUpperCase()}` : '';
-    foot.textContent = `↑↓ / J K browse · ${follow ? 'FOLLOWING THE GROUP' : 'FREE LOOK'}${who} · every line comes from the project's git history`;
+    foot.textContent = `↑↓ / J K browse · ${follow ? 'FOLLOWING THE GROUP' : 'FREE LOOK'}${who} · every line comes from ${data ? `${data.name.toLowerCase()}'s` : 'the project\'s'} git history`;
   }
   function renderFaces() {
     for (const el of list.querySelectorAll('.pn-faces')) el.remove();
@@ -192,9 +234,15 @@ export function mount(container, ctx) {
     group.by = op.by ?? null;
     renderFoot();
     if (!follow || !data) return;
-    const i = data.builds.findIndex((b) => b.hash === op.value);
-    if (i >= 0) select(i, { quiet: true });
+    followTo(op.value);
   });
+  /** Goes where the group is: its tab, then its build. */
+  function followTo(hash) {
+    const at = locate(hash);
+    if (!at) return;
+    if (all.projects[at.p] !== data) show(at.p, { quiet: true, at: at.i });
+    else select(at.i, { quiet: true });
+  }
   ctx.onEphemeral((d, from) => {
     if (from === me) return;
     if (d?.t === 'bye') others.delete(from);
@@ -219,14 +267,16 @@ export function mount(container, ctx) {
     };
     const prev = data.builds[i + 1];
     add(detail,
-      h('div', { class: 'pn-cmd' }, `> git show ${b.short} --stat`),
+      h('div', { class: 'pn-cmd' }, `> cd ${data.path ?? '/srv/campfire'}${b.repo ? '/azerothcore' : ''} && git show ${b.short} --stat`),
       h('div', { class: 'pn-meta' },
         h('span', null, `BUILD ${data.builds.length - i}/${data.builds.length}`),
         h('span', null, `${day(b.date)} ${time(b.date)}`),
         h('span', null, ago(b.date)),
         h('span', null, `by ${b.author}`),
         b.ai ? h('span', { class: 'pn-tag ai', title: 'Written together with Claude, an AI assistant' }, 'AI-ASSISTED') : null,
-        b.hash === data.live ? h('span', { class: 'pn-tag live' }, data.dirty ? 'LIVE (+ local changes)' : 'LIVE') : null),
+        b.release ? h('span', { class: 'pn-tag rel', title: 'The friends\' launcher showed this update\'s news' }, `CLIENT UPDATE ${b.release}`) : null,
+        b.repo ? h('span', { class: 'pn-tag repo' }, 'SERVER CORE') : null,
+        b.hash === data.live ? h('span', { class: 'pn-tag live' }, data.dirty ? `${liveTag()} (+ local changes)` : liveTag()) : null),
       title,
       b.notes.length ? h('ul', { class: 'pn-notes' }, ...b.notes.map((n) => h('li', null, n))) : h('div', { class: 'pn-dim' }, '> no extended notes for this build'),
       h('div', { class: 'pn-sec' }, `WHERE THE CODE CHANGED · ${b.files} file${b.files === 1 ? '' : 's'} · +${b.added} -${b.removed}`),

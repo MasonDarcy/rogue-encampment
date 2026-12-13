@@ -1,0 +1,1 @@
+three.js 0.187.0 (https://threejs.org), MIT licence (LICENSE here), unmodified build/three.module.js and build/three.core.js from the npm package. Used by the Artillery activity.

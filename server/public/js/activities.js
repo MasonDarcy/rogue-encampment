@@ -145,6 +145,12 @@ export const ACTIVITY_TYPES = {
     blurb: 'The Reliquary: a candlelit cluster of glass crystals you play together. Strike, sing and retune them; six sealed geodes hide new glass.',
     load: () => import('./activities/gems.js'),
   },
+  artillery: {
+    label: 'Artillery',
+    icon: 'artillery',
+    blurb: 'Tanks on a 3D field take turns shelling each other: set bearing, elevation and power, mind the wind, read the spotter\'s call. Four kinds of shell. Last tank standing wins; on your own, a practice target.',
+    load: () => import('./activities/artillery.js'),
+  },
   w40k: {
     label: '40,000',
     icon: 'skull',

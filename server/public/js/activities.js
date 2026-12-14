@@ -152,9 +152,9 @@ export const ACTIVITY_TYPES = {
     load: () => import('./activities/artillery.js'),
   },
   pinball: {
-    label: 'Starlane Pinball',
+    label: 'Pinball',
     icon: 'rocket',
-    blurb: 'A space pinball table: flippers, a plunger, pulsar bumpers, comet targets and a wormhole. Fly voyages from planet to planet to rise in rank, start multiball, and beat everyone on the high-score board. Watch a friend\'s game live.',
+    blurb: 'Six pinball tables, each with its own layout and gimmicks: deep space, a vaporwave mall, Día de Muertos, a cursed cathedral, a haunted house and a windy summer meadow. Ramps, orbits, modes, multiball and a wizard mode; a high-score board per table; watch a friend\'s game live.',
     load: () => import('./activities/pinball.js'),
   },
   w40k: {

@@ -116,7 +116,7 @@ export function toJson(s) {
       return j;
     }),
     tracks: s.tracks.map((t) => ({
-      name: t.name, tuning: t.tuning.slice(), capo: t.capo,
+      name: t.name, tuning: t.tuning.slice(), capo: t.capo, ...(t.backing ? { backing: true } : {}),
       beats: t.beats.map((b) => {
         const j = { tick: b.tick, dur: b.duration };
         if (b.chord) j.chord = b.chord;
@@ -162,6 +162,7 @@ export function fromJson(input) {
         if (!Array.isArray(tuning)) throw new SongError("'tuning' must be a list");
         return {
           name: str(tj, "name"), tuning: tuning.map((v) => int(v, "tuning")), capo: opt(tj, "capo", 0, int),
+          backing: tj.backing === true,
           beats: need(tj, "beats").map((bj) => ({
             tick: int(need(bj, "tick"), "tick"), duration: int(need(bj, "dur"), "dur"), chord: str(bj, "chord"),
             notes: (bj.notes ?? []).map((nj) => {

@@ -11,7 +11,8 @@ import { Highway, buildEvents } from "./highway.js";
 import { noteFull } from "./tuner.js";
 import { isExercise, exerciseSong } from "./exercises.js";
 import { isLessonSong, lessonSong, parseLessonSongId, evaluateRun, goalText, expectedEvents, recordStep, stepRecord } from "./lessons.js";
-import { loadProgress, saveProgress } from "./learn.js";
+import { loadProgress, saveProgress, neck } from "./learn.js";
+import { chordTimeline, parseChord, noteOverChord, spell, keyPosition } from "./blues.js";
 
 const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -42,6 +43,25 @@ export async function renderPlay(root, id, mode) {
   sections.forEach((x, i) => (x.b = (sections[i + 1]?.a ?? measures.length) - 1));
   const writtenSwing = song.measures.find((m) => m.swing)?.swing;
   let track = 0, st = null, stAt = 0, layout = [];
+  // A backing band (tracks marked "backing"): its own sound control, never scored. A jam (the first track has no
+  // notes: you improvise) swaps the scoreboard for the changes panel.
+  const hasBand = song.tracks.some((t) => t.backing);
+  const playable = song.tracks.filter((t) => !t.backing).length;
+  const timeline = hasBand ? chordTimeline(song).map((c) => ({ ...c, chord: parseChord(c.name) })) : [];
+  const jam = hasBand && timeline.length > 0 && !song.tracks[0].beats.some((b) => b.notes?.length);
+  // The changes in play order: [{ sec, name, chord }] (a new entry only when the chord changes), and each bar's chord.
+  const ROMAN = ["I", "♭II", "II", "♭III", "III", "IV", "♯IV", "V", "♭VI", "VI", "♭VII", "VII"];
+  const keyPc = timeline[0]?.chord.root ?? 0;
+  const chordAtTick = (tick) => { let lo = 0, hi = timeline.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (timeline[mid].tick <= tick) lo = mid + 1; else hi = mid; } return timeline[lo - 1] ?? timeline[0]; };
+  const playChanges = [], barChord = [];
+  if (timeline.length) measures.forEach((m, i) => {
+    const sm = song.measures[m.song], end = song.measures[m.song + 1]?.tick ?? sm.tick + (PPQ * 4 * sm.num) / sm.den;
+    const add = (tick, c) => { if (c && playChanges.at(-1)?.name !== c.name) playChanges.push({ sec: m.start + ((tick - sm.tick) / (end - sm.tick || 1)) * (m.end - m.start), ...c }); };
+    barChord[i] = chordAtTick(sm.tick);
+    add(sm.tick, barChord[i]);
+    for (const c of timeline) if (c.tick > sm.tick && c.tick < end) add(c.tick, c);
+  });
+  const changeAt = (sec) => { let lo = 0, hi = playChanges.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (playChanges[mid].sec <= sec + 1e-4) lo = mid + 1; else hi = mid; } return Math.max(0, lo - 1); };
 
   root.innerHTML = `
     <div class="play-head" title="Space: play / pause    [ ]: speed    L: loop    Drag on the highway: loop those bars">
@@ -52,7 +72,7 @@ export async function renderPlay(root, id, mode) {
       <span class="softkeys" id="p-view"><button class="softkey" data-view="highway" aria-pressed="true">Highway</button><button class="softkey" data-view="both" aria-pressed="false" title="Highway and TAB together">Both</button><button class="softkey" data-view="tab" aria-pressed="false">TAB</button></span>
       <span class="softkeys" id="p-zoom"><button class="softkey small" data-zoom="0.8" title="Show more of the song">Zoom &minus;</button><button class="softkey small" data-zoom="1.25" title="Spread the notes out">Zoom +</button></span>
       ${song.tracks.length > 1 ? `<span class="softkeys" id="p-tracks">${song.tracks.map((t, i) =>
-        `<button class="softkey" data-t="${i}" aria-pressed="${i === 0}">${esc(t.name || "Track " + (i + 1))}</button>`).join("")}</span>` : ""}
+        `<button class="softkey${t.backing ? " band-track" : ""}" data-t="${i}" aria-pressed="${i === 0}"${t.backing ? ' title="The backing band: it plays along and is not scored"' : ""}>${esc(t.name || "Track " + (i + 1))}</button>`).join("")}</span>` : ""}
     </div>
     <div class="tp-strip">
       <span class="softkeys">
@@ -66,6 +86,7 @@ export async function renderPlay(root, id, mode) {
         <span><span class="tp-k">Beat</span> <span class="tp-v" id="p-beatno">1</span></span>
         <span><span class="tp-k">Time</span> <span class="tp-v" id="p-time">0:00</span></span>
         <span><span class="tp-k">Tempo</span> <span class="tp-v" id="p-bpm">&ndash;</span></span>
+        ${timeline.length && !jam ? '<span title="The chord now, and the next change"><span class="tp-k">Chord</span> <span class="tp-v" id="p-chord">&ndash;</span> <span class="tp-k" id="p-chnext"></span></span>' : ""}
         <span class="tp-count" id="p-count"></span>
       </div>
     </div>
@@ -75,6 +96,13 @@ export async function renderPlay(root, id, mode) {
       <div class="sb-meter"><canvas id="sb-canvas" aria-label="Timing of your last notes: early on the left, late on the right"></canvas></div>
       <div class="sb-last" id="sb-last"><span class="sb-verdict" id="sb-verdict">Play along to be scored</span><span class="sb-trend" id="sb-trend"></span></div>
     </div>
+    ${jam ? `<div class="lcd changes" id="p-ch" title="The changes: the chord now, the next one, and where you are in the form. Your notes are checked against the chord.">
+      <div class="ch-now"><span class="tp-k">Now</span><b id="ch-name">&ndash;</b><span class="ch-rn" id="ch-rn"></span></div>
+      <div class="ch-tones" id="ch-tones"></div>
+      <div class="ch-next"><span class="tp-k">Next</span><span class="ch-nx" id="ch-next">&ndash;</span><span class="ch-in" id="ch-in"></span></div>
+      <div class="ch-map" id="ch-map"></div>
+      <div class="ch-heard"><span class="ch-you" id="ch-you">Solo over the changes: aim for the chord tones</span><span class="ch-tally" id="ch-tally"></span></div>
+    </div>` : ""}
     <div class="card practice">
       <div class="pr-row">
         <span class="panel-label">Speed</span>
@@ -119,17 +147,27 @@ export async function renderPlay(root, id, mode) {
         <span class="softkeys" id="p-guide">
           <button class="softkey small" data-guide="off" aria-pressed="false">Off</button>
           <button class="softkey small" data-guide="track" aria-pressed="false" title="Hear the track shown on the highway">This track</button>
-          ${song.tracks.length > 1 ? '<button class="softkey small" data-guide="all" aria-pressed="false" title="Hear every imported track">All tracks</button>' : ""}
+          ${playable > 1 ? '<button class="softkey small" data-guide="all" aria-pressed="false" title="Hear every imported track">All tracks</button>' : ""}
         </span>
         <input type="range" id="p-guidevol" min="-40" max="0" step="1" value="-12" aria-label="Notes volume" title="Notes volume" />
         <span class="tp-val" id="p-guidevolv">-12 dB</span>
+        ${hasBand ? `<span class="pr-sep"></span>
+        <span class="panel-label">Band</span>
+        <button class="softkey small" id="p-band" aria-pressed="true" title="The backing band: rhythm guitar and bass">On</button>
+        <input type="range" id="p-bandvol" min="-40" max="0" step="1" value="-8" aria-label="Band volume" title="Band volume" />
+        <span class="tp-val" id="p-bandvolv">-8 dB</span>` : ""}
         <span class="pr-sep"></span>
         <span class="panel-label">Feedback</span>
         <button class="softkey small" id="p-fb" aria-pressed="false" title="Listens to your guitar and marks each note: hit, early, late, wrong or missed">Off</button>
       </div>
     </div>
     <div class="run-result" id="p-result" hidden role="status" aria-live="polite"></div>
-    <div class="hw-wrap" id="p-hw"><canvas class="highway" id="p-canvas" aria-label="Note highway"></canvas></div>
+    <div class="hw-wrap" id="p-hw"><canvas class="highway" id="p-canvas" aria-label="Note highway"></canvas>
+      ${jam ? `<div class="jam-neck" id="p-neck" hidden>
+        <div class="jn-head"><span class="jn-title" id="jn-title"></span>
+          <span class="jn-legend"><i class="ct-r">R</i><i class="ct-3">3</i><i class="ct-5">5</i><i class="ct-7">&#9837;7</i><i class="nx">next</i></span>
+          <span class="softkeys"><button class="softkey small" data-neck="-2" title="Show lower frets">&#9664; Frets</button><button class="softkey small" data-neck="2" title="Show higher frets">Frets &#9654;</button></span></div>
+        <div class="jn-svg" id="jn-svg"></div></div>` : ""}</div>
     <div class="card tabview play-tab" id="p-tab" hidden><div class="tab-cursor" id="p-cursor"></div><div id="p-svgs"></div></div>`;
 
   const $ = (s) => root.querySelector(s);
@@ -141,19 +179,26 @@ export async function renderPlay(root, id, mode) {
   let view = settings?.playView ?? "highway";
   const silent = String(mode).startsWith("autoplay-silent");     // development: autoplay-silent[-both|-tab]
   if (silent) view = mode.split("-")[2] || "highway";
-  const showHw = () => view !== "tab", showTab = () => view !== "highway";
+  // In a jam your track has no notes: the chord tones on the neck take the highway's place.
+  const neckOn = () => jam && track === 0;
+  const showHw = () => view !== "tab" && !neckOn(), showTab = () => view !== "highway" && !neckOn();
   const applyView = () => {
     for (const k of root.querySelectorAll("#p-view .softkey")) k.setAttribute("aria-pressed", String(k.dataset.view === view));
-    $("#p-hw").hidden = !showHw();
+    $("#p-hw").hidden = !showHw() && !neckOn();
     $("#p-tab").hidden = !showTab();
     $("#p-zoom").hidden = !showHw();
+    $("#p-view").hidden = neckOn();
     $("#p-tab").classList.toggle("strip", view === "both");
     hw.compact = view === "both";
+    if (jam) { $("#p-neck").hidden = !neckOn(); $("#p-canvas").hidden = neckOn(); }
   };
   applyView();
   let lastRow = -1, curBeat = -1;
   const drawTrack = () => {
-    hw.setEvents(buildEvents(asPlayed, track, measures));
+    const ev = buildEvents(asPlayed, track, measures);
+    // Your part over a band, without chord names of its own: show the band's changes on the highway.
+    if (hasBand && !ev.chords.length && !song.tracks[track].backing) ev.chords = playChanges.map((c) => ({ t: c.sec, name: c.name, band: true }));
+    hw.setEvents(ev);
     if (!showTab()) return;
     layout = []; lastRow = -1; curBeat = -1;
     $("#p-svgs").innerHTML = drawTab(song, song.tracks[track], Math.max(600, $("#p-tab").clientWidth - 32), layout, view === "both");
@@ -176,6 +221,8 @@ export async function renderPlay(root, id, mode) {
     const b = e.target.closest("[data-t]"); if (!b) return;
     track = Number(b.dataset.t);
     for (const k of root.querySelectorAll("#p-tracks .softkey")) k.setAttribute("aria-pressed", String(k === b));
+    applyView();
+    if (neckOn()) paintNeck();
     drawTrack();
     sendGuide();       // "This track" follows the track shown
     sendFeedback();
@@ -213,7 +260,7 @@ export async function renderPlay(root, id, mode) {
   $("#p-metvol").oninput = () => { $("#p-metvolv").textContent = dB(Number($("#p-metvol").value)); metro(); };
   $("#p-metvol").onchange = () => save("clickDb", Number($("#p-metvol").value));
   let guide = settings?.guide ?? "track";
-  if (guide === "all" && song.tracks.length < 2) guide = "track";
+  if (guide === "all" && playable < 2) guide = "track";
   const paintGuide = () => { for (const k of root.querySelectorAll("[data-guide]")) k.setAttribute("aria-pressed", String(k.dataset.guide === guide)); };
   const sendGuide = () => { paintGuide(); return cmd("guide", guide === "off" ? -2 : guide === "all" ? -1 : track, Number($("#p-guidevol").value)).then(take); };
   $("#p-guide").onclick = (e) => {
@@ -222,6 +269,18 @@ export async function renderPlay(root, id, mode) {
   };
   $("#p-guidevol").oninput = () => { $("#p-guidevolv").textContent = dB(Number($("#p-guidevol").value)); sendGuide(); };
   $("#p-guidevol").onchange = () => save("guideDb", Number($("#p-guidevol").value));
+  // The band (remembered on this computer)
+  const bandSaved = (() => { try { return JSON.parse(localStorage.getItem("band")) ?? {}; } catch { return {}; } })();
+  const sendBand = () => {
+    const on = $("#p-band").getAttribute("aria-pressed") === "true", db = Number($("#p-bandvol").value);
+    $("#p-band").textContent = on ? "On" : "Off"; $("#p-bandvolv").textContent = dB(db);
+    if (!silent) localStorage.setItem("band", JSON.stringify({ on, db }));
+    return cmd("band", on, db).then(take);
+  };
+  if (hasBand) {
+    $("#p-band").onclick = () => { $("#p-band").setAttribute("aria-pressed", String($("#p-band").getAttribute("aria-pressed") !== "true")); sendBand(); };
+    $("#p-bandvol").oninput = sendBand;
+  }
   $("#p-swing").value = swing;
   $("#p-swing").onchange = () => {
     localStorage.setItem(swingKey, $("#p-swing").value);
@@ -243,7 +302,7 @@ export async function renderPlay(root, id, mode) {
   const newScore = () => ({ hit: 0, early: 0, late: 0, wrong: 0, missed: 0, streak: 0, best: 0, timed: [], last: null });
   const COUNTS = [["hit", "&#10003;", "On time"], ["early", "&#9664;", "Early"], ["late", "&#9654;", "Late"], ["wrong", "&#10007;", "Wrong"], ["missed", "&ndash;", "Missed"]];
   const paintScore = () => {
-    $("#p-sb").hidden = !feedback;
+    $("#p-sb").hidden = !feedback || jam;
     if (!feedback) return;
     const n = score.hit + score.early + score.late + score.wrong + score.missed;
     $("#sb-pct").textContent = n ? `${Math.round((100 * score.hit) / n)}%` : "\u2013";
@@ -408,7 +467,8 @@ export async function renderPlay(root, id, mode) {
     if (s.state === "stopped" && prev?.state !== "stopped") {
       const done = s.sec >= (s.duration ?? loaded.duration) - 0.05, r = run;
       run = null;
-      if (done && feedback) setTimeout(() => root.isConnected && finishRun(r), 700);       // let the last notes be judged
+      if (done && jam) setTimeout(() => root.isConnected && finishJam(), 700);
+      else if (done && feedback) setTimeout(() => root.isConnected && finishRun(r), 700);       // let the last notes be judged
     }
   };
   async function finishRun(r) {
@@ -434,6 +494,24 @@ export async function renderPlay(root, id, mode) {
     box.innerHTML = `${head}${nums}<div class="rr-actions">${actions}<button class="btn" data-rr="close">Close</button></div>`;
     box.hidden = false;
   }
+  // A jam has no notes to score: sum up how the solo sat on the changes.
+  function finishJam() {
+    const n = tally.chord + tally.blue + tally.outside;
+    if (!n) return;
+    const pc = (k) => Math.round((100 * tally[k]) / n);
+    const box = $("#p-result");
+    // The headline is about the changes (the point of a jam), then the notes in between.
+    const rate = caught.n ? caught.hit / caught.n : -1;
+    const head = rate >= 0.75 ? `You played the changes: ${caught.hit} of ${caught.n} chord changes landed on a chord tone${caught.third ? ` (${caught.third} on the 3rd)` : ""}.`
+      : rate >= 0 ? `${caught.hit} of ${caught.n} chord changes landed on a chord tone. Watch the rings on the neck: they show the next chord's 3rd and &#9837;7 before it arrives, so you can aim for one.`
+      : "";
+    const body = pc("outside") > 20 ? "Quite a few notes sat outside the chords: loop one change (bars 4 to 5, say) and find the new chord's 3rd."
+      : pc("chord") >= 50 ? "Over half your notes were chord tones." : "Plenty of blues notes in between, which is what they are for.";
+    box.innerHTML = `<div class="rr-head">Chorus done</div><p>${head} ${body}</p>
+      <div class="rr-nums">${caught.n ? `<span><b>${caught.hit}/${caught.n}</b>changes caught</span>` : ""}<span><b>${pc("chord")}%</b>chord tones</span><span><b>${pc("blue")}%</b>blues notes</span><span><b>${pc("outside")}%</b>outside</span><span><b>${n}</b>notes</span></div>
+      <div class="rr-actions"><button class="btn primary" data-rr="again">Play again</button><button class="btn" data-rr="close">Close</button></div>`;
+    box.hidden = false;
+  }
   $("#p-result").addEventListener("click", async (e) => {
     const b = e.target.closest("[data-rr]"); if (!b) return;
     $("#p-result").hidden = true;
@@ -450,10 +528,109 @@ export async function renderPlay(root, id, mode) {
   };
   document.addEventListener("keydown", onKey);
 
+  // --- the changes: the chord now and next (from the chord symbols, in play order), and your notes against them ---
+  let chordNow = null, chKey = "", tally = { chord: 0, blue: 0, outside: 0 }, heard = null;
+  // Catching the changes: the first note after each change (within a beat or so), on a chord tone of the new chord?
+  let caught = { n: 0, hit: 0, third: 0 }, waitChange = null, prevCi = -1, prevName = "", nowSec = 0, beatNow = 0.5;
+  // The neck: frets around the key's box; the current chord's tones, the next chord's 3rd and ♭7 as rings.
+  let neckLo = Math.max(0, keyPosition(keyPc) - 1), neckView = null;
+  const OPEN = [64, 59, 55, 50, 45, 40], DEGCLS = { R: "ct-r", 3: "ct-3", 5: "ct-5", "♭7": "ct-7" };
+  function paintNeck() {
+    if (!jam || !neckView || !neckOn()) return;
+    const { cur, nx } = neckView, lo = neckLo, hi = neckLo + 6, dots = [], hm = heard && performance.now() - heard.at < 1500 ? heard.midi : -1;
+    for (let s = 1; s <= 6; s++) for (let f = lo; f <= hi; f++) {
+      const m = OPEN[s - 1] + f, pc = m % 12, i = cur.chord.tones.indexOf(pc), lit = m === hm ? " heard" : "";
+      if (i >= 0) { dots.push({ s, f, label: cur.chord.degrees[i], state: (DEGCLS[cur.chord.degrees[i]] ?? "ct-5") + lit }); continue; }
+      const j = nx ? nx.chord.tones.indexOf(pc) : -1, d = j >= 0 ? nx.chord.degrees[j] : "";
+      if (d === "3" || d === "♭7") dots.push({ s, f, label: d, state: "nx" + lit });
+      else if (lit) dots.push({ s, f, label: heard.name, state: `heard k-${heard.kind}` });
+    }
+    $("#jn-svg").innerHTML = neck({ lo, hi, dots });
+    $("#jn-title").innerHTML = `<b>${esc(cur.name)}</b> chord tones, frets ${lo || 1}&ndash;${hi}${nx ? ` &middot; rings: <b>${esc(nx.name)}</b>'s 3rd and &#9837;7, coming next` : ""}`;
+  }
+  root.querySelector("#p-neck")?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-neck]"); if (!b) return;
+    neckLo = Math.max(0, Math.min(14, neckLo + Number(b.dataset.neck)));
+    paintNeck();
+  });
+  root.querySelector("#ch-map")?.addEventListener("click", (e) => {        // a bar of the map: go there
+    const b = e.target.closest("[data-bar]"); if (b) cmd("seekMeasure", Number(b.dataset.bar)).then(take);
+  });
+  const tones = (c) => c.tones.map((pc, i) => `<span><b>${spell(pc, c, c.degrees[i])}</b><i>${c.degrees[i]}</i></span>`).join("");
+  function paintChanges(sec, mi) {
+    const ci = changeAt(sec), cur = playChanges[ci];
+    let nx = playChanges[ci + 1] ?? null, at = nx?.sec;
+    if (st?.loop?.on) {                       // at the end of a loop the next chord is the loop's first
+      const a = measures[st.loop.first].start, b = measures[st.loop.last].end;
+      if (!nx || nx.sec >= b - 1e-4) { const f = playChanges[changeAt(a)]; nx = f.name !== cur.name ? f : null; at = b; }
+    }
+    const m = measures[mi], beatSec = (m.end - m.start) / (st?.beats || song.measures[m.song].num || 4);
+    const left = nx ? Math.max(1, Math.ceil((at - sec) / beatSec - 0.05)) : 0;
+    chordNow = cur; nowSec = sec; beatNow = beatSec;
+    if (ci !== prevCi) {
+      if (st?.state === "playing" && prevCi >= 0 && cur.name !== prevName) { caught.n++; waitChange = { until: sec + beatSec + 0.25 }; paintTally(); }
+      prevCi = ci; prevName = cur.name;
+    }
+    if (waitChange && sec > waitChange.until) waitChange = null;      // no note on that change
+    const key = `${ci}|${nx?.name}|${left}|${mi}|${st?.state}`;
+    if (key === chKey) return;
+    chKey = key;
+    const perBar = st?.beats || 4;
+    const bars = Math.round(left / perBar);
+    const inText = !nx ? "" : left <= perBar ? `in ${left} beat${left === 1 ? "" : "s"}` : `in ${bars} bar${bars === 1 ? "" : "s"}`;
+    if (!jam) { $("#p-chord").textContent = cur.name; $("#p-chnext").textContent = nx && left <= perBar ? `→ ${nx.name} in ${left}` : ""; return; }
+    $("#ch-name").textContent = cur.name;
+    $("#ch-rn").textContent = ROMAN[(cur.chord.root - keyPc + 12) % 12];
+    $("#ch-tones").innerHTML = tones(cur.chord);
+    $("#ch-next").textContent = nx ? nx.name : "–";
+    $("#ch-in").textContent = inText;
+    $("#p-ch").classList.toggle("soon", !!nx && left <= 2 && st?.state === "playing");
+    const g = Math.floor(mi / 12) * 12;
+    $("#ch-map").innerHTML = barChord.slice(g, g + 12).map((c, k) =>
+      `<span class="${g + k === mi ? "on" : ""}" data-bar="${g + k}" title="Bar ${g + k + 1}: ${esc(c.name)} (click to go there)">${ROMAN[(c.chord.root - keyPc + 12) % 12]}</span>`).join("");
+    const nv = { cur, nx: nx && left <= perBar ? nx : null };
+    if (!neckView || neckView.cur.name !== nv.cur.name || neckView.nx?.name !== nv.nx?.name) { neckView = nv; paintNeck(); }
+  }
+  function paintTally() {
+    if (!jam) return;
+    const n = tally.chord + tally.blue + tally.outside;
+    $("#ch-tally").innerHTML = (caught.n ? `<span class="k-caught">${caught.hit}/${caught.n} changes</span> &middot; ` : "")
+      + (n ? `<span class="k-chord">${tally.chord} chord</span> <span class="k-blue">${tally.blue} blues</span> <span class="k-outside">${tally.outside} outside</span>` : "");
+    if (heard) {
+      const y = $("#ch-you");
+      y.className = `ch-you k-${heard.kind}${heard.change ? " caught" : ""}`;
+      y.textContent = `${heard.change === "hit" ? "\u2713 On the change: " : ""}${heard.name}: ${heard.kind === "chord" ? `the ${heard.degree} of ${heard.over}` : heard.kind === "blue" ? `a blues note (${heard.degree} of ${heard.over})` : `outside ${heard.over} (${heard.degree})`}`;
+    }
+  }
+  // Your notes, as heard: each new note (held a moment) is checked against the chord sounding now.
+  let pitchCur = -1, pitchSince = 0, counted = -1, heardFade = 0;
+  const offPitch = jam ? on("pitch", (p) => {
+    if (!root.isConnected) { offPitch(); return; }
+    if (!p.sounding || p.midi < 0 || p.confidence < 0.6) { pitchCur = -1; counted = -1; return; }
+    if (p.midi !== pitchCur) { pitchCur = p.midi; pitchSince = performance.now(); return; }
+    if (counted === p.midi || performance.now() - pitchSince < 80 || !chordNow) return;
+    counted = p.midi;
+    const c = chordNow.chord, r = noteOverChord(p.midi, c, keyPc);
+    heard = { ...r, midi: p.midi, at: performance.now(), name: spell(p.midi % 12, c, r.degree), over: chordNow.name };
+    if (st?.state === "playing") {
+      tally[r.kind]++;
+      if (waitChange && nowSec <= waitChange.until) {
+        if (r.kind === "chord") { caught.hit++; if (r.degree === "3") caught.third++; heard.change = "hit"; } else heard.change = "miss";
+        waitChange = null;
+      }
+    }
+    paintTally();
+    paintNeck();
+    clearTimeout(heardFade); heardFade = setTimeout(() => root.isConnected && paintNeck(), 1600);
+  }) : null;
+  if (playChanges.length) paintChanges(0, 0);
+  applyView();
+
   // --- state ---
   let lastBeat = -1;
   function take(s) {
     if (!s || s.songId !== id) return;
+    if (st && st.state === "stopped" && (s.state === "countin" || s.state === "playing")) { tally = { chord: 0, blue: 0, outside: 0 }; caught = { n: 0, hit: 0, third: 0 }; waitChange = null; paintTally(); }
     if (st && st.state === "stopped" && (s.state === "countin" || s.state === "playing") && score) { score = newScore(); hw.clearResults(); paintScore(); for (const t of root.querySelectorAll("[data-res]")) t.removeAttribute("data-res"); }
     trackRun(st, s);
     st = s; stAt = performance.now();
@@ -480,6 +657,10 @@ export async function renderPlay(root, id, mode) {
     if (document.activeElement !== $("#p-speed") && s.ready) setSpeedUi(Math.round(s.speed * 100));
     if (document.activeElement !== $("#p-metvol")) { $("#p-metvol").value = Math.round(s.metronomeDb); $("#p-metvolv").textContent = dB(Math.round(s.metronomeDb)); }
     if (document.activeElement !== $("#p-guidevol") && s.guideDb !== undefined) { $("#p-guidevol").value = Math.round(s.guideDb); $("#p-guidevolv").textContent = dB(Math.round(s.guideDb)); }
+    if (hasBand && s.band !== undefined) {
+      if (String(!!s.band) !== $("#p-band").getAttribute("aria-pressed")) { $("#p-band").setAttribute("aria-pressed", String(!!s.band)); $("#p-band").textContent = s.band ? "On" : "Off"; }
+      if (document.activeElement !== $("#p-bandvol")) { $("#p-bandvol").value = Math.round(s.bandDb); $("#p-bandvolv").textContent = dB(Math.round(s.bandDb)); }
+    }
     if (s.loop.on !== ($("#p-loop").getAttribute("aria-pressed") === "true")) paintLoop();
   }
   const off = on("transport", (s) => { if (!root.isConnected) { off(); return; } take(s); });
@@ -488,11 +669,12 @@ export async function renderPlay(root, id, mode) {
     $("#p-guidevol").value = settings?.guideDb ?? -12;
     await cmd("metronome", settings?.clickOn ?? true, settings?.clickDb ?? -12);
     await sendGuide();
+    if (hasBand) { $("#p-band").setAttribute("aria-pressed", String(bandSaved.on ?? true)); $("#p-bandvol").value = bandSaved.db ?? -8; await sendBand(); }
   }
   await sendFeedback();
   take(await call("playerState"));
   // Development (GNE_WEBUI_ROUTE=play/<id>/autoplay-silent): metronome and notes off, then play - for automated checks, never audible.
-  if (silent) { await cmd("metronome", false, -40); await cmd("guide", -2, -40); take(await cmd("play")); }
+  if (silent) { await cmd("metronome", false, -40); await cmd("guide", -2, -40); await cmd("band", false, -40); take(await cmd("play")); }
 
   // smooth cursor: extrapolate between transport updates
   const cursor = $("#p-cursor");
@@ -515,6 +697,7 @@ export async function renderPlay(root, id, mode) {
       let mi = st.measure ?? 0;
       while (mi + 1 < measures.length && measures[mi + 1].start <= sec) mi++;
       while (mi > 0 && measures[mi].start > sec) mi--;
+      if (playChanges.length) paintChanges(sec, mi);
       const m = measures[mi], L = layout[m.song];
       const svg = L && root.querySelector(`#p-svgs svg[data-row="${L.row}"]`);
       if (svg && showTab()) {

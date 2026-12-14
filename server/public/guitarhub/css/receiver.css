@@ -624,3 +624,59 @@ b.ok, .ok { color: var(--vw-ok); } b.warn { color: var(--vw-warn); } b.bad { col
 #play-page .goal-chip { padding: 3px 9px; font-size: 11px; }
 #play-page .goal-chip .tp-k { display: inline; }
 #p-section { max-width: 140px; }
+
+/* ---------- The blues: backing band and the changes panel ---------- */
+.softkey.band-track { font-style: italic; opacity: 0.85; }
+.pr-row #p-bandvolv { display: inline; min-width: 44px; }
+.pr-row:has(#p-band) input[type="range"] { width: 64px; }        /* a third sound control: keep the row on one line */
+.pr-row:has(#p-band) #p-metvolv, .pr-row:has(#p-band) #p-guidevolv { min-width: 44px; }
+#play-page .tp-inline > span { white-space: nowrap; }
+.changes { display: flex; align-items: center; gap: 20px; padding: 5px 16px; min-height: 50px; letter-spacing: 0; }
+.changes .tp-k { display: block; font-size: 9px; }
+.ch-now { display: grid; grid-template-columns: auto auto; align-items: end; column-gap: 8px; min-width: 112px; }
+.ch-now .tp-k { grid-column: 1 / -1; }
+.ch-now b { font: 900 28px/1 var(--vw-font-display); color: var(--vw-vfd); text-shadow: var(--vw-vfd-glow); }
+.ch-rn { font: 800 14px var(--vw-font-display); color: var(--vw-cyan); }
+.ch-tones { display: flex; gap: 10px; }
+.ch-tones span { display: flex; flex-direction: column; align-items: center; min-width: 26px; }
+.ch-tones b { font: 800 17px/1.1 var(--vw-font-display); color: var(--vw-ok); }
+.ch-tones i { font: 600 10px var(--vw-font-body); font-style: normal; color: var(--vw-text-dim); }
+.ch-next { display: grid; grid-template-columns: auto auto; align-items: end; column-gap: 8px; min-width: 128px; }
+.ch-next .tp-k { grid-column: 1 / -1; }
+.ch-nx { font: 800 20px/1 var(--vw-font-display); color: var(--vw-text); }
+.ch-in { font: 600 12px var(--vw-font-body); color: var(--vw-text-dim); white-space: nowrap; }
+.changes.soon .ch-nx, .changes.soon .ch-in { color: var(--vw-pink); text-shadow: 0 0 8px rgba(255, 92, 200, 0.5); }
+.ch-map { display: grid; grid-template-columns: repeat(12, 30px); gap: 3px; }
+.ch-map span { text-align: center; padding: 3px 0; border-radius: 3px; font: 700 11px var(--vw-font-display); color: var(--vw-text-dim);
+  background: rgba(127, 248, 255, 0.05); border: 1px solid rgba(127, 248, 255, 0.18); }
+.ch-map span.on { color: #0b0614; background: var(--vw-vfd); border-color: var(--vw-vfd); box-shadow: var(--vw-vfd-glow); }
+.ch-heard { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-end; text-align: right; gap: 2px; }
+.ch-you { font: 800 15px/1.15 var(--vw-font-display); color: var(--vw-text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ch-tally { font: 600 12px var(--vw-font-body); white-space: nowrap; }
+.k-chord { color: var(--vw-ok); } .k-blue { color: var(--vw-cyan); } .k-outside { color: var(--vw-warn); }
+.ch-you.k-chord { color: var(--vw-ok); } .ch-you.k-blue { color: var(--vw-cyan); } .ch-you.k-outside { color: var(--vw-warn); }
+/* The jam: the chord tones on the neck, in the highway's place */
+.jam-neck { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 4px; padding: 8px 14px 4px; }
+.jn-head { display: flex; align-items: center; gap: 14px; }
+.jn-title { flex: 1; min-width: 0; font: 600 13px var(--vw-font-body); color: var(--vw-text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jn-title b { font-family: var(--vw-font-display); color: var(--vw-text); }
+.jn-legend { display: flex; gap: 5px; }
+.jn-legend i { display: inline-grid; place-items: center; min-width: 24px; height: 22px; padding: 0 4px; border-radius: 11px; font: 800 10px var(--vw-font-body); font-style: normal; color: #12052b; }
+.jn-svg { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: center; }
+.jn-svg .ls-neck { max-width: 100%; width: auto; height: 100%; }
+.jn-legend .ct-r, .ls-neck .ls-n.ct-r circle { background: var(--vw-pink); fill: var(--vw-pink); }
+.jn-legend .ct-3, .ls-neck .ls-n.ct-3 circle { background: var(--vw-cyan); fill: var(--vw-cyan); }
+.jn-legend .ct-5, .ls-neck .ls-n.ct-5 circle { background: var(--vw-purple); fill: var(--vw-purple); }
+.jn-legend .ct-7, .ls-neck .ls-n.ct-7 circle { background: #ffa24c; fill: #ffa24c; }
+.ls-neck .ls-n.ct-3 circle { stroke: #fff; stroke-width: 2; }
+.jn-legend .nx { background: transparent; color: var(--vw-pink); border: 2px dashed var(--vw-pink); }
+.ls-neck .ls-n.nx circle { fill: rgba(255, 92, 200, 0.08); stroke: var(--vw-pink); stroke-width: 2.5; stroke-dasharray: 4 3; }
+.ls-neck .ls-n.nx text { fill: var(--vw-pink); }
+.ls-neck .ls-n.heard circle { stroke: #fff; stroke-width: 3.5; filter: drop-shadow(0 0 7px #fff); }
+.ls-neck .ls-n.heard.k-blue circle { fill: rgba(127, 248, 255, 0.35); }
+.ls-neck .ls-n.heard.k-outside circle { fill: var(--vw-bad); }
+.ls-neck .ls-n.heard.k-blue text, .ls-neck .ls-n.heard.k-outside text { fill: #fff; font-size: 9px; }
+.ch-map span[data-bar] { cursor: pointer; }
+.ch-map span[data-bar]:hover { border-color: var(--vw-cyan); color: var(--vw-text); }
+.ch-you.caught { text-shadow: 0 0 10px currentColor; }
+.k-caught { color: var(--vw-pink); font-weight: 800; }

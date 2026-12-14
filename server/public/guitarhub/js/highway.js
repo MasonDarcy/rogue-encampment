@@ -152,9 +152,11 @@ export class Highway {
     for (const ch of ev.chords) {
       if (ch.t < t0 || ch.t > t1) continue;
       const x = xOf(ch.t);
-      g.fillStyle = "rgba(255, 224, 102, 0.07)"; g.strokeStyle = "rgba(255, 224, 102, 0.35)"; g.lineWidth = 1;
-      roundRect(g, x - gemW / 2 - 5, top + 2, gemW + 10, bottom - top - 4, 8); g.fill(); g.stroke();
-      g.fillStyle = this.yellow; g.font = "700 14px Orbitron, sans-serif"; g.textAlign = "center"; g.fillText(ch.name, x, top - 12 - (ev.bars.some((b) => Math.abs(b.t - ch.t) < 0.01 && b.section) ? (this.compact ? 10 : 18) : 0)); g.textAlign = "start";
+      if (!ch.band) {          // the band's changes (over a part without chord names) are labelled only
+        g.fillStyle = "rgba(255, 224, 102, 0.07)"; g.strokeStyle = "rgba(255, 224, 102, 0.35)"; g.lineWidth = 1;
+        roundRect(g, x - gemW / 2 - 5, top + 2, gemW + 10, bottom - top - 4, 8); g.fill(); g.stroke();
+      }
+      g.fillStyle = ch.band ? "#7ff8ff" : this.yellow; g.font = "700 14px Orbitron, sans-serif"; g.textAlign = ch.band ? "left" : "center"; g.fillText(ch.name, ch.band ? x + 8 : x, top - 12 - (ev.bars.some((b) => Math.abs(b.t - ch.t) < 0.01 && b.section) ? (this.compact ? 10 : 18) : 0)); g.textAlign = "start";
     }
     for (; i < notes.length && notes[i].t <= t1; i++) {
       const e = notes[i];

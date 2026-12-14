@@ -229,8 +229,8 @@ function sizeTab(body) {
     el.innerHTML = drawTab(song, song.tracks[0], Math.max(360, el.clientWidth - 4), [], true);
   }
 }
-/** A short stretch of the neck, string 1 at the top (as in TAB), with labelled dots. */
-function neck({ lo, hi, dots }) {
+/** A short stretch of the neck, string 1 at the top (as in TAB), with labelled dots. (The Play page's jam uses it too.) */
+export function neck({ lo, hi, dots }) {
   const open = lo === 0, first = open ? 1 : lo, frets = hi - first + 1;
   const W = 560, left = open ? 74 : 40, right = 14, top = 18, gap = 26, H = top + gap * 5 + 34;
   const fw = (W - left - right) / frets;

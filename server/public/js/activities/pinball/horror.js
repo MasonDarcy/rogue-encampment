@@ -24,6 +24,7 @@ export default {
   dmd: '#7dff7a',
   voice: { wave: 'sawtooth', pitch: 0.55 },
   pal: {
+    apron: '#141c1a',
     font: 'Georgia, serif',
     wall: '#8fa39a', wallGlow: 'rgba(120,255,160,0.12)', sling: ['rgba(120,0,0,0.35)', '#b3261e'], post: '#c9c3a8',
     bumper: ['#fff3c4', '#e8d9a8', '#5a4a30'], scoop: '#5a4a30',
@@ -117,8 +118,9 @@ export default {
     a.strokeStyle = 'rgba(80,60,40,0.4)'; a.lineWidth = 1;
     for (let y = 820; y < 960; y += 14) { a.beginPath(); a.moveTo(60, y); a.lineTo(440, y); a.stroke(); }
     a.save(); a.textAlign = 'center';
-    a.font = 'bold 28px Georgia, serif'; a.shadowColor = '#b3261e'; a.shadowBlur = 14; a.fillStyle = '#d9d2bd';
-    a.fillText('THE HOLLOW HOUSE', 250, 742);
+    a.font = 'bold 20px Georgia, serif'; a.shadowColor = '#b3261e'; a.shadowBlur = 14; a.fillStyle = '#d9d2bd';
+    a.fillText('HOLLOW HOUSE', 250, 742);
+    a.font = 'bold 11px Georgia, serif'; a.fillText('THE', 250, 718);
     a.shadowBlur = 0; a.font = 'italic 12px Georgia, serif'; a.fillStyle = '#9be37a'; a.fillText('nobody leaves before dawn', 250, 760);
     a.restore();
   },

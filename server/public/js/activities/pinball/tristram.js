@@ -47,6 +47,7 @@ export default {
   dmd: '#ff4433',
   voice: { wave: 'square', pitch: 0.7 },
   pal: {
+    apron: '#1c1410',
     font: 'Georgia, serif',
     wall: '#b08a5a', wallGlow: 'rgba(200,60,30,0.18)', wallWidth: 4, sling: ['rgba(120,20,20,0.35)', '#c0392b'], post: '#d4a24c',
     divider: '#8c6d46', bumper: ['#ffcc66', '#ff5a1f', '#3a0d05'], bumperRing: '#d4a24c', bumperCap: '#ffdd88', scoop: '#d4a24c',
@@ -62,6 +63,7 @@ export default {
     { key: 'bank:tombs', x: 372, y: 473, a: 0 },
     { key: 'orbit:well', x: 442, y: 600 },
   ],
+  modeRing: { y: 700, r: 112, a0: Math.PI * 1.15, a1: Math.PI * 1.85 },
   build(B) {
     standardFrame(B);
     topLanes(B, 'runes', [278, 322, 368, 412], 110, 170);
@@ -218,13 +220,13 @@ export default {
     const cols = ['#d4a24c', '#9aa0a6', '#5ea0ff', '#ff3b2f'];
     for (let i = 0; i < 16; i++) {
       const row = Math.floor(i / 4), col = i % 4;
-      const x = 205 + col * 30 + row * 0, y = 615 + row * 16;
+      const x = 205 + col * 30, y = 640 + row * 15;
       g.fillStyle = i < lv ? cols[row] : 'rgba(255,255,255,0.07)';
       if (i === lv - 1) { g.shadowColor = cols[row]; g.shadowBlur = 12; }
       g.fillRect(x - 9, y - 4, 18, 8); g.shadowBlur = 0;
     }
     g.font = 'bold 9px Georgia, serif'; g.textAlign = 'center'; g.fillStyle = 'rgba(232,192,138,0.6)';
-    g.fillText('DEPTH', 250, 605);
+    g.fillText('DEPTH', 250, 628);
   },
   drawTop(g, v, t) {
     const lo = v.ex?.lo;

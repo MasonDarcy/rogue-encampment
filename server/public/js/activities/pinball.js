@@ -126,7 +126,7 @@ export function mount(container, ctx) {
     mission,
     h('div', { class: 'pb-h' }, 'Playing now'), live,
     boardTitle, board,
-    h('div', { class: 'pb-keys' },
+    h('details', { class: 'pb-keys' }, h('summary', null, 'Controls'),
       h('div', null, h('b', null, 'Z'), ' / ', h('b', null, 'Left Shift'), ' / ', h('b', null, '←'), ' left flippers'),
       h('div', null, h('b', null, '/'), ' / ', h('b', null, 'Right Shift'), ' / ', h('b', null, '→'), ' right flippers'),
       h('div', null, h('b', null, 'Space'), ' (hold, let go) plunger and start'),
@@ -441,15 +441,15 @@ export function mount(container, ctx) {
 
 // Styles live here (style.css only loads when the app starts, and this may arrive with an update).
 const CSS = `
-.pb-root{--pb-accent:#ff9a2e;display:flex;flex:1;width:100%;height:100%;min-height:0;gap:14px;padding:12px;box-sizing:border-box;background:radial-gradient(ellipse at 30% 0%,#1a1240 0%,#07060f 70%);outline:none;color:#dfe6ff}
+.pb-root{--pb-accent:#ff9a2e;display:flex;flex:1;width:100%;height:100%;min-height:0;gap:16px;padding:14px;box-sizing:border-box;background:radial-gradient(ellipse at 35% 0%,color-mix(in srgb,var(--pb-accent) 10%,#121218) 0%,#08080c 75%);outline:none;color:#e4e6ee}
 .pb-main{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:8px}
 .pb-stage{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center}
-.pb-canvas{border-radius:14px;box-shadow:0 0 0 3px #2a2350,0 0 40px rgba(120,80,255,.35);touch-action:none;cursor:pointer}
+.pb-canvas{border-radius:16px;box-shadow:0 0 0 2px #3a3a44,0 0 0 7px #16161b,0 0 0 8px #2c2c34,0 18px 50px rgba(0,0,0,.7),0 0 60px color-mix(in srgb,var(--pb-accent) 18%,transparent);touch-action:none;cursor:pointer}
 .pb-launch{min-width:160px}.pb-launch[hidden]{display:none}
 .pb-watchbar{display:flex;gap:10px;align-items:center;font-weight:600;color:#ffcf5a}
 .pb-watchbar[hidden]{display:none}
-.pb-side{width:310px;flex:none;display:flex;flex-direction:column;gap:9px;overflow:auto;padding-right:2px}
-.pb-dmd{width:100%;aspect-ratio:4/1;border-radius:8px;border:3px solid #241a14;background:#0c0604;box-shadow:0 0 18px color-mix(in srgb,var(--pb-accent) 30%,transparent)}
+.pb-side{width:310px;flex:none;display:flex;flex-direction:column;gap:10px;overflow:auto;padding-right:2px}
+.pb-dmd{width:100%;aspect-ratio:4/1;border-radius:6px;border:6px solid #17171c;outline:1px solid #34343e;background:#0c0604;box-shadow:inset 0 0 12px #000,0 0 22px color-mix(in srgb,var(--pb-accent) 25%,transparent)}
 .pb-row{display:flex;gap:8px}.pb-row .btn{flex:1}
 .pb-picker{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .pb-card{display:flex;flex-direction:row;align-items:center;gap:6px;padding:4px;border-radius:8px;border:2px solid transparent;background:rgba(255,255,255,.04);color:#c9d2f5;font-size:11px;font-weight:600;line-height:1.1;cursor:pointer;text-align:center}
@@ -458,8 +458,8 @@ const CSS = `
 .pb-card:hover{background:rgba(255,255,255,.1)}
 .pb-tname{font-weight:700;font-size:15px;color:var(--pb-accent)}
 .pb-blurb{font-size:12px;color:#aab3d8;line-height:1.4;margin-top:-4px}
-.pb-mission{background:rgba(255,255,255,.05);border:1px solid rgba(160,140,255,.25);border-radius:10px;padding:10px;font-size:13px;line-height:1.4;display:flex;flex-direction:column;gap:5px}
-.pb-rank{font-weight:700;color:#c9b8ff;display:flex;justify-content:space-between;align-items:center}
+.pb-mission{background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.03));border:1px solid rgba(255,255,255,.1);border-left:3px solid var(--pb-accent);border-radius:10px;padding:10px;font-size:13px;line-height:1.4;display:flex;flex-direction:column;gap:5px}
+.pb-rank{font-weight:700;color:#fff;display:flex;justify-content:space-between;align-items:center}
 .pb-dim{color:#9aa4cc;font-size:12px}
 .pb-mb{font-size:11px;color:#1a0f00;background:#ffcf5a;border-radius:4px;padding:1px 6px}
 .pb-bar{height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}.pb-bar>div{height:100%;background:var(--pb-accent)}
@@ -478,5 +478,6 @@ const CSS = `
 .pb-mini{padding:2px 8px;font-size:12px}
 .pb-empty{font-size:12px;color:#8f9bd0}
 .pb-keys{font-size:12px;color:#8f9bd0;line-height:1.6;margin-top:auto;padding-top:8px}
+.pb-keys summary{cursor:pointer;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8f9bd0;margin-bottom:4px}
 .pb-keys b{color:#dfe6ff}
 `;

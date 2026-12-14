@@ -36,6 +36,7 @@ export default {
   dmd: '#ffa23a',
   voice: { wave: 'sawtooth', pitch: 1.1 },
   pal: {
+    apron: '#2a0f4a',
     wall: '#ffb347', wallGlow: 'rgba(255,140,40,0.22)', sling: ['rgba(230,57,140,0.28)', '#ff5fa2'], post: '#5ee0c8',
     divider: '#ffd36e', bumper: ['#ffffff', '#f3e9d8', '#b9a888'], bumperRing: '#ff5fa2', scoop: '#ffd36e',
     drop: '#f6efe2', standup: '#ff9f1c', lane: '#ffd36e', mode: '#ff5fa2', ramp: 'rgba(94,224,200,0.25)', rampRail: 'rgba(255,211,110,0.9)',
@@ -105,7 +106,7 @@ export default {
     a.fillStyle = bg; a.fillRect(0, 0, 520, 960);
     // Papel picado strings across the top.
     const cols = ['#ff5fa2', '#ffd36e', '#5ee0c8', '#ff9f1c', '#b46bff', '#ff5f5f'];
-    for (const [y, x0] of [[175, 40], [430, 110]]) {
+    for (const [y, x0] of [[175, 40]]) {
       a.strokeStyle = 'rgba(255,255,255,0.4)'; a.lineWidth = 1;
       a.beginPath(); a.moveTo(x0, y); a.quadraticCurveTo(250, y + 30, 520 - x0, y); a.stroke();
       for (let i = 0; i < 9; i++) {
@@ -113,7 +114,7 @@ export default {
         a.save(); a.translate(x, yy); a.globalAlpha = 0.45;
         a.fillStyle = cols[i % cols.length];
         a.beginPath(); a.moveTo(-14, 0); a.lineTo(14, 0); a.lineTo(14, 26); for (let k = 0; k < 4; k++) { a.lineTo(14 - 3.5 - k * 7, 30); a.lineTo(14 - 7 - k * 7, 26); } a.lineTo(-14, 0); a.fill();
-        a.globalCompositeOperation = 'destination-out';
+        a.globalAlpha = 0.8; a.fillStyle = '#1b0b3a';
         a.beginPath(); a.arc(0, 10, 4, 0, Math.PI * 2); a.fill();
         a.fillRect(-9, 17, 4, 4); a.fillRect(5, 17, 4, 4);
         a.restore();

@@ -19,6 +19,7 @@ export default {
   dmd: '#ff71ce',
   voice: { wave: 'triangle', pitch: 0.8, detune: true },
   pal: {
+    apron: '#2a0f45',
     font: '"Trebuchet MS", sans-serif',
     wall: '#01cdfe', wallGlow: 'rgba(1,205,254,0.25)', sling: ['rgba(255,113,206,0.25)', '#ff71ce'], post: '#fffb96',
     divider: '#b967ff', bumper: ['#fffb96', '#ff71ce', '#5b1f6e'], bumperRing: '#01cdfe', bumperCap: '#05ffa1', scoop: '#05ffa1',

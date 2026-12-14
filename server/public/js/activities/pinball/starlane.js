@@ -17,6 +17,7 @@ export default {
   dmd: '#ff9a2e',
   voice: { wave: 'square', pitch: 1 },
   pal: {
+    apron: '#141a3a',
     wall: '#7fe6ff', wallGlow: 'rgba(80,220,255,0.25)', sling: ['rgba(255,80,180,0.18)', '#ff9be0'], post: '#ff7ad9',
     divider: '#c9b8ff', bumper: ['#ffd0ff', '#b23dd6', '#3a0f5c'], bumperRing: '#ffe1ff', scoop: '#6b4cff',
     drop: '#ff8c3c', standup: '#6dff8a', lane: '#5affd2', mode: '#ff4fd8', ramp: 'rgba(120,180,255,0.22)', rampRail: 'rgba(190,230,255,0.85)',

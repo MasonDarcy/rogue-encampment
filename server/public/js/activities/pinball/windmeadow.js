@@ -23,6 +23,7 @@ export default {
   dmd: '#9fe3ff',
   voice: { wave: 'triangle', pitch: 1.25 },
   pal: {
+    apron: '#3d6b3a',
     font: 'Georgia, serif',
     wall: '#fff7e6', wallGlow: 'rgba(255,255,255,0.18)', sling: ['rgba(255,170,120,0.35)', '#ff8a5c'], post: '#ffd166',
     divider: '#fff7e6', bumper: ['#ffffff', '#e63946', '#7a1220'], scoop: '#6b4f2a',
@@ -120,7 +121,7 @@ export default {
     for (const [x, y, r] of [[110, 225, 26], [190, 215, 24], [150, 195, 28], [95, 270, 20]]) { a.fillStyle = 'rgba(40,110,60,0.75)'; a.beginPath(); a.arc(x, y, r, 0, Math.PI * 2); a.fill(); }
     a.fillStyle = '#c8553d'; a.fillRect(136, 218, 4, 18); a.fillRect(160, 218, 4, 18); a.fillRect(130, 214, 40, 5);
     a.save(); a.textAlign = 'center';
-    a.font = 'italic bold 34px Georgia, serif'; a.fillStyle = '#ffffff'; a.shadowColor = 'rgba(40,80,120,0.6)'; a.shadowBlur = 8;
+    a.font = 'italic bold 28px Georgia, serif'; a.fillStyle = '#ffffff'; a.shadowColor = 'rgba(40,80,120,0.6)'; a.shadowBlur = 8;
     a.fillText('Windmeadow', 250, 738);
     a.shadowBlur = 0; a.font = 'italic 12px Georgia, serif'; a.fillStyle = '#fff1d6'; a.fillText('where the summer wind lives', 250, 756);
     a.restore();

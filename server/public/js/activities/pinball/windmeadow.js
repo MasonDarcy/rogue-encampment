@@ -45,7 +45,7 @@ export default {
     B.rail('breeze', 'orbit', [[56, 540], [54, 300], [70, 170], [130, 80], [200, 45], [267, 38], [340, 48], [400, 90], [436, 160], [446, 260], [440, 330]]);
     B.rail('airship', 'ramp', [[330, 440], [340, 360], [360, 290], [400, 230], [430, 160], [400, 90], [330, 55], [250, 50], [170, 65], [110, 110], [80, 180], [70, 300], [72, 450], [80, 560], [92, 640], [100, 690]], { color: 'rgba(255,255,255,0.3)' });
     B.scoop('shrine', 150, 240, [200, 260], { jitter: 120 });
-    B.bumper(0, 330, 200, 21); B.bumper(1, 392, 240, 21); B.bumper(2, 345, 282, 21);
+    B.bumper(0, 328, 198, 23); B.bumper(1, 394, 240, 23); B.bumper(2, 344, 284, 23);
     B.mover('sprite', { cx: 205, cy: 345, rx: 55, ry: 20, period: 8, r: 15, kind: 'bumper', kick: 300 });
     for (const [y0, y1] of [[360, 382], [388, 410], [416, 438]]) B.standup('acorns', 96, y0, 96, y1);
     for (const [y0, y1] of [[400, 422], [428, 450]]) B.standup('acorns', 404, y0, 404, y1);
@@ -83,58 +83,111 @@ export default {
     statusKey(api) { return `${api.G.gim.turns}|${api.G.gim.bloom}`; },
   },
   art(a) {
-    // Sky, clouds, hills.
+    // Big summer sky.
     const sky = a.createLinearGradient(0, 0, 0, 600);
-    sky.addColorStop(0, '#5fb4ea'); sky.addColorStop(0.6, '#a9dcf5'); sky.addColorStop(1, '#fff1d6');
+    sky.addColorStop(0, '#4fa6e3'); sky.addColorStop(0.6, '#a9dcf5'); sky.addColorStop(1, '#fff1d6');
     a.fillStyle = sky; a.fillRect(0, 0, 520, 600);
+    const sun = a.createRadialGradient(430, 90, 10, 430, 90, 160); sun.addColorStop(0, 'rgba(255,250,220,0.95)'); sun.addColorStop(0.2, 'rgba(255,240,190,0.5)'); sun.addColorStop(1, 'rgba(255,240,190,0)');
+    a.fillStyle = sun; a.fillRect(250, 0, 270, 300);
     const cloud = (x, y, s) => {
       a.save(); a.translate(x, y); a.scale(s, s);
-      a.fillStyle = 'rgba(255,255,255,0.92)';
-      for (const [cx, cy, r] of [[0, 0, 40], [38, -18, 46], [80, -4, 38], [110, 14, 28], [-34, 14, 28], [40, 20, 40]]) { a.beginPath(); a.arc(cx, cy, r, 0, Math.PI * 2); a.fill(); }
-      a.fillStyle = 'rgba(160,190,220,0.35)'; a.fillRect(-60, 26, 200, 18);
+      a.fillStyle = 'rgba(160,190,225,0.45)';
+      for (const [cx, cy, r] of [[0, 8, 40], [38, -10, 46], [80, 4, 38], [110, 20, 28], [-34, 20, 28], [40, 26, 40]]) { a.beginPath(); a.arc(cx, cy, r, 0, Math.PI * 2); a.fill(); }
+      a.fillStyle = 'rgba(255,255,255,0.96)';
+      for (const [cx, cy, r] of [[0, 0, 40], [38, -18, 46], [80, -4, 38], [110, 14, 28], [-34, 14, 28], [40, 18, 38]]) { a.beginPath(); a.arc(cx, cy, r, 0, Math.PI * 2); a.fill(); }
       a.restore();
     };
-    cloud(140, 150, 1.25); cloud(360, 330, 0.9); cloud(60, 380, 0.6);
+    cloud(120, 130, 1.2); cloud(380, 380, 0.8); cloud(70, 400, 0.55);
+    // Painted wind: long curls blowing across the sky.
+    a.strokeStyle = 'rgba(255,255,255,0.7)'; a.lineWidth = 2.5; a.lineCap = 'round';
+    for (const [x, y, s] of [[60, 250, 1], [200, 440, 0.8], [300, 170, 0.7]]) {
+      a.save(); a.translate(x, y); a.scale(s, s);
+      a.beginPath(); a.moveTo(0, 0); a.bezierCurveTo(60, -20, 120, 20, 170, -4); a.bezierCurveTo(200, -18, 196, -44, 176, -44); a.bezierCurveTo(160, -44, 156, -26, 170, -22); a.stroke();
+      a.beginPath(); a.moveTo(20, 16); a.bezierCurveTo(70, 4, 110, 26, 140, 14); a.stroke();
+      a.restore();
+    }
+    // Hills and patchwork fields down to the flippers.
     const hill = (y, c, amp, ph) => {
       a.fillStyle = c; a.beginPath(); a.moveTo(0, 960);
       for (let x = 0; x <= 520; x += 10) a.lineTo(x, y + Math.sin(x / 90 + ph) * amp);
       a.lineTo(520, 960); a.fill();
     };
-    hill(520, '#8fcf7a', 18, 0); hill(570, '#6fbf63', 24, 2); hill(640, '#56a852', 16, 4);
-    // A red-roofed cottage and a path.
+    hill(520, '#9bd68a', 18, 0); hill(570, '#79c66b', 24, 2);
+    const fields = ['#6fbf63', '#8fcf6e', '#a7d36a', '#5daf58', '#c9dc7c'];
+    a.save();
+    a.beginPath(); a.moveTo(0, 960); for (let x = 0; x <= 520; x += 10) a.lineTo(x, 620 + Math.sin(x / 90 + 4) * 16); a.lineTo(520, 960); a.closePath(); a.clip();
+    for (let r = 0; r < 6; r++) for (let c = 0; c < 6; c++) {
+      a.fillStyle = fields[(r * 2 + c * 3) % fields.length];
+      a.beginPath();
+      const y0 = 600 + r * 62, x0 = -40 + c * 100 + r * 12;
+      a.moveTo(x0, y0); a.lineTo(x0 + 100, y0 + 8); a.lineTo(x0 + 112, y0 + 70); a.lineTo(x0 + 10, y0 + 62); a.closePath(); a.fill();
+      a.strokeStyle = 'rgba(40,90,40,0.55)'; a.lineWidth = 3; a.stroke();
+    }
+    a.restore();
+    // A cottage and the path to it.
     a.save(); a.translate(370, 560);
+    a.fillStyle = 'rgba(0,0,0,0.15)'; a.beginPath(); a.ellipse(4, 10, 40, 6, 0, 0, Math.PI * 2); a.fill();
     a.fillStyle = '#fff3dc'; a.fillRect(-28, -26, 56, 34);
     a.fillStyle = '#c8553d'; a.beginPath(); a.moveTo(-36, -24); a.lineTo(0, -50); a.lineTo(36, -24); a.fill();
     a.fillStyle = '#6b4f2a'; a.fillRect(-6, -10, 12, 18);
     a.fillStyle = '#9fe3ff'; a.fillRect(12, -18, 10, 9); a.fillRect(-22, -18, 10, 9);
+    a.fillStyle = '#8a8a8a'; a.fillRect(16, -48, 7, 16);
     a.restore();
-    a.strokeStyle = 'rgba(240,220,170,0.7)'; a.lineWidth = 14; a.lineCap = 'round';
+    a.strokeStyle = 'rgba(240,220,170,0.85)'; a.lineWidth = 12; a.lineCap = 'round';
     a.beginPath(); a.moveTo(370, 572); a.quadraticCurveTo(300, 640, 250, 700); a.stroke();
     // Wildflowers and grass.
     let seed = 5; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < 140; i++) {
+    for (let i = 0; i < 160; i++) {
       const x = 40 + rnd() * 420, y = 560 + rnd() * 380;
       a.strokeStyle = 'rgba(40,100,40,0.5)'; a.lineWidth = 1; a.beginPath(); a.moveTo(x, y); a.lineTo(x + (rnd() - 0.5) * 6, y - 8); a.stroke();
       if (rnd() < 0.25) { a.fillStyle = ['#fff', '#ffd166', '#ff8fab', '#cdb4ff'][Math.floor(rnd() * 4)]; a.beginPath(); a.arc(x, y - 8, 2, 0, Math.PI * 2); a.fill(); }
     }
-    // Forest edge round the Shrine.
-    for (const [x, y, r] of [[110, 225, 26], [190, 215, 24], [150, 195, 28], [95, 270, 20]]) { a.fillStyle = 'rgba(40,110,60,0.75)'; a.beginPath(); a.arc(x, y, r, 0, Math.PI * 2); a.fill(); }
-    a.fillStyle = '#c8553d'; a.fillRect(136, 218, 4, 18); a.fillRect(160, 218, 4, 18); a.fillRect(130, 214, 40, 5);
+    // The fairy ring the mushrooms grow in.
+    a.save(); a.translate(356, 241);
+    const moss = a.createRadialGradient(0, 0, 20, 0, 0, 86); moss.addColorStop(0, 'rgba(120,190,90,0.85)'); moss.addColorStop(1, 'rgba(70,140,60,0.0)');
+    a.fillStyle = moss; a.beginPath(); a.ellipse(0, 0, 90, 82, 0, 0, Math.PI * 2); a.fill();
+    for (let k = 0; k < 18; k++) {
+      const ang = k * Math.PI / 9, x = Math.cos(ang) * 72, y = Math.sin(ang) * 66;
+      a.fillStyle = '#fff3dc'; a.fillRect(x - 1.5, y, 3, 6);
+      a.fillStyle = k % 3 ? '#e9c46a' : '#e63946'; a.beginPath(); a.arc(x, y + 1, 5, Math.PI, 0); a.fill();
+    }
+    a.restore();
+    // A little wooden shrine under the trees.
+    for (const [x, y, r] of [[106, 222, 28], [196, 212, 26], [150, 190, 30], [92, 272, 22], [204, 262, 18]]) {
+      a.fillStyle = 'rgba(30,90,50,0.85)'; a.beginPath(); a.arc(x, y, r, 0, Math.PI * 2); a.fill();
+      a.fillStyle = 'rgba(90,170,90,0.5)'; a.beginPath(); a.arc(x - r * 0.3, y - r * 0.3, r * 0.55, 0, Math.PI * 2); a.fill();
+    }
+    a.fillStyle = '#7a5a34'; a.fillRect(122, 214, 56, 6);
+    a.fillStyle = '#5a3f22'; a.beginPath(); a.moveTo(116, 216); a.lineTo(150, 198); a.lineTo(184, 216); a.closePath(); a.fill();
+    a.fillStyle = '#7a5a34'; a.fillRect(126, 220, 4, 42); a.fillRect(170, 220, 4, 42);
+    // An airship drifting by its ramp.
+    a.save(); a.translate(282, 400); a.rotate(-0.08);
+    a.fillStyle = 'rgba(60,80,110,0.2)'; a.beginPath(); a.ellipse(10, 40, 46, 8, 0, 0, Math.PI * 2); a.fill();
+    const env = a.createLinearGradient(0, -16, 0, 16); env.addColorStop(0, '#fff7e6'); env.addColorStop(1, '#e0c9a0');
+    a.fillStyle = env; a.beginPath(); a.ellipse(0, 0, 44, 15, 0, 0, Math.PI * 2); a.fill();
+    a.strokeStyle = '#8a6a40'; a.lineWidth = 1.2; a.stroke();
+    for (const x of [-22, 0, 22]) { a.beginPath(); a.moveTo(x, -14); a.quadraticCurveTo(x + 3, 0, x, 14); a.stroke(); }
+    a.fillStyle = '#c8553d'; a.beginPath(); a.moveTo(-40, -2); a.lineTo(-56, -12); a.lineTo(-56, 10); a.closePath(); a.fill();
+    a.fillStyle = '#6b4f2a'; a.fillRect(-12, 16, 24, 8);
+    a.beginPath(); a.moveTo(-10, 14); a.lineTo(-12, 16); a.moveTo(10, 14); a.lineTo(12, 16); a.stroke();
+    a.restore();
     a.save(); a.textAlign = 'center';
-    a.font = 'italic bold 28px Georgia, serif'; a.fillStyle = '#ffffff'; a.shadowColor = 'rgba(40,80,120,0.6)'; a.shadowBlur = 8;
-    a.fillText('Windmeadow', 250, 738);
-    a.shadowBlur = 0; a.font = 'italic 12px Georgia, serif'; a.fillStyle = '#fff1d6'; a.fillText('where the summer wind lives', 250, 756);
+    a.font = 'italic bold 28px Georgia, serif'; a.fillStyle = '#ffffff'; a.shadowColor = 'rgba(40,80,40,0.8)'; a.shadowBlur = 8;
+    a.fillText('Windmeadow', 250, 772);
+    a.shadowBlur = 0; a.font = 'italic 12px Georgia, serif'; a.fillStyle = '#fff1d6'; a.fillText('where the summer wind lives', 250, 790);
     a.restore();
   },
   drawBumper(g, b, f) {
-    // A red-capped mushroom.
+    // A red-capped mushroom, seen from above.
+    const r = b.r;
     g.save(); g.translate(b.x, b.y);
-    g.fillStyle = '#fff3dc'; g.fillRect(-6, 0, 12, b.r * 0.8);
     g.shadowColor = '#ffffff'; g.shadowBlur = 4 + f * 24;
-    g.fillStyle = f > 0 ? '#ff6b6b' : '#e63946';
-    g.beginPath(); g.arc(0, 2, b.r, Math.PI, 0); g.quadraticCurveTo(b.r, 8, 0, 8); g.quadraticCurveTo(-b.r, 8, -b.r, 2); g.fill();
-    g.shadowBlur = 0; g.fillStyle = '#ffffff';
-    for (const [x, y, r] of [[-9, -8, 3.5], [4, -13, 3], [11, -3, 2.5], [-2, -2, 2.2]]) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }
+    const cap = g.createRadialGradient(-r * 0.3, -r * 0.35, 2, 0, 0, r);
+    cap.addColorStop(0, f > 0 ? '#ffffff' : '#ff6b6b'); cap.addColorStop(0.7, '#e63946'); cap.addColorStop(1, '#8a1622');
+    g.fillStyle = cap; g.beginPath(); g.arc(0, 0, r * 0.95, 0, Math.PI * 2); g.fill();
+    g.shadowBlur = 0; g.fillStyle = '#fff8ec';
+    for (const [x, y, rr] of [[-0.4, -0.35, 0.18], [0.15, -0.55, 0.14], [0.5, -0.1, 0.13], [-0.05, 0.05, 0.12], [-0.5, 0.25, 0.11], [0.3, 0.45, 0.12]]) { g.beginPath(); g.arc(x * r, y * r, rr * r, 0, Math.PI * 2); g.fill(); }
+    g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 1.5; g.beginPath(); g.arc(0, 0, r * 0.95, Math.PI * 1.1, Math.PI * 1.6); g.stroke();
     g.restore();
   },
   drawMover(g, m, x, y, hit, t) {

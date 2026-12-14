@@ -20,7 +20,9 @@
 export const W = 520, H = 960, R = 10;
 const G_ACC = 1750;          // a heavy steel ball on a 6.5° playfield
 const STEP = 1 / 720;
-const MAX_V = 2600;
+const MAX_V = 2250;
+/** The ball moves at this fraction of real time: a slower, weightier game. Clocks (modes, ball save) still run in real time. */
+const PACE = 0.88;
 export const LANE = { x: 483, rest: 892, travel: 34 };
 
 export function arcPts(cx, cy, r, a0, a1, n) {
@@ -40,7 +42,7 @@ export function buildTable(def) {
   };
   const B = {
     seg(ax, ay, bx, by, o = {}) {
-      const s = { ax, ay, bx, by, r: 2, e: 0.32, ...o };
+      const s = { ax, ay, bx, by, r: 2, e: 0.26, ...o };
       const dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1;
       s.nx = dy / l; s.ny = -dx / l;
       T.segs.push(s);
@@ -50,15 +52,15 @@ export function buildTable(def) {
       for (let i = 1; i < pts.length; i++) B.seg(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], o);
       if (!o.hidden) T.lines.push({ pts, style: o.style ?? 'wall' });
     },
-    post(x, y, r = 5, e = 0.5) { const c = { x, y, r, e }; T.circles.push(c); T.posts.push(c); },
-    bumper(id, x, y, r = 24) { const c = { x, y, r, e: 0.5, kind: 'bumper', id }; T.circles.push(c); T.bumpers.push(c); },
+    post(x, y, r = 5, e = 0.4) { const c = { x, y, r, e }; T.circles.push(c); T.posts.push(c); },
+    bumper(id, x, y, r = 24) { const c = { x, y, r, e: 0.4, kind: 'bumper', id }; T.circles.push(c); T.bumpers.push(c); },
     sling(id, a, b, c) {
       B.seg(a[0], a[1], b[0], b[1], { e: 0.4, r: 3 });
       B.seg(b[0], b[1], c[0], c[1], { e: 0.4, r: 3 });
       B.seg(a[0], a[1], c[0], c[1], { e: 0.5, r: 3, kind: 'sling', id });
       T.slings.push({ id, a, b, c });
     },
-    divider(x, y0, y1) { B.seg(x, y0, x, y1, { r: 4, e: 0.5 }); T.dividers.push({ x, y0, y1 }); },
+    divider(x, y0, y1) { B.seg(x, y0, x, y1, { r: 4, e: 0.4 }); T.dividers.push({ x, y0, y1 }); },
     drop(bank, ax, ay, bx, by) {
       const list = (T.drops[bank] ??= []);
       list.push(B.seg(ax, ay, bx, by, { r: 3, e: 0.3, kind: 'drop', bank, idx: list.length }));
@@ -438,7 +440,7 @@ export function createGame(T, io = {}) {
       if (s.kind === 'sling') {
         if (-vn < 70 || G.tilted) return;
         const out = b.vx * nx + b.vy * ny;
-        if (out < 980) { b.vx += nx * (980 - out); b.vy += ny * (980 - out); }
+        if (out < 880) { b.vx += nx * (880 - out); b.vy += ny * (880 - out); }
         G.cool.set(key, G.now); hit('sling', s.id, b);
       } else if (s.kind === 'drop') { G.cool.set(key, G.now); hit('drop', s.bank, b, s.idx); }
       else if (s.kind === 'standup' && -vn > 40) { G.cool.set(key, G.now); hit('standup', s.group, b, s.idx); }
@@ -454,7 +456,7 @@ export function createGame(T, io = {}) {
     const vn = b.vx * nx + b.vy * ny;
     if (vn < 0) { b.vx -= (1 + c.e) * vn * nx; b.vy -= (1 + c.e) * vn * ny; }
     if (c.kind === 'bumper' && !G.tilted && G.now - (G.cool.get('bumper' + c.id) ?? -1) >= 0.06) {
-      const out = b.vx * nx + b.vy * ny, kick = c.kick ?? 860;
+      const out = b.vx * nx + b.vy * ny, kick = c.kick ?? 780;
       if (out < kick) { b.vx += nx * (kick - out); b.vy += ny * (kick - out); }
       G.cool.set('bumper' + c.id, G.now);
       hit('bumper', c.id, b);
@@ -475,7 +477,7 @@ export function createGame(T, io = {}) {
     b.x = st.x + nx * rr; b.y = st.y + ny * rr;
     const rel = (b.vx - st.vx) * nx + (b.vy - st.vy) * ny;
     if (rel < 0) { b.vx -= 1.6 * rel * nx; b.vy -= 1.6 * rel * ny; }
-    if (m.kind === 'bumper') { const out = (b.vx - st.vx) * nx + (b.vy - st.vy) * ny, k = m.kick ?? 600; if (out < k) { b.vx += nx * (k - out); b.vy += ny * (k - out); } }
+    if (m.kind === 'bumper') { const out = (b.vx - st.vx) * nx + (b.vy - st.vy) * ny, k = m.kick ?? 540; if (out < k) { b.vx += nx * (k - out); b.vy += ny * (k - out); } }
     if (G.now - (G.cool.get(key) ?? -1) > 0.15 && (rel < -60 || m.kind === 'bumper')) { G.cool.set(key, G.now); st.hit = 1; hit('mover', m.id, b); }
   }
   function flipperGeom(f, st) {
@@ -498,7 +500,7 @@ export function createGame(T, io = {}) {
     const rx = cx + nx * rad - g.px, ry = cy + ny * rad - g.py;
     const svx = -g.w * ry, svy = g.w * rx;
     const rel = (b.vx - svx) * nx + (b.vy - svy) * ny;
-    if (rel < 0) { const k = Math.abs(g.w) < 0.5 && -rel < 320 ? 1.0 : 1.22; b.vx -= k * rel * nx; b.vy -= k * rel * ny; }
+    if (rel < 0) { const k = Math.abs(g.w) < 0.5 && -rel < 320 ? 1.0 : 1.17; b.vx -= k * rel * nx; b.vy -= k * rel * ny; }
   }
   function collideBalls(a, b) {
     let nx = b.x - a.x, ny = b.y - a.y;
@@ -519,8 +521,8 @@ export function createGame(T, io = {}) {
   }
 
   function step(realDt) {
-    const dt = realDt * G.timeScale;
-    G.now += dt;
+    const dt = realDt * G.timeScale * PACE;
+    G.now += realDt * G.timeScale;
     // Flippers.
     T.flippers.forEach((f, i) => {
       const st = G.flip[i], old = st.a;
@@ -726,6 +728,7 @@ export function createGame(T, io = {}) {
       sp: G.spin.map((s) => Math.round(s.a * 100) / 100),
       dr: bits(G.drops), up: bits(G.ups), ln: bits(G.lanes),
       ar: T.arrows.map((a) => arrowState(a.key)).join(''),
+      hud: { s: Math.round(G.score), bl: G.ball, of: RU.balls ?? 3, xb: G.extra, bo: Math.round(G.bonus), mo: G.mode, mb: G.multiball ? 1 : 0, wz: G.wizard ? 1 : 0, md: G.run ? G.run.def.name : '', mt: G.run ? Math.max(0, Math.ceil(G.run.until - G.now)) : 0, mh: G.run ? `${G.run.have}/${G.run.need}` : '' },
       md: modes.map((m) => (G.run?.def.id === m.id ? '2' : G.done.has(m.id) ? '1' : G.modeLit && modes[G.modeIdx % modes.length].id === m.id ? '3' : '0')).join(''),
       k: (G.kick.L ? 1 : 0) | (G.kick.R ? 2 : 0) | (G.now < G.saveUntil && G.mode === 'play' && G.saveUntil < 1e8 ? 4 : 0) | (G.tilted ? 8 : 0)
         | (G.skill >= 0 && G.balls.some((b) => b.inLane) ? 16 + (G.skill << 5) : 0) | (G.mult << 8),

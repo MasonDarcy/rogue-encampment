@@ -157,43 +157,117 @@ export default {
     statusKey(api) { const gm = api.G.gim; return `${gm.level}|${gm.boss}|${gm.kills}|${gm.spins}`; },
   },
   art(a) {
-    a.fillStyle = '#100a08'; a.fillRect(0, 0, 520, 960);
-    // Stone flags.
+    a.fillStyle = '#0e0907'; a.fillRect(0, 0, 520, 960);
     let seed = 3; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    // Stone flags.
     for (let y = 0; y < 960; y += 34) for (let x = (y / 34) % 2 ? -20 : 0; x < 520; x += 44) {
-      const v = 18 + rnd() * 14;
-      a.fillStyle = `rgb(${v + 6},${v},${v - 4})`; a.fillRect(x + 1, y + 1, 42, 32);
+      const v = 20 + rnd() * 13;
+      a.fillStyle = `rgb(${v + 7},${v + 1},${v - 4})`; a.fillRect(x + 1, y + 1, 42, 32);
     }
-    const glow = a.createRadialGradient(250, 180, 10, 250, 180, 300); glow.addColorStop(0, 'rgba(180,40,20,0.35)'); glow.addColorStop(1, 'rgba(0,0,0,0)');
-    a.fillStyle = glow; a.fillRect(0, 0, 520, 960);
-    // The cathedral front.
-    a.save(); a.fillStyle = 'rgba(8,4,4,0.85)';
-    a.beginPath(); a.moveTo(170, 240); a.lineTo(170, 120); a.lineTo(200, 70); a.lineTo(230, 120); a.lineTo(230, 90); a.lineTo(250, 40); a.lineTo(270, 90); a.lineTo(270, 120); a.lineTo(300, 70); a.lineTo(330, 120); a.lineTo(330, 240); a.closePath(); a.fill();
-    const rose = a.createRadialGradient(250, 120, 2, 250, 120, 18); rose.addColorStop(0, '#ffcc66'); rose.addColorStop(1, '#8b1a1a');
-    a.fillStyle = rose; a.beginPath(); a.arc(250, 120, 16, 0, Math.PI * 2); a.fill();
-    a.strokeStyle = '#1a0d08'; a.lineWidth = 2;
-    for (let k = 0; k < 8; k++) { a.beginPath(); a.moveTo(250, 120); a.lineTo(250 + Math.cos(k * 0.785) * 16, 120 + Math.sin(k * 0.785) * 16); a.stroke(); }
+    // The nave: a red carpet up the aisle to the door.
+    const carpet = a.createLinearGradient(0, 260, 0, 900); carpet.addColorStop(0, 'rgba(120,16,16,0.85)'); carpet.addColorStop(1, 'rgba(60,8,8,0.6)');
+    a.fillStyle = carpet; a.fillRect(222, 250, 56, 650);
+    a.strokeStyle = 'rgba(212,162,76,0.55)'; a.lineWidth = 2; a.strokeRect(226, 250, 48, 650);
+    // Pillars down both sides of the nave, with their shadows.
+    for (const x of [126, 374]) for (let y = 300; y <= 560; y += 130) {
+      a.fillStyle = 'rgba(0,0,0,0.45)'; a.beginPath(); a.ellipse(x + 6, y + 8, 17, 12, 0, 0, Math.PI * 2); a.fill();
+      const pg = a.createRadialGradient(x - 5, y - 5, 2, x, y, 16); pg.addColorStop(0, '#7a6a58'); pg.addColorStop(1, '#2e251d');
+      a.fillStyle = pg; a.beginPath(); a.arc(x, y, 15, 0, Math.PI * 2); a.fill();
+      a.strokeStyle = 'rgba(212,162,76,0.35)'; a.lineWidth = 1.5; a.beginPath(); a.arc(x, y, 19, 0, Math.PI * 2); a.stroke();
+    }
+    const fire = a.createRadialGradient(250, 175, 10, 250, 175, 320); fire.addColorStop(0, 'rgba(200,50,20,0.38)'); fire.addColorStop(1, 'rgba(0,0,0,0)');
+    a.fillStyle = fire; a.fillRect(0, 0, 520, 960);
+    // The west front: a pointed arch round the door and a rose window behind it.
+    a.save();
+    a.fillStyle = 'rgba(6,3,3,0.9)';
+    a.beginPath(); a.moveTo(158, 268); a.lineTo(158, 150); a.quadraticCurveTo(160, 72, 250, 34); a.quadraticCurveTo(340, 72, 342, 150); a.lineTo(342, 268); a.closePath(); a.fill();
+    a.strokeStyle = '#8c6d46'; a.lineWidth = 4; a.stroke();
+    a.strokeStyle = 'rgba(212,162,76,0.5)'; a.lineWidth = 1.5;
+    a.beginPath(); a.moveTo(168, 268); a.lineTo(168, 152); a.quadraticCurveTo(170, 84, 250, 48); a.quadraticCurveTo(330, 84, 332, 152); a.lineTo(332, 268); a.stroke();
+    a.translate(250, 175);
+    const glass = ['#b3261e', '#2f4fbf', '#d4a24c', '#3d8b3d', '#7a2a8c'];
+    for (let ring = 0; ring < 3; ring++) {
+      const r0 = 24 + ring * 18, r1 = r0 + 16, n = 8 + ring * 4;
+      for (let k = 0; k < n; k++) {
+        const a0 = k * Math.PI * 2 / n + ring * 0.2, a1 = a0 + Math.PI * 2 / n;
+        a.beginPath(); a.arc(0, 0, r1, a0, a1); a.arc(0, 0, r0, a1, a0, true); a.closePath();
+        a.fillStyle = glass[(k + ring * 2) % glass.length]; a.globalAlpha = 0.75; a.fill(); a.globalAlpha = 1;
+        a.strokeStyle = '#120a06'; a.lineWidth = 2; a.stroke();
+      }
+    }
+    a.strokeStyle = '#8c6d46'; a.lineWidth = 3; a.beginPath(); a.arc(0, 0, 78, 0, Math.PI * 2); a.stroke();
+    const lightThrough = a.createRadialGradient(0, 0, 20, 0, 0, 90); lightThrough.addColorStop(0, 'rgba(255,200,120,0.25)'); lightThrough.addColorStop(1, 'rgba(255,120,60,0)');
+    a.fillStyle = lightThrough; a.beginPath(); a.arc(0, 0, 90, 0, Math.PI * 2); a.fill();
     a.restore();
+    // A rune circle under the braziers.
+    a.save(); a.translate(377, 343);
+    a.strokeStyle = 'rgba(255,70,40,0.5)'; a.lineWidth = 2;
+    a.beginPath(); a.arc(0, 0, 66, 0, Math.PI * 2); a.stroke();
+    a.beginPath(); a.arc(0, 0, 56, 0, Math.PI * 2); a.stroke();
+    a.lineWidth = 1.6;
+    for (let k = 0; k < 12; k++) {
+      a.save(); a.rotate(k * Math.PI / 6); a.translate(0, -61);
+      a.beginPath(); a.moveTo(-3, -3); a.lineTo(3, 3); a.moveTo(0, -4); a.lineTo(0, 4); if (k % 2) { a.moveTo(-3, 3); a.lineTo(3, -3); }
+      a.stroke(); a.restore();
+    }
+    const rg = a.createRadialGradient(0, 0, 10, 0, 0, 70); rg.addColorStop(0, 'rgba(255,60,20,0.18)'); rg.addColorStop(1, 'rgba(255,60,20,0)');
+    a.fillStyle = rg; a.beginPath(); a.arc(0, 0, 70, 0, Math.PI * 2); a.fill();
+    a.restore();
+    // Tombs along the right wall.
+    for (const y of [443, 473, 503]) {
+      a.fillStyle = 'rgba(60,56,52,0.9)'; a.beginPath(); a.roundRect(410, y - 12, 34, 24, 4); a.fill();
+      a.strokeStyle = 'rgba(160,160,160,0.4)'; a.lineWidth = 1; a.stroke();
+      a.fillStyle = 'rgba(0,0,0,0.5)'; a.fillRect(425, y - 8, 2, 16); a.fillRect(419, y - 3, 14, 2);
+    }
+    // Potion flasks over their targets.
+    for (const [x, c] of [[208, '#e03131'], [292, '#3b5bdb']]) {
+      a.fillStyle = c; a.globalAlpha = 0.85;
+      a.beginPath(); a.arc(x, 536, 9, 0, Math.PI * 2); a.fill(); a.fillRect(x - 3, 520, 6, 9);
+      a.globalAlpha = 1; a.fillStyle = '#c9a26a'; a.fillRect(x - 4, 517, 8, 4);
+      a.fillStyle = 'rgba(255,255,255,0.5)'; a.beginPath(); a.arc(x - 3, 533, 2.5, 0, Math.PI * 2); a.fill();
+    }
+    // Stairs down into the depths, under the depth lamps.
+    for (let i = 0; i < 7; i++) {
+      const y = 612 + i * 12, w = 130 - i * 9;
+      a.fillStyle = `rgb(${46 - i * 6},${38 - i * 5},${30 - i * 4})`; a.fillRect(250 - w / 2, y, w, 12);
+      a.fillStyle = 'rgba(0,0,0,0.4)'; a.fillRect(250 - w / 2, y + 10, w, 2);
+    }
     // Graveyard on the left.
     for (const [x, y, s] of [[70, 470, 1], [100, 600, 0.9], [150, 650, 0.8], [60, 650, 0.8]]) {
-      a.save(); a.translate(x, y); a.scale(s, s); a.fillStyle = 'rgba(90,85,80,0.45)';
+      a.save(); a.translate(x, y); a.scale(s, s); a.fillStyle = 'rgba(100,95,88,0.55)';
       a.beginPath(); a.moveTo(-12, 20); a.lineTo(-12, -6); a.arc(0, -6, 12, Math.PI, 0); a.lineTo(12, 20); a.fill();
       a.fillStyle = 'rgba(0,0,0,0.5)'; a.fillRect(-1.5, -12, 3, 16); a.fillRect(-6, -6, 12, 3);
       a.restore();
     }
-    // Village houses at the bottom of the field.
-    for (const [x, w, h] of [[300, 50, 40], [355, 40, 52], [190, 46, 36]]) {
-      a.fillStyle = 'rgba(10,6,4,0.75)';
-      a.beginPath(); a.moveTo(x, 690); a.lineTo(x, 690 - h); a.lineTo(x + w / 2, 690 - h - 22); a.lineTo(x + w, 690 - h); a.lineTo(x + w, 690); a.fill();
-      a.fillStyle = 'rgba(255,170,60,0.6)'; a.fillRect(x + w / 2 - 5, 690 - h + 10, 10, 10);
-    }
     // Embers.
     for (let i = 0; i < 90; i++) { a.fillStyle = `rgba(255,${80 + rnd() * 100},30,${0.2 + rnd() * 0.5})`; a.fillRect(rnd() * 520, rnd() * 960, 2, 2); }
     a.save(); a.textAlign = 'center';
-    a.font = 'bold 34px Georgia, serif'; a.shadowColor = '#ff3b2f'; a.shadowBlur = 16; a.fillStyle = '#e8c08a';
-    a.fillText('TRISTRAM', 250, 742);
-    a.shadowBlur = 0; a.font = 'italic 12px Georgia, serif'; a.fillStyle = '#c0392b'; a.fillText('the cathedral goes deeper', 250, 760);
+    a.font = 'bold 32px Georgia, serif'; a.shadowColor = '#ff3b2f'; a.shadowBlur = 16; a.fillStyle = '#e8c08a';
+    a.fillText('TRISTRAM', 250, 772);
+    a.shadowBlur = 0; a.font = 'italic 12px Georgia, serif'; a.fillStyle = '#c0392b'; a.fillText('the cathedral goes deeper', 250, 790);
     a.restore();
+  },
+  drawBumper(g, b, f, t) {
+    // An iron brazier with a fire in it.
+    const r = b.r;
+    g.save(); g.translate(b.x, b.y);
+    const bowl = g.createRadialGradient(-r * 0.3, -r * 0.3, 2, 0, 0, r);
+    bowl.addColorStop(0, '#6b5a48'); bowl.addColorStop(0.8, '#2a211a'); bowl.addColorStop(1, '#120c08');
+    g.fillStyle = bowl; g.beginPath(); g.arc(0, 0, r * 0.95, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#d4a24c'; g.lineWidth = 2; g.stroke();
+    for (let k = 0; k < 6; k++) { const ang = k * Math.PI / 3; g.fillStyle = '#8c6d46'; g.beginPath(); g.arc(Math.cos(ang) * r * 0.95, Math.sin(ang) * r * 0.95, 2.2, 0, Math.PI * 2); g.fill(); }
+    // Coals and flame.
+    const fl = g.createRadialGradient(0, 0, 1, 0, 0, r * 0.75);
+    fl.addColorStop(0, f > 0 ? '#ffffff' : '#ffe08a'); fl.addColorStop(0.45, '#ff8c1a'); fl.addColorStop(1, 'rgba(200,30,0,0.2)');
+    g.shadowColor = '#ff5a1f'; g.shadowBlur = 10 + f * 26;
+    g.fillStyle = fl; g.beginPath();
+    for (let k = 0; k <= 14; k++) {
+      const ang = k * Math.PI * 2 / 14, flick = 0.62 + 0.14 * Math.sin((t ?? 0) * 11 + k * 2.3 + b.x);
+      const rr = r * (k % 2 ? flick : flick * 0.72);
+      g.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr);
+    }
+    g.closePath(); g.fill();
+    g.restore();
   },
   drawMover(g, m, x, y, hit, t, v) {
     const boss = v.ex?.bs;

@@ -34,7 +34,7 @@ export default {
   build(B) {
     standardFrame(B);
     topLanes(B, 'top', [175, 225, 275, 325]);
-    B.bumper(0, 185, 255); B.bumper(1, 315, 255); B.bumper(2, 250, 335);
+    B.bumper(0, 182, 252, 27); B.bumper(1, 318, 252, 27); B.bumper(2, 250, 340, 27);
     for (const [y0, y1] of [[420, 446], [452, 478], [484, 510]]) B.drop('comets', 100, y0, 100, y1);
     for (const [y0, y1] of [[420, 446], [452, 478], [484, 510]]) B.standup('beacons', 400, y0, 400, y1);
     B.scoop('worm', 250, 505, [0, 280], { jitter: 500 });
@@ -67,23 +67,96 @@ export default {
   hooks: {},
   art(a) {
     const bg = a.createLinearGradient(0, 0, 0, 960);
-    bg.addColorStop(0, '#0a0620'); bg.addColorStop(0.5, '#0b1030'); bg.addColorStop(1, '#05040f');
+    bg.addColorStop(0, '#07051a'); bg.addColorStop(0.5, '#0a0f2e'); bg.addColorStop(1, '#04030c');
     a.fillStyle = bg; a.fillRect(0, 0, 520, 960);
-    const neb = (x, y, r, c) => { const g = a.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, c); g.addColorStop(1, 'rgba(0,0,0,0)'); a.fillStyle = g; a.fillRect(0, 0, 520, 960); };
-    neb(120, 300, 260, 'rgba(120,40,170,0.28)'); neb(400, 650, 280, 'rgba(20,90,170,0.25)'); neb(260, 880, 200, 'rgba(200,60,90,0.15)');
+    const glow = (x, y, r, c) => { const g = a.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, c); g.addColorStop(1, 'rgba(0,0,0,0)'); a.fillStyle = g; a.beginPath(); a.arc(x, y, r, 0, Math.PI * 2); a.fill(); };
+    glow(110, 260, 260, 'rgba(120,40,170,0.30)'); glow(420, 420, 240, 'rgba(20,110,190,0.22)'); glow(250, 520, 300, 'rgba(160,60,200,0.18)');
     let seed = 7;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < 260; i++) { const x = rnd() * 520, y = rnd() * 960, s = rnd(); a.fillStyle = `rgba(255,255,255,${0.2 + s * 0.7})`; a.fillRect(x, y, s > 0.93 ? 2 : 1, s > 0.93 ? 2 : 1); }
-    a.save(); a.translate(250, 630); a.globalAlpha = 0.55;
-    const pg = a.createRadialGradient(-20, -25, 10, 0, 0, 70);
-    pg.addColorStop(0, '#5e7bd6'); pg.addColorStop(0.7, '#283a85'); pg.addColorStop(1, '#141b45');
-    a.beginPath(); a.arc(0, 0, 60, 0, Math.PI * 2); a.fillStyle = pg; a.fill();
-    a.strokeStyle = 'rgba(150,200,255,0.55)'; a.lineWidth = 5; a.beginPath(); a.ellipse(0, 0, 108, 20, -0.25, 0, Math.PI * 2); a.stroke();
+    for (let i = 0; i < 320; i++) { const x = rnd() * 520, y = rnd() * 960, s = rnd(); a.fillStyle = `rgba(${200 + s * 55},${210 + s * 45},255,${0.15 + s * 0.7})`; a.fillRect(x, y, s > 0.94 ? 2 : 1, s > 0.94 ? 2 : 1); }
+    // The galaxy: spiral arms wound round the Wormhole.
+    a.save(); a.translate(250, 505); a.scale(1, 0.72);
+    for (let arm = 0; arm < 3; arm++) {
+      for (let i = 0; i < 260; i++) {
+        const t = i / 260, ang = arm * Math.PI * 2 / 3 + t * 5.2, r = 26 + t * 250;
+        const jit = (rnd() - 0.5) * (8 + t * 46);
+        const x = Math.cos(ang) * r + Math.cos(ang + 1.57) * jit, y = Math.sin(ang) * r + Math.sin(ang + 1.57) * jit;
+        const s = rnd();
+        a.fillStyle = s < 0.15 ? `rgba(255,170,230,${0.5 - t * 0.35})` : `rgba(170,190,255,${0.45 - t * 0.33})`;
+        a.beginPath(); a.arc(x, y, 0.6 + s * 1.8 * (1 - t * 0.5), 0, Math.PI * 2); a.fill();
+      }
+      a.strokeStyle = 'rgba(150,120,255,0.07)'; a.lineWidth = 26;
+      a.beginPath();
+      for (let t = 0; t <= 1; t += 0.02) { const ang = arm * Math.PI * 2 / 3 + t * 5.2, r = 26 + t * 250; a.lineTo(Math.cos(ang) * r, Math.sin(ang) * r); }
+      a.stroke();
+    }
+    a.restore();
+    // Accretion disc round the Wormhole.
+    a.save(); a.translate(250, 505); a.rotate(-0.2);
+    for (let i = 5; i >= 0; i--) {
+      a.strokeStyle = `rgba(${255 - i * 20},${150 + i * 10},${90 + i * 30},${0.12 + (5 - i) * 0.08})`;
+      a.lineWidth = 3 + i * 1.5; a.beginPath(); a.ellipse(0, 0, 34 + i * 7, 12 + i * 2.6, 0, 0, Math.PI * 2); a.stroke();
+    }
+    a.restore();
+    glow(250, 505, 60, 'rgba(255,150,90,0.25)');
+    // The sun the planets circle, with their orbits.
+    glow(250, 282, 70, 'rgba(255,210,120,0.55)');
+    glow(250, 282, 26, 'rgba(255,245,210,0.95)');
+    a.strokeStyle = 'rgba(170,210,255,0.28)'; a.lineWidth = 1.2; a.setLineDash([3, 5]);
+    for (const [rx, ry] of [[72, 60], [96, 80], [128, 104]]) { a.beginPath(); a.ellipse(250, 282, rx, ry, 0, 0, Math.PI * 2); a.stroke(); }
+    a.setLineDash([]);
+    // Comets diving into the Comet targets.
+    for (const y of [433, 465, 497]) {
+      const tail = a.createLinearGradient(30, y - 70, 96, y);
+      tail.addColorStop(0, 'rgba(255,140,60,0)'); tail.addColorStop(1, 'rgba(255,190,110,0.55)');
+      a.strokeStyle = tail; a.lineWidth = 6; a.lineCap = 'round';
+      a.beginPath(); a.moveTo(40, y - 60); a.quadraticCurveTo(70, y - 20, 94, y); a.stroke();
+    }
+    // The beacon mast: a truss with lights by each Beacon.
+    a.strokeStyle = 'rgba(160,190,230,0.55)'; a.lineWidth = 1.5;
+    a.beginPath(); a.moveTo(414, 395); a.lineTo(414, 535); a.moveTo(428, 395); a.lineTo(428, 535); a.stroke();
+    for (let y = 395; y < 535; y += 14) { a.beginPath(); a.moveTo(414, y); a.lineTo(428, y + 14); a.moveTo(428, y); a.lineTo(414, y + 14); a.stroke(); }
+    a.fillStyle = 'rgba(160,190,230,0.6)'; a.fillRect(404, 388, 34, 6); a.fillRect(404, 535, 34, 6);
+    // A planet's horizon behind the flippers.
+    a.save();
+    a.beginPath(); a.arc(250, 1500, 700, 0, Math.PI * 2);
+    const hz = a.createLinearGradient(0, 800, 0, 960);
+    hz.addColorStop(0, '#2b3f8f'); hz.addColorStop(0.25, '#16205a'); hz.addColorStop(1, '#070a22');
+    a.fillStyle = hz; a.fill();
+    a.strokeStyle = 'rgba(140,200,255,0.7)'; a.lineWidth = 2; a.stroke();
+    a.restore();
+    glow(250, 800, 160, 'rgba(110,170,255,0.12)');
+    // A small starship heading for the galaxy.
+    a.save(); a.translate(250, 655); a.scale(0.9, 0.9);
+    a.fillStyle = 'rgba(210,225,255,0.85)';
+    a.beginPath(); a.moveTo(0, -26); a.lineTo(9, 4); a.lineTo(30, 18); a.lineTo(8, 16); a.lineTo(5, 24); a.lineTo(-5, 24); a.lineTo(-8, 16); a.lineTo(-30, 18); a.lineTo(-9, 4); a.closePath(); a.fill();
+    a.fillStyle = '#7fe6ff'; a.beginPath(); a.ellipse(0, -6, 3, 7, 0, 0, Math.PI * 2); a.fill();
+    const flame = a.createLinearGradient(0, 24, 0, 50); flame.addColorStop(0, 'rgba(255,170,90,0.9)'); flame.addColorStop(1, 'rgba(255,80,160,0)');
+    a.fillStyle = flame; a.beginPath(); a.moveTo(-5, 24); a.lineTo(0, 52); a.lineTo(5, 24); a.fill();
     a.restore();
     a.save(); a.font = 'bold 30px "Trebuchet MS", sans-serif'; a.textAlign = 'center';
-    a.shadowColor = '#ff4fd8'; a.shadowBlur = 14; a.fillStyle = '#ffd6f6'; a.fillText('STARLANE', 250, 735);
-    a.font = '11px "Trebuchet MS", sans-serif'; a.shadowBlur = 6; a.fillStyle = '#9fe8ff'; a.fillText('DEEP SPACE PINBALL', 250, 752);
+    a.shadowColor = '#ff4fd8'; a.shadowBlur = 14; a.fillStyle = '#ffd6f6'; a.fillText('STARLANE', 250, 772);
+    a.font = '11px "Trebuchet MS", sans-serif'; a.shadowBlur = 6; a.fillStyle = '#9fe8ff'; a.fillText('DEEP SPACE PINBALL', 250, 789);
     a.restore();
+  },
+  drawBumper(g, b, f) {
+    // Planets: a ringed giant, an ice world and a red one.
+    const [c0, c1, c2] = [['#ffd9a8', '#d98a3c', '#5a2a0f'], ['#d8f4ff', '#4fa8e8', '#123a6a'], ['#ffc4c4', '#d6455a', '#4a0f1f']][b.id % 3];
+    const r = b.r * 0.86;
+    g.save(); g.translate(b.x, b.y - 1);
+    if (b.id % 3 === 0) { g.strokeStyle = 'rgba(255,220,170,0.75)'; g.lineWidth = 3; g.beginPath(); g.ellipse(0, 0, r * 1.45, r * 0.42, -0.35, Math.PI, Math.PI * 2); g.stroke(); }
+    g.shadowColor = c1; g.shadowBlur = 4 + f * 28;
+    const pg = g.createRadialGradient(-r * 0.35, -r * 0.4, 1, 0, 0, r);
+    pg.addColorStop(0, f > 0 ? '#ffffff' : c0); pg.addColorStop(0.6, c1); pg.addColorStop(1, c2);
+    g.fillStyle = pg; g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fill();
+    g.shadowBlur = 0;
+    g.save(); g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.clip();
+    g.strokeStyle = 'rgba(255,255,255,0.18)'; g.lineWidth = 2.5;
+    for (const y of [-r * 0.45, -r * 0.1, r * 0.3]) { g.beginPath(); g.moveTo(-r, y); g.quadraticCurveTo(0, y + 4, r, y - 2); g.stroke(); }
+    g.restore();
+    if (b.id % 3 === 0) { g.strokeStyle = 'rgba(255,220,170,0.9)'; g.lineWidth = 3; g.beginPath(); g.ellipse(0, 0, r * 1.45, r * 0.42, -0.35, 0, Math.PI); g.stroke(); }
+    g.fillStyle = 'rgba(255,255,255,0.5)'; g.beginPath(); g.ellipse(-r * 0.4, -r * 0.45, r * 0.25, r * 0.13, -0.6, 0, Math.PI * 2); g.fill();
+    g.restore();
   },
   drawUnderBalls(g, v, t) {
     // The Wormhole swirl.

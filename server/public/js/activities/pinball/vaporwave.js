@@ -38,15 +38,15 @@ export default {
   build(B) {
     standardFrame(B);
     topLanes(B, 'aes', [265, 315, 365, 415], 105, 170);
-    B.bumper(0, 110, 175, 22); B.bumper(1, 175, 145, 22); B.bumper(2, 165, 222, 22);
+    B.bumper(0, 108, 178, 24); B.bumper(1, 176, 146, 24); B.bumper(2, 166, 228, 24);
     B.dropBank('sale', [196, 405], [304, 405], 4);
     B.mover('bust', { a: [205, 300], b: [295, 300], period: 5, r: 20, kind: 'target' });
     B.scoop('vending', 440, 330, [-520, 140], { jitter: 120 });
     B.standup('palm', 96, 500, 96, 526); B.standup('palm', 96, 532, 96, 558);
     B.spinner('dolphin', 37, 553, 90, 553);
     B.rail('L', 'orbit', [[56, 540], [54, 300], [70, 170], [130, 80], [200, 45], [267, 38], [340, 48], [400, 90], [436, 160], [446, 260], [440, 330]]);
-    B.rail('escalator', 'ramp', [[150, 470], [135, 390], [120, 300], [140, 230], [200, 190], [270, 175], [340, 190], [400, 240], [430, 330], [432, 450], [425, 560], [410, 640], [400, 690]], { color: 'rgba(255,113,206,0.28)' });
-    B.rail('highway', 'ramp', [[350, 470], [365, 390], [380, 300], [360, 230], [300, 190], [230, 175], [160, 190], [100, 240], [70, 330], [68, 450], [75, 560], [90, 640], [100, 690]], { color: 'rgba(1,205,254,0.25)' });
+    B.rail('escalator', 'ramp', [[150, 470], [138, 400], [128, 330], [120, 284], [100, 268], [80, 282], [72, 340], [68, 450], [75, 560], [90, 640], [100, 690]], { color: 'rgba(255,113,206,0.28)' });
+    B.rail('highway', 'ramp', [[350, 470], [360, 400], [366, 330], [372, 290], [388, 274], [402, 290], [404, 360], [404, 450], [406, 560], [404, 640], [400, 690]], { color: 'rgba(1,205,254,0.25)' });
     B.label('ＳＡＬＥ', 250, 425, { color: '#ff71ce', size: 10 });
     B.label('VENDING', 440, 360, { color: '#05ffa1', size: 8 });
     B.label('PALMS', 120, 530, { rot: -Math.PI / 2, color: '#05ffa1' });
@@ -70,50 +70,110 @@ export default {
   },
   hooks: {},
   art(a) {
+    const PINK = '#ff71ce', CYAN = '#01cdfe', MINT = '#05ffa1', LIL = '#b967ff', LEMON = '#fffb96';
     // Sunset sky down to a neon grid floor.
-    const sky = a.createLinearGradient(0, 0, 0, 520);
-    sky.addColorStop(0, '#20003b'); sky.addColorStop(0.45, '#7b1fa2'); sky.addColorStop(0.75, '#ff6fb5'); sky.addColorStop(1, '#ffb36b');
-    a.fillStyle = sky; a.fillRect(0, 0, 520, 520);
-    a.fillStyle = '#16002a'; a.fillRect(0, 520, 520, 440);
-    // Striped sun.
+    const sky = a.createLinearGradient(0, 0, 0, 540);
+    sky.addColorStop(0, '#1a0033'); sky.addColorStop(0.4, '#5d1a8f'); sky.addColorStop(0.72, '#ff6fb5'); sky.addColorStop(1, '#ffb36b');
+    a.fillStyle = sky; a.fillRect(0, 0, 520, 540);
+    let seed = 5; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 90; i++) { a.fillStyle = `rgba(255,255,255,${0.2 + rnd() * 0.6})`; a.fillRect(rnd() * 520, rnd() * 260, 1.4, 1.4); }
+    // The great striped sun behind the bust and the SALE bank.
     a.save();
-    a.beginPath(); a.arc(250, 470, 120, Math.PI, 0); a.closePath(); a.clip();
-    const sun = a.createLinearGradient(0, 350, 0, 470); sun.addColorStop(0, '#fffb96'); sun.addColorStop(1, '#ff4f9a');
-    a.fillStyle = sun; a.fillRect(120, 340, 260, 140);
-    a.fillStyle = '#7b1fa2';
-    for (let i = 0; i < 7; i++) { const y = 400 + i * 11; a.fillRect(120, y, 260, 2 + i * 1.2); }
+    const halo = a.createRadialGradient(250, 420, 100, 250, 420, 260); halo.addColorStop(0, 'rgba(255,190,120,0.45)'); halo.addColorStop(1, 'rgba(255,113,206,0)');
+    a.fillStyle = halo; a.fillRect(0, 160, 520, 380);
+    a.beginPath(); a.arc(250, 470, 170, Math.PI, 0); a.closePath(); a.clip();
+    const sun = a.createLinearGradient(0, 300, 0, 470); sun.addColorStop(0, LEMON); sun.addColorStop(0.55, '#ffb36b'); sun.addColorStop(1, '#ff4f9a');
+    a.fillStyle = sun; a.fillRect(80, 290, 340, 190);
+    for (let i = 0; i < 9; i++) { const y = 372 + i * 11.5; a.clearRect(0, 0, 0, 0); a.fillStyle = 'rgba(93,26,143,0.92)'; a.fillRect(80, y, 340, 1.5 + i * 1.1); }
     a.restore();
-    // Perspective grid.
-    a.save();
+    // The floor: a neon grid running to the horizon.
+    const floor = a.createLinearGradient(0, 520, 0, 960); floor.addColorStop(0, '#2a0050'); floor.addColorStop(1, '#0d001c');
+    a.fillStyle = floor; a.fillRect(0, 520, 520, 440);
     a.strokeStyle = 'rgba(255,113,206,0.55)'; a.lineWidth = 1.2;
-    for (let i = 0; i < 16; i++) { const y = 520 + Math.pow(i / 15, 2) * 440; a.beginPath(); a.moveTo(0, y); a.lineTo(520, y); a.stroke(); }
-    for (let i = -12; i <= 12; i++) { a.beginPath(); a.moveTo(250 + i * 8, 520); a.lineTo(250 + i * 70, 960); a.stroke(); }
+    for (let i = 0; i < 16; i++) { const y = 522 + Math.pow(i / 15, 2) * 440; a.beginPath(); a.moveTo(0, y); a.lineTo(520, y); a.stroke(); }
+    for (let i = -14; i <= 14; i++) { a.beginPath(); a.moveTo(250 + i * 9, 522); a.lineTo(250 + i * 72, 960); a.stroke(); }
+    const hz = a.createLinearGradient(0, 510, 0, 532); hz.addColorStop(0, 'rgba(1,205,254,0)'); hz.addColorStop(0.5, 'rgba(1,205,254,0.9)'); hz.addColorStop(1, 'rgba(1,205,254,0)');
+    a.fillStyle = hz; a.fillRect(0, 510, 520, 22);
+    // Marble columns flanking the sun.
+    const column = (x, top, bot, w) => {
+      const m = a.createLinearGradient(x - w / 2, 0, x + w / 2, 0);
+      m.addColorStop(0, '#b7aac9'); m.addColorStop(0.35, '#fbf7ff'); m.addColorStop(0.7, '#d9cfe6'); m.addColorStop(1, '#8f7fa6');
+      a.fillStyle = m; a.fillRect(x - w / 2, top + 10, w, bot - top - 20);
+      a.strokeStyle = 'rgba(120,100,150,0.45)'; a.lineWidth = 1;
+      for (let k = 1; k < 4; k++) { const fx = x - w / 2 + k * w / 4; a.beginPath(); a.moveTo(fx, top + 12); a.lineTo(fx, bot - 12); a.stroke(); }
+      a.fillStyle = '#f2ecfa'; a.fillRect(x - w / 2 - 6, top, w + 12, 10); a.fillRect(x - w / 2 - 6, bot - 10, w + 12, 10);
+    };
+    column(150, 300, 520, 22); column(350, 300, 520, 22);
+    a.fillStyle = '#f2ecfa'; a.beginPath(); a.moveTo(128, 300); a.lineTo(250, 262); a.lineTo(372, 300); a.closePath(); a.globalAlpha = 0.25; a.fill(); a.globalAlpha = 1;
+    // A marble fountain for the bumpers to sit in.
+    a.save(); a.translate(146, 182);
+    a.fillStyle = 'rgba(30,0,60,0.55)'; a.beginPath(); a.ellipse(4, 8, 92, 82, -0.3, 0, Math.PI * 2); a.fill();
+    const pool = a.createRadialGradient(-10, -10, 10, 0, 0, 86); pool.addColorStop(0, 'rgba(120,250,255,0.75)'); pool.addColorStop(1, 'rgba(1,150,210,0.75)');
+    a.fillStyle = pool; a.beginPath(); a.ellipse(0, 0, 84, 74, -0.3, 0, Math.PI * 2); a.fill();
+    a.strokeStyle = '#f7f1ff'; a.lineWidth = 7; a.stroke();
+    a.strokeStyle = 'rgba(255,255,255,0.4)'; a.lineWidth = 1.2;
+    for (const r of [28, 46, 62]) { a.beginPath(); a.ellipse(0, 0, r, r * 0.85, -0.3, 0.3, 2.6); a.stroke(); a.beginPath(); a.ellipse(0, 0, r, r * 0.85, -0.3, 3.5, 5.6); a.stroke(); }
     a.restore();
-    // Palm silhouettes.
+    // Neon storefront over the A-E-S lanes.
+    a.save();
+    a.strokeStyle = MINT; a.shadowColor = MINT; a.shadowBlur = 10; a.lineWidth = 2.5;
+    a.strokeRect(246, 92, 188, 96);
+    a.strokeStyle = PINK; a.shadowColor = PINK; a.beginPath(); a.moveTo(246, 92); a.lineTo(268, 72); a.lineTo(412, 72); a.lineTo(434, 92); a.stroke();
+    a.font = 'bold 13px "Trebuchet MS", sans-serif'; a.textAlign = 'center'; a.fillStyle = LEMON; a.shadowColor = LEMON;
+    a.fillText('ＰＬＡＺＡ', 340, 88);
+    a.restore();
+    // The vending machine behind its scoop.
+    a.save(); a.translate(440, 330);
+    a.fillStyle = 'rgba(10,0,25,0.8)'; a.beginPath(); a.roundRect(-24, -52, 48, 100, 6); a.fill();
+    a.strokeStyle = MINT; a.shadowColor = MINT; a.shadowBlur = 8; a.lineWidth = 2; a.stroke(); a.shadowBlur = 0;
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) { a.fillStyle = [PINK, CYAN, LEMON][(r + c) % 3]; a.globalAlpha = 0.7; a.fillRect(-18 + c * 12, -46 + r * 11, 8, 7); }
+    a.globalAlpha = 1;
+    a.restore();
+    // Palms on the horizon, and a dolphin leaping by its spinner.
     const palm = (x, y, s, flip) => {
       a.save(); a.translate(x, y); a.scale(flip ? -s : s, s);
-      a.fillStyle = '#12001f';
+      a.fillStyle = '#14002a';
       a.beginPath(); a.moveTo(-4, 0); a.quadraticCurveTo(6, -80, 18, -150); a.lineTo(24, -150); a.quadraticCurveTo(12, -80, 4, 0); a.fill();
-      for (let i = 0; i < 6; i++) {
-        a.save(); a.translate(21, -150); a.rotate(-2.6 + i * 0.9);
+      for (let i = 0; i < 7; i++) {
+        a.save(); a.translate(21, -150); a.rotate(-2.7 + i * 0.8);
         a.beginPath(); a.moveTo(0, 0); a.quadraticCurveTo(30, -18, 62, 6); a.quadraticCurveTo(30, -6, 0, 4); a.fill();
         a.restore();
       }
       a.restore();
     };
-    palm(70, 560, 0.9, false); palm(450, 560, 1, true);
+    palm(64, 570, 0.95, false); palm(456, 560, 1.05, true);
+    a.save(); a.translate(70, 620); a.rotate(-0.5);
+    a.fillStyle = 'rgba(1,205,254,0.85)';
+    a.beginPath(); a.moveTo(-22, 6); a.quadraticCurveTo(-4, -16, 22, -4); a.lineTo(30, -6); a.lineTo(24, 0); a.quadraticCurveTo(2, 8, -22, 6); a.fill();
+    a.beginPath(); a.moveTo(-2, -9); a.lineTo(4, -18); a.lineTo(8, -7); a.fill();
+    a.beginPath(); a.moveTo(-22, 6); a.lineTo(-32, 0); a.lineTo(-30, 12); a.fill();
+    a.restore();
     // Checkerboard foyer between the flippers.
     a.save();
-    a.beginPath(); a.moveTo(120, 820); a.lineTo(380, 820); a.lineTo(420, 960); a.lineTo(80, 960); a.closePath(); a.clip();
-    for (let y = 0; y < 8; y++) for (let x = 0; x < 16; x++) { a.fillStyle = (x + y) % 2 ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.25)'; a.fillRect(80 + x * 22, 820 + y * 18, 22, 18); }
+    a.beginPath(); a.moveTo(120, 830); a.lineTo(380, 830); a.lineTo(420, 960); a.lineTo(80, 960); a.closePath(); a.clip();
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 16; x++) { a.fillStyle = (x + y) % 2 ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.3)'; a.fillRect(80 + x * 22, 830 + y * 18, 22, 18); }
     a.restore();
     // Logo.
     a.save(); a.textAlign = 'center';
-    a.font = 'italic bold 34px "Trebuchet MS", sans-serif';
-    const chrome = a.createLinearGradient(0, 700, 0, 740); chrome.addColorStop(0, '#ffffff'); chrome.addColorStop(0.5, '#01cdfe'); chrome.addColorStop(0.55, '#b967ff'); chrome.addColorStop(1, '#ff71ce');
-    a.shadowColor = '#ff71ce'; a.shadowBlur = 16; a.fillStyle = chrome; a.fillText('VAPOR PLAZA', 250, 735);
-    a.shadowBlur = 0; a.font = '13px sans-serif'; a.fillStyle = '#fffb96'; a.fillText('ヴェイパー・プラザ　1995', 250, 754);
+    a.font = 'italic bold 30px "Trebuchet MS", sans-serif';
+    const chrome = a.createLinearGradient(0, 748, 0, 776); chrome.addColorStop(0, '#ffffff'); chrome.addColorStop(0.5, CYAN); chrome.addColorStop(0.55, LIL); chrome.addColorStop(1, PINK);
+    a.shadowColor = PINK; a.shadowBlur = 16; a.fillStyle = chrome; a.fillText('VAPOR PLAZA', 250, 772);
+    a.shadowBlur = 0; a.font = '12px sans-serif'; a.fillStyle = LEMON; a.fillText('ヴェイパー・プラザ　1995', 250, 790);
     a.restore();
+  },
+  drawBumper(g, b, f) {
+    // Glossy pastel spheres in the fountain.
+    const [c0, c1, c2] = [['#fff6c4', '#fffb96', '#c99a2e'], ['#ffd6f1', '#ff71ce', '#7a1f6e'], ['#d4fbff', '#01cdfe', '#0f4a7a']][b.id % 3];
+    const r = b.r * 0.92;
+    g.save(); g.translate(b.x, b.y - 1);
+    g.shadowColor = c1; g.shadowBlur = 6 + f * 28;
+    const sg = g.createRadialGradient(-r * 0.35, -r * 0.4, 1, 0, 0, r);
+    sg.addColorStop(0, '#ffffff'); sg.addColorStop(0.3, f > 0 ? '#ffffff' : c0); sg.addColorStop(0.75, c1); sg.addColorStop(1, c2);
+    g.fillStyle = sg; g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fill();
+    g.shadowBlur = 0;
+    g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 1; g.beginPath(); g.ellipse(0, 0, r, r * 0.3, 0, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,0.85)'; g.beginPath(); g.ellipse(-r * 0.38, -r * 0.45, r * 0.26, r * 0.14, -0.6, 0, Math.PI * 2); g.fill();
+    g.restore();
   },
   drawMover(g, m, x, y, hit) {
     // A marble bust on a plinth.

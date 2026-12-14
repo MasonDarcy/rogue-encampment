@@ -93,47 +93,119 @@ export default {
   },
   art(a) {
     const bg = a.createLinearGradient(0, 0, 0, 960);
-    bg.addColorStop(0, '#0b1413'); bg.addColorStop(0.5, '#101d1a'); bg.addColorStop(1, '#070b0a');
+    bg.addColorStop(0, '#0a1616'); bg.addColorStop(0.45, '#12201d'); bg.addColorStop(1, '#060a09');
     a.fillStyle = bg; a.fillRect(0, 0, 520, 960);
-    // Moon and clouds.
-    const moon = a.createRadialGradient(140, 150, 5, 140, 150, 90); moon.addColorStop(0, 'rgba(230,240,220,0.5)'); moon.addColorStop(0.3, 'rgba(200,220,200,0.15)'); moon.addColorStop(1, 'rgba(0,0,0,0)');
+    let seed = 9; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    // Moon behind torn clouds.
+    const moon = a.createRadialGradient(118, 130, 5, 118, 130, 120); moon.addColorStop(0, 'rgba(230,240,220,0.5)'); moon.addColorStop(0.3, 'rgba(200,220,200,0.14)'); moon.addColorStop(1, 'rgba(0,0,0,0)');
     a.fillStyle = moon; a.fillRect(0, 0, 520, 400);
-    a.fillStyle = 'rgba(225,235,215,0.55)'; a.beginPath(); a.arc(140, 150, 26, 0, Math.PI * 2); a.fill();
-    // The house.
-    a.save(); a.fillStyle = 'rgba(3,6,5,0.9)';
-    a.beginPath();
-    a.moveTo(150, 690); a.lineTo(150, 600); a.lineTo(185, 565); a.lineTo(185, 530); a.lineTo(200, 530); a.lineTo(200, 552); a.lineTo(250, 505); a.lineTo(300, 552); a.lineTo(300, 520); a.lineTo(330, 490); a.lineTo(360, 520); a.lineTo(360, 690);
-    a.fill();
-    a.fillStyle = 'rgba(200,255,150,0.35)';
-    for (const [x, y] of [[180, 620], [215, 620], [285, 620], [320, 600], [330, 640]]) a.fillRect(x, y, 12, 16);
-    a.restore();
-    // Dead trees.
-    const tree = (x, y, s) => {
-      a.save(); a.translate(x, y); a.scale(s, s); a.strokeStyle = 'rgba(5,8,7,0.9)'; a.lineCap = 'round';
-      const br = (len, ang, w) => { if (len < 6) return; a.lineWidth = w; a.beginPath(); a.moveTo(0, 0); a.lineTo(0, -len); a.stroke(); a.save(); a.translate(0, -len); for (const d of [-0.5, 0.45]) { a.save(); a.rotate(d + ang * 0.1); br(len * 0.68, ang, w * 0.65); a.restore(); } a.restore(); };
-      br(60, 0, 6); a.restore();
+    a.fillStyle = 'rgba(228,238,218,0.7)'; a.beginPath(); a.arc(118, 130, 28, 0, Math.PI * 2); a.fill();
+    a.fillStyle = 'rgba(20,32,30,0.85)';
+    for (const [x, y, w] of [[60, 150, 90], [150, 112, 70], [210, 70, 120]]) { a.beginPath(); a.ellipse(x, y, w * 0.6, 10, -0.05, 0, Math.PI * 2); a.fill(); }
+    // The house: a turret on the right, the main block, the porch.
+    const WALL = '#1b2723', TRIM = '#3e5249';
+    const siding = (x, y, w, h) => {
+      a.fillStyle = WALL; a.fillRect(x, y, w, h);
+      a.strokeStyle = 'rgba(0,0,0,0.35)'; a.lineWidth = 1;
+      for (let yy = y + 8; yy < y + h; yy += 8) { a.beginPath(); a.moveTo(x, yy); a.lineTo(x + w, yy); a.stroke(); }
+      a.strokeStyle = TRIM; a.lineWidth = 3; a.strokeRect(x, y, w, h);
     };
-    tree(80, 700, 1); tree(430, 690, 0.9);
-    // Floorboards near the drain.
-    a.strokeStyle = 'rgba(80,60,40,0.4)'; a.lineWidth = 1;
-    for (let y = 820; y < 960; y += 14) { a.beginPath(); a.moveTo(60, y); a.lineTo(440, y); a.stroke(); }
+    // Main block and its gable.
+    siding(70, 262, 360, 330);
+    a.fillStyle = '#0d1412'; a.beginPath(); a.moveTo(50, 270); a.lineTo(200, 160); a.lineTo(300, 160); a.lineTo(450, 270); a.closePath(); a.fill();
+    a.strokeStyle = TRIM; a.lineWidth = 3; a.stroke();
+    a.strokeStyle = 'rgba(0,0,0,0.5)'; a.lineWidth = 1;
+    for (let k = 0; k < 12; k++) { const y = 170 + k * 9; a.beginPath(); a.moveTo(200 - (y - 160) * 1.36, y); a.lineTo(300 + (y - 160) * 1.36, y); a.stroke(); }
+    // The turret, its window lit by the candles inside.
+    siding(272, 96, 140, 170);
+    a.fillStyle = '#0d1412'; a.beginPath(); a.moveTo(262, 100); a.lineTo(342, 26); a.lineTo(422, 100); a.closePath(); a.fill();
+    a.strokeStyle = TRIM; a.lineWidth = 3; a.stroke();
+    a.save();
+    a.beginPath(); a.moveTo(284, 236); a.lineTo(284, 140); a.quadraticCurveTo(342, 92, 400, 140); a.lineTo(400, 236); a.closePath();
+    const lit = a.createRadialGradient(340, 168, 10, 340, 168, 90); lit.addColorStop(0, 'rgba(255,214,130,0.75)'); lit.addColorStop(1, 'rgba(120,70,20,0.55)');
+    a.fillStyle = lit; a.fill();
+    a.strokeStyle = '#2a1c10'; a.lineWidth = 3; a.stroke();
+    a.restore();
+    // A candelabra's iron arms joining the three candles.
+    a.strokeStyle = 'rgba(40,28,16,0.9)'; a.lineWidth = 3;
+    a.beginPath(); a.moveTo(340, 226); a.lineTo(340, 198); a.moveTo(300, 140); a.quadraticCurveTo(310, 176, 340, 180); a.quadraticCurveTo(360, 176, 370, 135); a.stroke();
+    // Upstairs hall where the ghost walks: a row of dark windows.
+    for (const x of [92, 138, 184]) {
+      a.fillStyle = 'rgba(160,220,150,0.16)'; a.fillRect(x, 200, 26, 36);
+      a.strokeStyle = TRIM; a.lineWidth = 2; a.strokeRect(x, 200, 26, 36);
+      a.beginPath(); a.moveTo(x + 13, 200); a.lineTo(x + 13, 236); a.moveTo(x, 218); a.lineTo(x + 26, 218); a.stroke();
+    }
+    // The parlour window: the spirit board on its table, lit green.
+    a.save();
+    a.beginPath(); a.roundRect(170, 330, 160, 120, 6);
+    const parlour = a.createRadialGradient(250, 395, 10, 250, 395, 110); parlour.addColorStop(0, 'rgba(150,230,140,0.45)'); parlour.addColorStop(1, 'rgba(30,60,40,0.7)');
+    a.fillStyle = parlour; a.fill();
+    a.strokeStyle = TRIM; a.lineWidth = 4; a.stroke();
+    a.fillStyle = '#5a4630'; a.beginPath(); a.roundRect(196, 362, 108, 74, 10); a.fill();
+    a.strokeStyle = '#2a1c10'; a.lineWidth = 2; a.stroke();
+    a.fillStyle = '#2a1c10'; a.font = 'bold 9px Georgia, serif'; a.textAlign = 'center';
+    const letters = 'ABCDEFGHIJKLM';
+    for (let i = 0; i < letters.length; i++) { const ang = Math.PI * (1.12 + 0.76 * i / (letters.length - 1)); a.fillText(letters[i], 250 + Math.cos(ang) * 44, 412 + Math.sin(ang) * 36); }
+    a.beginPath(); a.arc(212, 376, 6, 0, Math.PI * 2); a.stroke();
+    a.beginPath(); a.arc(288, 376, 6, -1.2, 1.9); a.stroke();
+    a.fillText('GOODBYE', 250, 430);
+    a.restore();
+    // The front door frame round the trapdoor, and the porch.
+    a.fillStyle = '#0a0f0d'; a.beginPath(); a.moveTo(218, 566); a.lineTo(218, 488); a.quadraticCurveTo(250, 456, 282, 488); a.lineTo(282, 566); a.closePath(); a.fill();
+    a.strokeStyle = '#5a4630'; a.lineWidth = 4; a.stroke();
+    a.fillStyle = '#2a1f16'; a.fillRect(60, 586, 380, 14);
+    for (const x of [80, 150, 350, 420]) { a.fillStyle = '#3e5249'; a.fillRect(x - 4, 540, 8, 48); }
+    a.fillStyle = 'rgba(0,0,0,0.5)'; a.fillRect(60, 598, 380, 3);
+    // Coffins stacked by the left wall, behind the drop targets.
+    for (let i = 0; i < 5; i++) {
+      const t = (i + 0.5) / 5, x = 88 + 44 * t - 16, y = 400 + 120 * t;
+      a.save(); a.translate(x, y); a.rotate(-0.35);
+      a.fillStyle = '#3a2618'; a.beginPath(); a.moveTo(-6, -12); a.lineTo(6, -12); a.lineTo(9, -4); a.lineTo(5, 12); a.lineTo(-5, 12); a.lineTo(-9, -4); a.closePath(); a.fill();
+      a.strokeStyle = '#8c6a45'; a.lineWidth = 1; a.stroke();
+      a.restore();
+    }
+    // Wax seals on the right.
+    for (const y of [500, 528, 556]) { a.fillStyle = 'rgba(155,227,122,0.25)'; a.beginPath(); a.arc(428, y, 9, 0, Math.PI * 2); a.fill(); a.strokeStyle = 'rgba(155,227,122,0.6)'; a.lineWidth = 1.2; a.stroke(); }
+    // Lawn: graves, dead trees, the path to the door.
+    a.fillStyle = '#0c1411'; a.fillRect(40, 600, 440, 360);
+    a.fillStyle = 'rgba(90,75,55,0.35)'; a.beginPath(); a.moveTo(232, 600); a.lineTo(268, 600); a.lineTo(300, 900); a.lineTo(200, 900); a.closePath(); a.fill();
+    for (const [x, y, s] of [[110, 660, 0.9], [150, 700, 0.7], [380, 650, 0.85], [350, 700, 0.7]]) {
+      a.save(); a.translate(x, y); a.scale(s, s); a.fillStyle = 'rgba(110,120,112,0.5)';
+      a.beginPath(); a.moveTo(-12, 18); a.lineTo(-12, -4); a.arc(0, -4, 12, Math.PI, 0); a.lineTo(12, 18); a.fill();
+      a.fillStyle = 'rgba(0,0,0,0.45)'; a.fillRect(-6, -2, 12, 2); a.fillRect(-6, 4, 12, 2);
+      a.restore();
+    }
+    const tree = (x, y, s) => {
+      a.save(); a.translate(x, y); a.scale(s, s); a.strokeStyle = 'rgba(4,7,6,0.95)'; a.lineCap = 'round';
+      const br = (len, w) => { if (len < 6) return; a.lineWidth = w; a.beginPath(); a.moveTo(0, 0); a.lineTo(0, -len); a.stroke(); a.save(); a.translate(0, -len); for (const d of [-0.5, 0.45]) { a.save(); a.rotate(d); br(len * 0.68, w * 0.65); a.restore(); } a.restore(); };
+      br(60, 6); a.restore();
+    };
+    tree(70, 720, 1); tree(436, 700, 0.9);
+    for (let i = 0; i < 40; i++) { a.fillStyle = `rgba(160,220,150,${0.05 + rnd() * 0.1})`; a.fillRect(40 + rnd() * 440, 610 + rnd() * 300, 1.5, 4); }
     a.save(); a.textAlign = 'center';
     a.font = 'bold 20px Georgia, serif'; a.shadowColor = '#b3261e'; a.shadowBlur = 14; a.fillStyle = '#d9d2bd';
-    a.fillText('HOLLOW HOUSE', 250, 742);
-    a.font = 'bold 11px Georgia, serif'; a.fillText('THE', 250, 718);
-    a.shadowBlur = 0; a.font = 'italic 12px Georgia, serif'; a.fillStyle = '#9be37a'; a.fillText('nobody leaves before dawn', 250, 760);
+    a.fillText('HOLLOW HOUSE', 250, 772);
+    a.font = 'bold 11px Georgia, serif'; a.fillText('THE', 250, 750);
+    a.shadowBlur = 0; a.font = 'italic 12px Georgia, serif'; a.fillStyle = '#9be37a'; a.fillText('nobody leaves before dawn', 250, 790);
     a.restore();
   },
-  drawBumper(g, b, f) {
-    // A fat candle.
+  drawBumper(g, b, f, t) {
+    // A fat church candle in its iron cup.
+    const r = b.r;
     g.save(); g.translate(b.x, b.y);
-    g.fillStyle = '#2a2418'; g.beginPath(); g.arc(0, 0, b.r, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = '#c9c3a8'; g.lineWidth = 2; g.stroke();
-    g.fillStyle = f > 0 ? '#ffffff' : '#e9e2c6'; g.beginPath(); g.arc(0, 0, b.r * 0.6, 0, Math.PI * 2); g.fill();
-    const fl = g.createRadialGradient(0, -2, 0, 0, -2, b.r * (1 + f));
+    g.fillStyle = '#2a2418'; g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#8c8470'; g.lineWidth = 2; g.stroke();
+    const wax = g.createRadialGradient(-r * 0.2, -r * 0.2, 1, 0, 0, r * 0.72);
+    wax.addColorStop(0, f > 0 ? '#ffffff' : '#fff6dc'); wax.addColorStop(1, '#cfc29a');
+    g.fillStyle = wax; g.beginPath(); g.arc(0, 0, r * 0.7, 0, Math.PI * 2); g.fill();
+    for (let k = 0; k < 5; k++) { const ang = k * 1.3 + 0.4; g.fillStyle = '#efe4c0'; g.beginPath(); g.ellipse(Math.cos(ang) * r * 0.66, Math.sin(ang) * r * 0.66, 3, 5, ang, 0, Math.PI * 2); g.fill(); }
+    const fr = r * (0.95 + f * 0.8);
+    const fl = g.createRadialGradient(0, -2, 0, 0, -2, fr);
     fl.addColorStop(0, 'rgba(255,240,180,0.9)'); fl.addColorStop(1, 'rgba(255,160,40,0)');
-    g.fillStyle = fl; g.beginPath(); g.arc(0, -2, b.r * (1 + f), 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#ffcc55'; g.beginPath(); g.ellipse(0, -3, 3, 6, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = fl; g.beginPath(); g.arc(0, -2, fr, 0, Math.PI * 2); g.fill();
+    const sway = Math.sin((t ?? 0) * 7 + b.x) * 1.5;
+    g.fillStyle = '#ffcc55'; g.beginPath(); g.moveTo(-3.5, 0); g.quadraticCurveTo(-3 + sway, -9, sway, -12); g.quadraticCurveTo(3 + sway, -9, 3.5, 0); g.closePath(); g.fill();
+    g.fillStyle = '#fff6d0'; g.beginPath(); g.ellipse(0, -3, 1.6, 3.4, 0, 0, Math.PI * 2); g.fill();
     g.restore();
   },
   drawMover(g, m, x, y, hit, t) {
@@ -150,7 +222,7 @@ export default {
   drawUnderBalls(g, v, t) {
     // The planchette, and the trapdoor's hatch when shut.
     g.save(); g.translate(250, 400);
-    g.fillStyle = 'rgba(200,180,140,0.35)';
+    g.fillStyle = 'rgba(232,214,170,0.75)';
     g.beginPath(); g.moveTo(0, -24); g.quadraticCurveTo(24, -6, 14, 20); g.lineTo(-14, 20); g.quadraticCurveTo(-24, -6, 0, -24); g.fill();
     g.strokeStyle = 'rgba(30,20,10,0.6)'; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, 6, 0, Math.PI * 2); g.stroke();
     g.restore();

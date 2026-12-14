@@ -6,6 +6,7 @@ import calaveras from './pinball/calaveras.js';
 import tristram from './pinball/tristram.js';
 import horror from './pinball/horror.js';
 import windmeadow from './pinball/windmeadow.js';
+import { createBoard } from './pinballBoard.js';
 
 /**
  * PINBALL: six tables, each with its own layout, rules and look, played in your own browser.
@@ -106,8 +107,9 @@ export function mount(container, ctx) {
 
   // ---------------- DOM
   const canvas = h('canvas', { class: 'pb-canvas' });
-  const stage = h('div', { class: 'pb-stage' }, canvas);
-  const dmd = h('canvas', { class: 'pb-dmd', width: 384, height: 96 });
+  const display = h('canvas', { class: 'pb-display' });
+  const stage = h('div', { class: 'pb-stage' }, display, canvas);
+  const fullBtn = h('button', { class: 'btn', title: 'Full screen', onclick: () => { if (document.fullscreenElement) document.exitFullscreen(); else root.requestFullscreen?.().catch(() => {}); } }, '⛶');
   const startBtn = h('button', { class: 'btn btn-primary', onclick: () => startGame() }, 'Start game');
   const soundBtn = h('button', { class: 'btn', onclick: () => { sound.toggle(); soundBtn.textContent = sound.on ? 'Sound on' : 'Sound off'; } }, sound.on ? 'Sound on' : 'Sound off');
   const launchBtn = h('button', { class: 'btn pb-launch', title: 'Hold to pull the plunger back, let go to fire' }, 'Launch');
@@ -120,8 +122,7 @@ export function mount(container, ctx) {
   const board = h('div', { class: 'pb-list' });
   const watchBar = h('div', { class: 'pb-watchbar', hidden: true });
   const side = h('div', { class: 'pb-side' },
-    dmd,
-    h('div', { class: 'pb-row' }, startBtn, soundBtn),
+    h('div', { class: 'pb-row' }, startBtn, soundBtn, fullBtn),
     h('div', { class: 'pb-h' }, 'Tables'), picker, tableName, tableBlurb,
     mission,
     h('div', { class: 'pb-h' }, 'Playing now'), live,
@@ -135,7 +136,7 @@ export function mount(container, ctx) {
   const root = h('div', { class: 'pb-root', tabindex: '0' }, h('style', null, CSS), h('div', { class: 'pb-main' }, watchBar, stage, launchBtn), side);
   container.appendChild(root);
   const g2 = canvas.getContext('2d');
-  const dctx = dmd.getContext('2d');
+  const scoreboard = createBoard(display);
 
   function useTable(id) {
     tableId = id;
@@ -148,7 +149,6 @@ export function mount(container, ctx) {
     tableBlurb.textContent = T.def.blurb;
     root.style.setProperty('--pb-accent', T.def.dmd);
     mission.dataset.k = '';
-    dmdKey = '';
     resize();
     renderPicker();
     renderBoard();
@@ -176,8 +176,11 @@ export function mount(container, ctx) {
     const r = stage.getBoundingClientRect();
     if (!r.width || !r.height) return;
     dpr = Math.min(2, window.devicePixelRatio || 1);
-    scale = Math.min(r.width / W, r.height / H);
+    // The backbox display sits over the table, as wide as it is.
+    const BOX = 168 / 720;
+    scale = Math.min(r.width / W, (r.height - 10) / (H + W * BOX));
     const cw = Math.floor(W * scale), ch = Math.floor(H * scale);
+    display.style.width = cw + 'px'; display.style.height = Math.floor(cw * BOX) + 'px';
     canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px';
     canvas.width = Math.floor(cw * dpr); canvas.height = Math.floor(ch * dpr);
     renderer?.layers(canvas.width, canvas.height, scale, dpr);
@@ -299,7 +302,6 @@ export function mount(container, ctx) {
     watching = null; remote = null; remoteT = null; remoteR = null;
     watchBar.hidden = true; launchBtn.hidden = false;
     mission.dataset.k = '';
-    dmdKey = '';
     renderLive();
   }
   function renderLive() {
@@ -352,34 +354,6 @@ export function mount(container, ctx) {
   }
 
   // ---------------- dot-matrix display
-  const dmdSrc = document.createElement('canvas');
-  dmdSrc.width = 128; dmdSrc.height = 32;
-  const dsc = dmdSrc.getContext('2d', { willReadFrequently: true });
-  let dmdKey = '';
-  function drawDmd(lines, color) {
-    const key = lines.join('|') + color;
-    if (key === dmdKey) return;
-    dmdKey = key;
-    dsc.fillStyle = '#000'; dsc.fillRect(0, 0, 128, 32);
-    dsc.fillStyle = '#fff'; dsc.textAlign = 'center'; dsc.textBaseline = 'middle';
-    const fit = (text, size, y) => {
-      let s = size;
-      do { dsc.font = `bold ${s}px "Arial Narrow", Arial, sans-serif`; s--; } while (dsc.measureText(text).width > 124 && s > 6);
-      dsc.fillText(text, 64, y);
-    };
-    fit(String(lines[0] ?? ''), 11, 8);
-    fit(String(lines[1] ?? ''), 15, 23);
-    const px = dsc.getImageData(0, 0, 128, 32).data;
-    dctx.fillStyle = '#0c0604'; dctx.fillRect(0, 0, dmd.width, dmd.height);
-    const c = dmd.width / 128;
-    const lit = color, mid = color + '88', off = 'rgba(255,255,255,0.05)';
-    for (let y = 0; y < 32; y++) for (let x = 0; x < 128; x++) {
-      const v = px[(y * 128 + x) * 4];
-      dctx.fillStyle = v > 110 ? lit : v > 50 ? mid : off;
-      dctx.beginPath(); dctx.arc(x * c + c / 2, y * c + c / 2, c * 0.42, 0, Math.PI * 2); dctx.fill();
-    }
-  }
-
   // ---------------- the loop
   let raf = 0, last = performance.now();
   const idleView = (Tb) => ({ tb: Tb.id, b: [], f: Tb.flippers.map((f) => f.rest * 1000), p: 0, mv: [], sp: [], dr: '', up: '', ln: '', ar: '', k: 0, fx: [], mg: '', ex: {}, d: ['', ''] });
@@ -391,7 +365,8 @@ export function mount(container, ctx) {
       if (Date.now() - lastWatchPing > 2000) { ctx.ephemeral({ t: 'watch', who: watching }); lastWatchPing = Date.now(); }
       if (remoteR && remote) remoteR.draw(g2, remote);
       else renderer.draw(g2, idleView(T));
-      drawDmd(remote?.d ?? ['CONNECTING', ''], byId[remote?.tb]?.dmd ?? T.def.dmd);
+      const rd = byId[remote?.tb] ?? T.def;
+      scoreboard.draw(remote ?? { d: ['CONNECTING', ''], k: 0 }, rd.dmd, rd.name, { msgActive: true });
       renderMission();
       return;
     }
@@ -404,7 +379,8 @@ export function mount(container, ctx) {
       v.d = [T.def.name.toUpperCase(), top ? `HIGH ${fmt(top.score)}` : 'PRESS START'];
     }
     renderer.draw(g2, v);
-    drawDmd(v.d, T.def.dmd);
+    const top = scores.find((s) => (s.table ?? 'starlane') === tableId);
+    scoreboard.draw(v, T.def.dmd, T.def.name, { high: top?.score ?? 0, attract: game.G.mode === 'attract', paused, msgActive: paused || !!(game.G.msg && performance.now() < game.G.msg.until) || game.G.mode !== 'play' });
     renderMission();
     const t = Date.now();
     if (playing && t - lastPb > 1000) {
@@ -441,15 +417,16 @@ export function mount(container, ctx) {
 
 // Styles live here (style.css only loads when the app starts, and this may arrive with an update).
 const CSS = `
-.pb-root{--pb-accent:#ff9a2e;display:flex;flex:1;width:100%;height:100%;min-height:0;gap:16px;padding:14px;box-sizing:border-box;background:radial-gradient(ellipse at 35% 0%,color-mix(in srgb,var(--pb-accent) 10%,#121218) 0%,#08080c 75%);outline:none;color:#e4e6ee}
+.pb-root{--pb-accent:#ff9a2e;display:flex;flex:1;width:100%;height:100%;min-height:0;gap:16px;padding:10px 14px;box-sizing:border-box;background:radial-gradient(ellipse at 35% 0%,color-mix(in srgb,var(--pb-accent) 10%,#121218) 0%,#08080c 75%);outline:none;color:#e4e6ee}
 .pb-main{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:8px}
-.pb-stage{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center}
+.pb-stage{flex:1;min-height:0;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+.pb-display{display:block;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.6),0 0 40px color-mix(in srgb,var(--pb-accent) 15%,transparent)}
 .pb-canvas{border-radius:16px;box-shadow:0 0 0 2px #3a3a44,0 0 0 7px #16161b,0 0 0 8px #2c2c34,0 18px 50px rgba(0,0,0,.7),0 0 60px color-mix(in srgb,var(--pb-accent) 18%,transparent);touch-action:none;cursor:pointer}
 .pb-launch{min-width:160px}.pb-launch[hidden]{display:none}
+@media (hover:hover) and (pointer:fine){.pb-launch{display:none}}
 .pb-watchbar{display:flex;gap:10px;align-items:center;font-weight:600;color:#ffcf5a}
 .pb-watchbar[hidden]{display:none}
-.pb-side{width:310px;flex:none;display:flex;flex-direction:column;gap:10px;overflow:auto;padding-right:2px}
-.pb-dmd{width:100%;aspect-ratio:4/1;border-radius:6px;border:6px solid #17171c;outline:1px solid #34343e;background:#0c0604;box-shadow:inset 0 0 12px #000,0 0 22px color-mix(in srgb,var(--pb-accent) 25%,transparent)}
+.pb-side{width:290px;flex:none;display:flex;flex-direction:column;gap:10px;overflow:auto;padding-right:2px}
 .pb-row{display:flex;gap:8px}.pb-row .btn{flex:1}
 .pb-picker{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .pb-card{display:flex;flex-direction:row;align-items:center;gap:6px;padding:4px;border-radius:8px;border:2px solid transparent;background:rgba(255,255,255,.04);color:#c9d2f5;font-size:11px;font-weight:600;line-height:1.1;cursor:pointer;text-align:center}

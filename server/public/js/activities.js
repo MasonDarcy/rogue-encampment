@@ -151,6 +151,12 @@ export const ACTIVITY_TYPES = {
     blurb: 'Field guns on a 3D field take turns shelling each other: set bearing, elevation and power, mind the wind, read the spotter\'s call. Four kinds of shell. Last gun standing wins; on your own, a practice target.',
     load: () => import('./activities/artillery.js'),
   },
+  pinball: {
+    label: 'Starlane Pinball',
+    icon: 'rocket',
+    blurb: 'A space pinball table: flippers, a plunger, pulsar bumpers, comet targets and a wormhole. Fly voyages from planet to planet to rise in rank, start multiball, and beat everyone on the high-score board. Watch a friend\'s game live.',
+    load: () => import('./activities/pinball.js'),
+  },
   w40k: {
     label: '40,000',
     icon: 'skull',

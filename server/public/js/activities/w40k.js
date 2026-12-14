@@ -1,6 +1,7 @@
 import { h, add, avatar, toast } from '../util.js';
 import { confirmDialog } from '../ui.js';
 import { rich, plain, oneLine, coreRules, wikiArticle, wikiCaptions } from './w40kHtml.js';
+import { ruleBook, findRule, ruleText } from './w40kRules.js';
 import { BUILDERS, newId, newUnit, fixUnit, sizesOf, tierLabel, oldModels, regimentSlot, listText } from './w40kBuild.js';
 
 /**
@@ -19,6 +20,10 @@ import { BUILDERS, newId, newUnit, fixUnit, sizesOf, tierLabel, oldModels, regim
  *                edition also Games Workshop's own copy (every update worked in as soon as it's
  *                out) and its update log: what the latest update changed
  *   ARMY LISTS   everyone's lists (server: src/modules/w40k.js); yours you can edit
+ *
+ * A weapon's keywords ([PISTOL], [SUSTAINED HITS 1], Crit (Mortal), Rapid Fire 2...) are links to
+ * their rules: hover one for the rule in a small window, click it to open the Core rules tab
+ * there (w40kRules.js finds them in the edition's core rules: Games Workshop's own for 11th).
  *
  * Browsing is personal, but you can see where everyone else is: their avatars sit on the tab and
  * the unit, detachment or list they're looking at, and their faces sit at the right of the header:
@@ -74,6 +79,19 @@ function loadPack(ed, id) {
 }
 const loadRules = (ed) => load(`/api/wh/${ed}/rules`, (r) => coreRules(r.html));
 const loadOfficial = (ed, page) => load(`/api/wh/${ed}/official/${page}`, (r) => ({ ...coreRules(r.html, { pre: true }), version: r.version, date: r.date, url: r.url }));
+// The rules a datasheet's keywords link to: Games Workshop's own where the edition has them (the
+// most accurate), otherwise Wahapedia's (or when GW's site is down). -> { el, rules, src }
+const books = new Map(); // edition -> promise
+function loadBook(ed) {
+  if (!books.has(ed)) {
+    const wah = () => loadRules(ed).then((r) => ({ r, src: 'wahapedia' }));
+    const job = (edOf(ed)?.official ? loadOfficial(ed, 'core-rules').then((r) => ({ r, src: 'core-rules' }), wah) : wah())
+      .then(({ r, src }) => ({ ...ruleBook(r.el), src }));
+    job.catch(() => books.delete(ed));
+    books.set(ed, job);
+  }
+  return books.get(ed);
+}
 // Where the Core rules tab's text comes from (GW's two pages only for editions that have them).
 const CORE_SOURCES = [
   { id: 'core-rules', label: 'Official rules', official: true }, // GW's: the most accurate, so the default
@@ -98,6 +116,8 @@ export function mount(container, ctx) {
   let coreSrc = localStorage.getItem(CORE_SRC_KEY) || 'core-rules';
   let unitView = 'sheet'; // a unit's tab: sheet, lore or images (kept as you go from unit to unit)
   let lightboxKey = null; // the open picture viewer's key handler
+  let ruleTarget = null; // a keyword's rule to show when the Core rules tab opens (its heading or cell)
+  let ruleBack = null; // where that keyword was, for the Core rules tab's Back button: { tab, view, label, scroll }
   let destroyed = false;
   const openUnits = new Set(); // list units whose options are showing
   const fail = (e) => toast(e?.message ?? String(e), 'error');
@@ -119,7 +139,7 @@ export function mount(container, ctx) {
   {
     const probe = h('div', { class: 'wk-css-probe' });
     root.appendChild(probe);
-    const current = getComputedStyle(probe).getPropertyValue('--wk-css').trim() === '4';
+    const current = getComputedStyle(probe).getPropertyValue('--wk-css').trim() === '5';
     probe.remove();
     const link = !current && document.querySelector('link[rel="stylesheet"][href^="/style.css"]');
     if (link) link.href = `/style.css?v=${Date.now()}`;
@@ -132,7 +152,7 @@ export function mount(container, ctx) {
   function renderTabs() {
     if (!tabs().some(([k]) => k === tab)) tab = 'units';
     tabsEl.textContent = '';
-    for (const [k, label] of tabs()) tabsEl.appendChild(h('button', { class: `wk-tab${tab === k ? ' on' : ''}`, dataset: { tab: k }, onclick: () => { tab = k; renderTabs(); render(); } }, label));
+    for (const [k, label] of tabs()) tabsEl.appendChild(h('button', { class: `wk-tab${tab === k ? ' on' : ''}`, dataset: { tab: k }, onclick: () => { tab = k; ruleBack = null; renderTabs(); render(); } }, label));
     paintPresence();
     announce();
   }
@@ -181,6 +201,7 @@ export function mount(container, ctx) {
   function render(keep = false) {
     if (!P) return;
     const scroll = keep ? [body.querySelector('.wk-navlist')?.scrollTop ?? 0, body.querySelector('.wk-main')?.scrollTop ?? 0] : null;
+    hideTip();
     body.textContent = '';
     if (tab === 'units') renderUnits();
     else if (tab === 'dets') renderDets();
@@ -427,9 +448,13 @@ export function mount(container, ctx) {
     return h('table', { class: 'wk-weapons' },
       h('thead', null, h('tr', null, h('th', null, melee ? 'Melee weapons' : 'Ranged weapons'), cols.map(([, label, tip]) => h('th', { title: tip }, label)))),
       h('tbody', null, ws.map((w) => h('tr', null,
-        h('td', null, h('b', null, w.name), w.kw ? rich(w.kw, 'wk-wkw') : null),
-        cols.map(([k]) => h('td', null, statText(ROLL_KEYS.has(k) ? asRoll(w[k]) : w[k]) ?? ''))))));
+        h('td', null, h('b', null, w.name), w.kw ? (B.family === 'old' ? rich(w.kw, 'wk-wkw') : kwLine(w.kw)) : null),
+        cols.map(([k]) => h('td', null, k === 'type' && w.type ? ruleWord(w.type) : statText(ROLL_KEYS.has(k) ? asRoll(w[k]) : w[k]) ?? ''))))));
   }
+  // A keyword with a rule of its own: armRules() makes it a link once the rules are in.
+  const ruleWord = (text) => h('span', { class: 'wk-kwi', dataset: { rule: text } }, text);
+  /** A weapon's keywords ("ignores cover, torrent"; "Crit (Mortal), Anti-INFANTRY (+1 Rend)"), each its own. */
+  const kwLine = (kw) => h('div', { class: 'wk-rich wk-wkw' }, plain(kw).split(/\s*,\s*/).filter(Boolean).map((t, i) => [i ? ', ' : null, ruleWord(t)]));
   const section = (title, ...kids) => h('section', { class: 'wk-sec' }, h('h3', null, title), ...kids);
   const fold = (summary, content, open = false) => h('details', { class: 'wk-fold', open }, h('summary', null, summary), content);
   const unitLink = (id) => {
@@ -600,6 +625,112 @@ export function mount(container, ctx) {
     if (IDX.core.strats.length) add(main, h('div', { class: 'wk-card' }, h('h2', null, 'Core stratagems'), h('div', { class: 'wk-strats' }, IDX.core.strats.map(stratCard))));
   }
 
+  // ---------- a keyword's rule: hover it for the rule, click it to read it in the Core rules tab ----------
+  const tipEl = h('div', { class: 'wk-tip', role: 'tooltip', hidden: true });
+  root.appendChild(tipEl);
+  const armed = new WeakMap(); // keyword -> { book, r }
+  let tipFor = null, tipTimer = 0;
+  /** Make the page's new keywords links to their rules (those that have one in the core rules). */
+  function armRules() {
+    const ws = [...body.querySelectorAll('.wk-kwi:not([data-armed])')];
+    if (!ws.length) return;
+    for (const w of ws) w.dataset.armed = '1';
+    const want = ed;
+    loadBook(want).then((book) => {
+      if (destroyed || ed !== want) return;
+      for (const w of ws) {
+        const r = findRule(book, w.dataset.rule);
+        if (!r) continue;
+        armed.set(w, { book, r });
+        w.classList.add('wk-rule');
+        w.tabIndex = 0;
+        w.setAttribute('role', 'link');
+        w.setAttribute('aria-label', `${w.textContent}: show the rule`);
+      }
+    }).catch(() => {}); // no core rules to hand: the keywords stay plain text
+  }
+  let armQueued = false;
+  const arming = new MutationObserver(() => {
+    if (armQueued) return;
+    armQueued = true;
+    queueMicrotask(() => { armQueued = false; armRules(); });
+  });
+  arming.observe(body, { childList: true, subtree: true });
+
+  function showTip(w) {
+    const a = armed.get(w);
+    if (!a || !w.isConnected) return;
+    const { book, r } = a;
+    tipFor = w;
+    tipEl.textContent = '';
+    add(tipEl,
+      h('div', { class: 'wk-tiphead' }, h('b', null, r.name), h('span', null, book.src === 'wahapedia' ? 'Core rules · Wahapedia' : 'Core rules · Games Workshop')),
+      h('div', { class: `wk-rich wk-core wk-tipbody${book.src === 'wahapedia' ? '' : ' wk-pre'}` }, ruleText(book, r)),
+      h('div', { class: 'wk-tipfoot' }, 'Click the keyword to open this in Core rules'));
+    tipEl.hidden = false;
+    // Below the keyword, or above it when there's more room there; inside the activity.
+    const base = root.getBoundingClientRect(), k = w.getBoundingClientRect(), t = tipEl.getBoundingClientRect();
+    const left = Math.max(8, Math.min(k.left - base.left, base.width - t.width - 8));
+    const room = base.bottom - k.bottom, roomUp = k.top - base.top;
+    const top = room >= t.height + 14 || room >= roomUp ? k.bottom - base.top + 6 : Math.max(8, k.top - base.top - 6 - t.height);
+    tipEl.style.left = `${left}px`;
+    tipEl.style.top = `${top}px`;
+  }
+  function hideTip() {
+    clearTimeout(tipTimer);
+    tipTimer = 0;
+    tipFor = null;
+    tipEl.hidden = true;
+  }
+  /** Open the keyword's rule in the Core rules tab, with a way back. */
+  function openRule(w) {
+    const a = armed.get(w);
+    if (!a) return;
+    hideTip();
+    const u = tab === 'units' ? P?.unit.get(selUnit) : null;
+    ruleBack = { tab, view: unitView, label: u ? u.name : tabName(tab), scroll: body.querySelector('.wk-main')?.scrollTop ?? 0 };
+    ruleTarget = a.r.at;
+    if (edOf(ed)?.official) coreSrc = a.book.src; // the copy the rule came from
+    tab = 'core';
+    tocQuery = '';
+    renderTabs();
+    render();
+  }
+  function goBack() {
+    const b = ruleBack;
+    if (!b) return;
+    ruleBack = null;
+    tab = b.tab;
+    unitView = b.view;
+    renderTabs();
+    render();
+    const m = body.querySelector('.wk-main');
+    if (m) m.scrollTop = b.scroll;
+  }
+  const ruleOf = (e) => e.target.closest?.('.wk-rule') ?? null;
+  root.addEventListener('mouseover', (e) => {
+    const w = ruleOf(e);
+    if (w) {
+      clearTimeout(tipTimer);
+      if (w !== tipFor) tipTimer = setTimeout(() => showTip(w), 150);
+    } else if (tipEl.contains(e.target)) clearTimeout(tipTimer); // reading it (it scrolls)
+  });
+  root.addEventListener('mouseout', (e) => {
+    if (!ruleOf(e) && !tipEl.contains(e.target)) return;
+    const to = e.relatedTarget;
+    if (to && (tipEl.contains(to) || (tipFor && tipFor.contains(to)))) return;
+    clearTimeout(tipTimer);
+    tipTimer = setTimeout(hideTip, 200);
+  });
+  root.addEventListener('focusin', (e) => { const w = ruleOf(e); if (w) { clearTimeout(tipTimer); showTip(w); } });
+  root.addEventListener('focusout', (e) => { if (ruleOf(e)) hideTip(); });
+  root.addEventListener('click', (e) => { const w = ruleOf(e); if (w) { e.preventDefault(); openRule(w); } });
+  root.addEventListener('keydown', (e) => {
+    const w = ruleOf(e);
+    if (w && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openRule(w); } else if (e.key === 'Escape' && tipFor) hideTip();
+  });
+  root.addEventListener('scroll', (e) => { if (!tipEl.contains(e.target)) hideTip(); }, true);
+
   // ---------- CORE RULES ----------
   function renderCore() {
     const want = ed;
@@ -626,8 +757,9 @@ export function mount(container, ctx) {
       const link = src === 'wahapedia'
         ? h('a', { class: 'wk-ext', href: edOf(ed).rules, target: '_blank', rel: 'noopener noreferrer' }, 'On Wahapedia (with diagrams) ↗')
         : h('a', { class: 'wk-ext', href: url, target: '_blank', rel: 'noopener noreferrer' }, 'On Games Workshop\'s site (with diagrams) ↗');
+      const back = ruleBack ? h('button', { class: 'wk-mini wk-back', onclick: goBack }, `← Back to ${ruleBack.label}`) : null;
       add(main, h('div', { class: 'wk-card' },
-        bar,
+        back || bar ? h('div', { class: 'wk-srcrow' }, back, bar) : null,
         h('div', { class: 'wk-sheethead' }, h('h2', null, title), link),
         src === 'update-log' ? h('p', { class: 'wk-dim' }, 'Errata change the rules (the official core rules already include them); FAQs answer questions about them. The army builder already goes by this update\'s army-building restrictions; datasheets, points and detachment text in the other tabs come from Wahapedia, which takes the rest in as it updates. Where they differ, this page is right.') : null,
         el));
@@ -645,7 +777,15 @@ export function mount(container, ctx) {
       search.addEventListener('input', () => { tocQuery = search.value; fill(); });
       fill();
       add(nav, search, listEl);
-    }).catch((e) => { main.textContent = ''; add(main, bar, h('div', { class: 'wk-empty' }, `Couldn't get the core rules: ${e.message}`)); });
+      // Opened from a keyword: straight to its rule, lit up for a moment.
+      const at = ruleTarget;
+      ruleTarget = null;
+      if (at && el.contains(at)) {
+        at.scrollIntoView({ block: 'start', behavior: 'instant' });
+        at.classList.add('wk-flash');
+        setTimeout(() => at.classList.remove('wk-flash'), 2600);
+      }
+    }).catch((e) => { main.textContent = ''; add(main, ruleBack ? h('button', { class: 'wk-mini wk-back', onclick: goBack }, `← Back to ${ruleBack.label}`) : null, bar, h('div', { class: 'wk-empty' }, `Couldn't get the core rules: ${e.message}`)); });
   }
 
   // ---------- ARMY LISTS ----------
@@ -1087,6 +1227,7 @@ export function mount(container, ctx) {
         if (t.tab === 'dets') selDet = t.item;
         if (t.tab === 'core' && CORE_SOURCES.some((c) => c.id === t.item)) coreSrc = t.item;
         tab = t.tab;
+        ruleBack = null;
         if (t.ed !== ed) {
           if (t.f) localStorage.setItem(FACTION_KEY + t.ed, t.f);
           await openEdition(t.ed);
@@ -1190,6 +1331,8 @@ export function mount(container, ctx) {
   return {
     destroy() {
       destroyed = true;
+      arming.disconnect();
+      hideTip();
       flushSave();
       clearInterval(heartbeat);
       clearInterval(presenceTimer);

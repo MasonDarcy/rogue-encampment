@@ -92,7 +92,7 @@ export function createBackend(emit) {
       audio.node.port.onmessage = (e) => { if (e.data.type === "state") { state.worklet = e.data; state.receivedAt = performance.now(); } };
       audio.ctx.onstatechange = () => sendStatus(true);
       configureWorker();
-      sendMetronome(); sendGuide();
+      sendMetronome(); sendGuide(); sendBand();
       if (loaded) audio.node.port.postMessage({ type: "load", id: loaded.tid, song: loaded.song });
       // Reconnect the input the player chose before, if the browser still allows the microphone without asking.
       try {
@@ -203,10 +203,11 @@ export function createBackend(emit) {
   // ---- player ------------------------------------------------------------------------------------------------
   let loaded = null;          // { tid, id, song, timeline }
   let nextTid = 1;
-  let metronome = { on: false, db: -12 }, guide = { mode: -2, db: -12 };
+  let metronome = { on: false, db: -12 }, guide = { mode: -2, db: -12 }, band = { on: true, db: -8 };
   let meter = null;
   const sendMetronome = () => audio.node?.port.postMessage({ type: "metronome", on: metronome.on, db: metronome.db });
   const sendGuide = () => audio.node?.port.postMessage({ type: "guide", mode: guide.mode, db: guide.db });
+  const sendBand = () => audio.node?.port.postMessage({ type: "band", on: band.on, db: band.db });
 
   function loadSong(song, id) {
     loaded = { tid: nextTid++, id, song, timeline: new Timeline(song) };
@@ -228,7 +229,7 @@ export function createBackend(emit) {
       loaded: !!tl, songId: loaded?.id ?? "", ready: current, audio: c?.state === "running",
       state: current ? w.state : "stopped", sec: pos, speed: current ? w.speed : 1,
       countInLeft: w?.countInLeft ?? 0, countInBars: w?.countInBars ?? 1,
-      metronome: metronome.on, metronomeDb: metronome.db, guideMode: guide.mode, guideDb: guide.db,
+      metronome: metronome.on, metronomeDb: metronome.db, guideMode: guide.mode, guideDb: guide.db, band: band.on, bandDb: band.db,
       loop: { on: current && !!w.loopOn, first: w?.loopFirst ?? 0, last: w?.loopLast ?? 0 },
       clock: w?.clock ?? 0, ageMs: w ? performance.now() - state.receivedAt : 0,
       outputLatency: c ? (c.outputLatency || c.baseLatency || 0) + 128 / c.sampleRate : 0,
@@ -257,6 +258,7 @@ export function createBackend(emit) {
       case "audition": resume(); post({ type: "audition", midi: clamp(n(0, 64), 24, 100), string: clamp(Math.trunc(n(1, 1)), 1, 12) }); break;
       case "metronome": metronome = { on: !!a[0], db: clamp(n(1, -12), -40, 0) }; sendMetronome(); break;
       case "guide": guide = { mode: clamp(Math.trunc(n(0, -2)), -2, 255), db: clamp(n(1, -12), -40, 0) }; sendGuide(); break;
+      case "band": band = { on: !!a[0], db: clamp(n(1, -8), -40, 0) }; sendBand(); break;
     }
     return snapshot();
   }

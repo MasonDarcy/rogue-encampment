@@ -47,6 +47,17 @@ contextBridge.exposeInMainWorld('desktop', {
     ipcRenderer.on('games:exit', listener);
     return () => ipcRenderer.removeListener('games:exit', listener);
   },
+  // Play it inside Campfire (1.5+, Windows): its window kept over a rectangle of the page (CSS pixels;
+  // null hides it). Only a game this app started.
+  canDock: process.platform === 'win32',
+  dockGame: (id, rect) => ipcRenderer.invoke('games:dock', id, rect),
+  undockGame: (id) => ipcRenderer.invoke('games:undock', id),
+  focusGame: (id) => ipcRenderer.invoke('games:focus', id),
+  onGameUndocked: (cb) => {
+    const listener = (_e, data) => cb(data);
+    ipcRenderer.on('games:undocked', listener);
+    return () => ipcRenderer.removeListener('games:undocked', listener);
+  },
 
   saveServer:(url) => ipcRenderer.invoke('app:save-server', url),
   getServer: () => ipcRenderer.invoke('app:get-server'),

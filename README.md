@@ -96,6 +96,8 @@ Closing the window keeps Campfire in the tray so voice keeps working. Quit from 
 
 To rebuild the app after changes: `cd desktop && npm install && npm run dist`. To run it from source: `npm start`.
 
+**PC games inside Campfire** (app 1.5+, Windows): in the Arcade, **Play inside Campfire** puts a PC game's window (Ship of Harkinian) over the Arcade's stage, with Campfire still around it. The game runs as its own program; a small helper (`desktop/native/dock.cs`, build command at its top) takes off its border and keeps it in place as Campfire's window moves and resizes. **Pop out**, or leaving the Arcade, gives it its own window back. Campfire's own pop-ups can't show on top of the game.
+
 ## Shared Files
 
 - Files live as ordinary files in `sharedDir`, so you can back the folder up or copy things into it directly. Items copied in by hand show "Added by —" and only an admin can rename or delete them.

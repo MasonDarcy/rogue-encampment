@@ -1060,18 +1060,79 @@ export function mount(container, ctx) {
       h('div', { class: 'ar-tile-name' }, g.title),
       h('div', { class: 'ar-tile-sub' }, live ? `${S.pc.players.length} playing now` : canLaunch() ? 'Opens on your computer' : 'Runs on your computer'));
   }
+  /*
+   * Playing it inside Campfire (desktop app 1.5+, Windows): the game still runs as its own program, but
+   * its window is kept over the stage (.ar-pcdock-area), without its border. The page sends where that
+   * area is whenever it changes; the app follows the window itself as it moves.
+   */
+  const canDock = () => !!window.desktop?.canDock && typeof window.desktop.dockGame === 'function';
+  let docked = null; // the PC game docked here
+  let dockObs = null;
+  const sendDock = () => {
+    const el = stage.querySelector('.ar-pcdock-area');
+    if (!docked || !el) return null;
+    const r = el.getBoundingClientRect();
+    return window.desktop.dockGame(docked, r.width > 40 && r.height > 40 ? { x: r.left, y: r.top, width: r.width, height: r.height } : null).catch(() => null);
+  };
+  async function dockHere(g) {
+    if (!(await openGame(g))) return; // starts it if it isn't running
+    docked = g.id;
+    pcKey = '';
+    renderPc();
+    const r = await sendDock(); // the app waits for the game's window to appear
+    if (docked === g.id && !r?.ok) {
+      undockHere();
+      pcKey = '';
+      if (S.pc) renderPc();
+      if (r?.reason && r.reason !== 'cancelled') fail(r.reason);
+    }
+  }
+  function undockHere() {
+    dockObs?.disconnect();
+    dockObs = null;
+    if (!docked) return;
+    const id = docked;
+    docked = null;
+    window.desktop.undockGame(id).catch(() => {});
+  }
+  const onDockResize = () => { sendDock(); };
+  window.addEventListener('resize', onDockResize);
+  const offUndocked = window.desktop?.onGameUndocked?.(({ id }) => {
+    if (id !== docked) return;
+    undockHere();
+    pcKey = '';
+    if (S.pc && !S.host) renderPc();
+  });
   // Closing the game on this computer takes you out of the session.
   const offGameExit = window.desktop?.onGameExit?.(({ id, quick }) => {
+    if (id === docked) { undockHere(); pcKey = ''; if (S.pc && !S.host) renderPc(); }
     if (quick || S.pc?.game !== id || !S.pc.players.includes(me)) return;
     send({ t: 'pcLeave' });
   });
   let pcKey = '';
   function renderPc() {
     const g = pcGame(S.pc.game) ?? { title: S.pc.title, hue: 200, sys: 'PC' };
-    const key = JSON.stringify([S.pc, canLaunch()]);
-    if (pcKey === key && stage.querySelector('.ar-pc')) return;
+    const key = JSON.stringify([S.pc, canLaunch(), docked]);
+    if (pcKey === key && stage.querySelector('.ar-pc, .ar-pcdock')) return;
     pcKey = key;
     const mine = S.pc.players.includes(me);
+    if (mine && docked === g.id) {
+      // Docked: the stage is the game, with a slim bar above it.
+      dockObs?.disconnect();
+      stage.innerHTML = '';
+      const area = h('div', { class: 'ar-pcdock-area' }, h('span', null, `Starting ${g.title}…`));
+      stage.append(h('div', { class: 'ar-pcdock' },
+        h('div', { class: 'ar-pcdock-bar' },
+          h('b', null, g.title),
+          h('span', { class: 'ar-pcdock-who', title: S.pc.players.map((u) => (u === me ? 'You' : name(u))).join(', ') }, S.pc.players.map((u) => avatar(ctx.user(u), 22))),
+          h('span', { class: 'ar-sub small ar-pcdock-tip' }, 'Click the game to play it; click anywhere else in Campfire to chat.'),
+          h('button', { class: 'ar-btn ghost', title: 'Back to its own window', onclick: () => { undockHere(); pcKey = ''; renderPc(); } }, 'Pop out'),
+          h('button', { class: 'ar-btn ghost', onclick: () => { undockHere(); send({ t: 'pcLeave' }); } }, 'I’m done')),
+        area));
+      dockObs = new ResizeObserver(onDockResize);
+      dockObs.observe(area);
+      return;
+    }
     const where = h('span', { class: 'ar-sub small' });
     if (canLaunch()) {
       window.desktop.gameInfo(g.id).then((i) => {
@@ -1090,7 +1151,8 @@ export function mount(container, ctx) {
       h('div', { class: 'ar-pc-players' }, S.pc.players.map((u) => h('div', { class: `ar-pc-player ${u === me ? 'mine' : ''}` }, avatar(ctx.user(u), 32), h('span', null, u === me ? 'You' : name(u))))),
       h('div', { class: 'ar-row' },
         mine
-          ? [canLaunch() ? h('button', { class: 'btn btn-primary', onclick: run(() => openGame(g)) }, `Open ${g.title}`) : null,
+          ? [canDock() ? h('button', { class: 'btn btn-primary', title: 'The game’s window goes in here, in place of this page', onclick: run(() => dockHere(g)) }, 'Play inside Campfire') : null,
+            canLaunch() ? h('button', { class: canDock() ? 'ar-btn ghost' : 'btn btn-primary', onclick: run(() => openGame(g)) }, canDock() ? 'Open in its own window' : `Open ${g.title}`) : null,
             h('button', { class: 'ar-btn ghost', onclick: () => send({ t: 'pcLeave' }) }, 'I’m done'),
             h('button', { class: 'ar-btn danger', title: 'End it for everyone', onclick: () => send({ t: 'pcEnd' }) }, 'End')]
           : h('button', { class: 'btn btn-primary', onclick: run(() => playPc(g)) }, canLaunch() ? 'Join · open the game' : 'Join')),
@@ -1390,6 +1452,8 @@ export function mount(container, ctx) {
 
   // ---------- state ----------
   function apply() {
+    // A docked game goes back to its own window when the session ends, I leave it, or a console starts.
+    if (docked && (S.host || S.pc?.game !== docked || !S.pc.players.includes(me))) undockHere();
     renderTop();
     renderNotice();
     renderSide();
@@ -1440,6 +1504,9 @@ export function mount(container, ctx) {
       if (s && !s.ended && !s.takingOver) { s.pause({ away: true }); s.detach(); s.onChange = () => {}; keepJoined = true; } else if (amHost()) ctx.send({ t: 'unhost' }).catch(() => {});
       if (S.pc?.players.includes(me)) keepJoined = true; // still racing in the other window
       offGameExit?.();
+      offUndocked?.();
+      undockHere(); // leaving the Arcade: the game goes back to its own window
+      window.removeEventListener('resize', onDockResize);
       mix.remove();
       window.removeEventListener('message', onEmuAudio);
       teardownGuest();

@@ -1,10 +1,11 @@
-const { app, BrowserWindow, ipcMain, session, desktopCapturer, shell, dialog, Menu, Tray, nativeImage, powerMonitor } = require('electron');
+const { app, BrowserWindow, ipcMain, session, desktopCapturer, shell, dialog, Menu, Tray, nativeImage, powerMonitor, screen } = require('electron');
 const { downloadVerified } = require('./updater');
 const os = require('node:os');
 const path = require('node:path');
 const fs = require('node:fs');
 const hotkeys = require('./hotkeys');
 const { spawn, execFile } = require('node:child_process');
+const readline = require('node:readline');
 
 // Over ZeroTier, peers reach each other by their real virtual-LAN IPs; Chromium's default mDNS
 // obfuscation of local IPs can stop them from connecting, so turn it off.
@@ -426,6 +427,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
       // launcher), so only report a real session ending.
       p.on('exit', () => {
         if (running.get(id) === p) running.delete(id);
+        docks.delete(id);
         if (win && !win.isDestroyed()) win.webContents.send('games:exit', { id, quick: Date.now() - started < 15_000 });
       });
       p.unref();
@@ -434,6 +436,87 @@ $o | ConvertTo-Json -Depth 4 -Compress
       return { ok: false, reason: e.message };
     }
   });
+
+  /*
+   * Playing a PC game inside Campfire (Windows, 1.5+). The game still runs as its own program; a small
+   * helper (native/dock.cs) takes its window's border off, makes this window its owner and keeps it
+   * over a rectangle the page gives (the Arcade's stage). The page sends the rectangle in its own CSS
+   * pixels whenever it changes; this side follows the window when it moves or resizes. Only a game
+   * this app started can be docked (its process id is how its window is found).
+   */
+  const dockExe = () => (app.isPackaged ? path.join(process.resourcesPath, 'CampfireDock.exe') : path.join(__dirname, 'native', 'CampfireDock.exe'));
+  const docks = new Map(); // game id -> { hwnd, rect, finding }
+  let docker = null;
+  const replies = [];      // resolvers for "find", answered in order
+  const dockHelper = () => {
+    if (docker) return docker;
+    const p = spawn(dockExe(), [], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+    docker = p;
+    readline.createInterface({ input: p.stdout }).on('line', (line) => {
+      if (/^(found|notfound) /.test(line)) replies.shift()?.(line);
+      else if (line.startsWith('gone ')) {
+        const hwnd = line.slice(5);
+        for (const [id, d] of docks) if (d.hwnd === hwnd) { docks.delete(id); win?.webContents.send('games:undocked', { id }); }
+      }
+    });
+    const done = () => { if (docker === p) docker = null; while (replies.length) replies.shift()('notfound'); };
+    p.on('exit', done);
+    p.on('error', done);
+    p.stdin.on('error', () => {});
+    return p;
+  };
+  const tell = (s) => { try { dockHelper().stdin.write(`${s}\n`); } catch { /* helper gone */ } };
+  const ask = (s) => new Promise((resolve) => { replies.push(resolve); tell(s); });
+  const ownerHwnd = () => win.getNativeWindowHandle().readBigUInt64LE(0).toString();
+  /** The page's rectangle (CSS pixels in the page) in physical screen pixels. */
+  const physical = (r) => {
+    const z = win.webContents.getZoomFactor(), c = win.getContentBounds();
+    return screen.dipToScreenRect(win, { x: Math.round(c.x + r.x * z), y: Math.round(c.y + r.y * z), width: Math.round(r.width * z), height: Math.round(r.height * z) });
+  };
+  const place = (id) => {
+    const d = docks.get(id);
+    if (!d?.hwnd || !win || win.isDestroyed()) return;
+    if (!d.rect || win.isMinimized()) return tell(`hide ${d.hwnd}`);
+    const p = physical(d.rect);
+    tell(`dock ${d.hwnd} ${ownerHwnd()} ${p.x} ${p.y} ${p.width} ${p.height}`);
+  };
+  const undock = (id) => { const d = docks.get(id); docks.delete(id); if (d?.hwnd) tell(`undock ${d.hwnd}`); };
+  let following = false;
+  const follow = () => {
+    if (following) return;
+    following = true;
+    for (const e of ['move', 'resize', 'maximize', 'unmaximize', 'restore', 'enter-full-screen', 'leave-full-screen']) win.on(e, () => { for (const id of docks.keys()) place(id); });
+    // A reload or another page: the game goes back to being its own window.
+    win.webContents.on('did-start-navigation', (details) => { if (details.isMainFrame && !details.isSameDocument) for (const id of [...docks.keys()]) undock(id); });
+    app.on('before-quit', () => { try { docker?.stdin.end(); } catch { /* gone */ } }); // the helper undocks everything as it exits
+  };
+  const cleanRect = (r) => {
+    const n = (v) => (Number.isFinite(v) ? v : NaN);
+    const out = r && { x: n(r.x), y: n(r.y), width: n(r.width), height: n(r.height) };
+    return out && Object.values(out).every(Number.isFinite) && out.width >= 40 && out.height >= 40 ? out : null;
+  };
+  handle('games:dock', async (id, rect) => {
+    if (process.platform !== 'win32') return { ok: false, reason: 'Only on Windows for now' };
+    if (!okId(id)) return { ok: false, reason: 'Bad game' };
+    const p = running.get(id);
+    if (!p) return { ok: false, reason: 'not-running' };
+    follow();
+    let d = docks.get(id);
+    if (!d) { d = { hwnd: null, rect: null, finding: null }; docks.set(id, d); }
+    d.rect = cleanRect(rect);
+    if (!d.hwnd) {
+      d.finding ??= ask(`find ${p.pid}`).then((line) => (line.startsWith('found ') ? line.slice(6) : null));
+      const hwnd = await d.finding;
+      d.finding = null;
+      if (docks.get(id) !== d) return { ok: false, reason: 'cancelled' };
+      if (!hwnd) { docks.delete(id); return { ok: false, reason: 'Couldn’t find the game’s window (is it still starting?)' }; }
+      d.hwnd = hwnd;
+    }
+    place(id);
+    return { ok: true };
+  });
+  handle('games:undock', (id) => { if (okId(id)) undock(id); });
+  handle('games:focus', (id) => { const d = okId(id) && docks.get(id); if (d?.hwnd) tell(`focus ${d.hwnd}`); });
 
   handle('app:get-server', () => config.serverUrl);
   handle('app:change-server', () => { failing = false; clearTimeout(retryTimer); return win.loadFile(path.join(__dirname, 'setup.html')); });

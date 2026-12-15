@@ -98,6 +98,12 @@ To rebuild the app after changes: `cd desktop && npm install && npm run dist`. T
 
 **PC games inside Campfire** (app 1.5+, Windows): in the Arcade, **Play inside Campfire** puts a PC game's window (Ship of Harkinian) over the Arcade's stage, with Campfire still around it. The game runs as its own program; a small helper (`desktop/native/dock.cs`, build command at its top) takes off its border and keeps it in place as Campfire's window moves and resizes. **Pop out**, or leaving the Arcade, gives it its own window back. Campfire's own pop-ups can't show on top of the game.
 
+## The Runeword WoW server
+
+Campfire keeps an eye on the Runeword server (`server/src/runeword.js`) and posts a short log in **#general**, signed **Runeword**: up, restarting and why, down, its PC not answering, and each client update with its notes. The posts mark the channel unread but make no sound. It tries the server's port every 15 s over ZeroTier, so crashes and power cuts show up too. Turn it on with `server/data/runeword.json`: `{ "host": "10.62.26.7" }`; delete that file and restart to turn it off.
+
+The **Runeword Summit** activity has the server's guide (runes, runewords, heroes, nemeses) and the Bestiary, with the server's state on top. The pages are built on the WoW PC and kept in `server/data/runeword/`: `wotlk-server\custom-sql\publish_site.py` sends them after every client update, and `publish_nemeses.py` refreshes the heroes and nemeses every few minutes while the server runs. No Campfire deploy is needed for either.
+
 ## Shared Files
 
 - Files live as ordinary files in `sharedDir`, so you can back the folder up or copy things into it directly. Items copied in by hand show "Added by —" and only an admin can rename or delete them.

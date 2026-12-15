@@ -318,7 +318,7 @@ function updateTitle() {
 
 export function isMention(m) {
   const me = state.me;
-  if (!me || m.userId === me.id) return false;
+  if (!me || m.bot || m.userId === me.id) return false;
   const re = new RegExp(`(^|[^\\w])@(${me.username.replace(/[.]/g, '\\.')}|everyone|here)(?![\\w.])`, 'i');
   if (re.test(m.content)) return true;
   if (m.reply && m.reply.userId === me.id) return true;
@@ -337,7 +337,7 @@ function onMessageNew(m) {
   markRead(m.channelId);
   emit('unread');
 
-  if (m.userId === state.me?.id) return;
+  if (m.userId === state.me?.id || m.bot) return; // a server notice marks the channel unread, quietly
   const viewing = state.view?.kind === 'text' && state.view.channelId === m.channelId && document.hasFocus();
   if (viewing) return;
   const ch = state.channels.get(m.channelId);

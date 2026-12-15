@@ -82,6 +82,12 @@ export const ACTIVITY_TYPES = {
     blurb: "A level 19 free-for-all arena in vanilla WoW, in the browser: everyone starts in the Gurubashi pit with a twink kit, kills are scored. On a realm on Mason's PC; no install or copy of the game needed.",
     load: () => import('./activities/wow.js'),
   },
+  runeword: {
+    label: 'Runeword Summit',
+    icon: 'gem',
+    blurb: "The guide to our Runeword WoW server: every rune and runeword, the heroes and nemeses with their gear, and the Bestiary of monster tricks. Shows whether the server is up.",
+    load: () => import('./activities/runeword.js'),
+  },
   guitarhub: {
     label: 'Guitar Hub',
     icon: 'feedGuitar',

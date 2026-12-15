@@ -112,6 +112,9 @@ if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'hero')
 
 // End-to-end encrypted DMs: the sealed envelope (JSON) the server can't open; content stays ''.
 if (!db.prepare('PRAGMA table_info(messages)').all().some((c) => c.name === 'e2e')) db.exec('ALTER TABLE messages ADD COLUMN e2e TEXT');
+// A notice from the server itself, not from a person: the name it's signed with ("Runeword").
+// (user_id has to be somebody; nobody sees whose it is: hydrateMessages sends userId 0.)
+if (!db.prepare('PRAGMA table_info(messages)').all().some((c) => c.name === 'bot')) db.exec('ALTER TABLE messages ADD COLUMN bot TEXT');
 
 // DMs are end-to-end encrypted, so a plain-text DM has no place here: any left from before
 // encryption (and its unencrypted files) is deleted. secure_delete (above) zeroes what's
@@ -181,8 +184,8 @@ export function hydrateMessages(rows) {
   const replies = new Map();
   if (replyIds.length) {
     const rph = replyIds.map(() => '?').join(',');
-    for (const r of db.prepare(`SELECT id, user_id, content, e2e FROM messages WHERE id IN (${rph})`).all(...replyIds)) {
-      replies.set(r.id, { id: r.id, userId: r.user_id, content: r.content.slice(0, 200), e2e: r.e2e ? JSON.parse(r.e2e) : null });
+    for (const r of db.prepare(`SELECT id, user_id, content, e2e, bot FROM messages WHERE id IN (${rph})`).all(...replyIds)) {
+      replies.set(r.id, { id: r.id, userId: r.bot ? 0 : r.user_id, bot: r.bot ?? null, content: r.content.slice(0, 200), e2e: r.e2e ? JSON.parse(r.e2e) : null });
     }
   }
   // Reactions: [{ emoji, users: [ids] }] in the order each emoji was first used.
@@ -196,7 +199,8 @@ export function hydrateMessages(rows) {
   return rows.map((r) => ({
     id: r.id,
     channelId: r.channel_id,
-    userId: r.user_id,
+    userId: r.bot ? 0 : r.user_id,
+    bot: r.bot ?? null,
     content: r.content,
     e2e: r.e2e ? JSON.parse(r.e2e) : null,
     createdAt: r.created_at,

@@ -17,6 +17,7 @@ import { steamRoutes } from './modules/steam.js';
 import { wahapediaRoutes } from './wahapedia/index.js';
 import { loreRoutes } from './wahapedia/lore.js';
 import { wowRoutes } from './wow.js';
+import { runewordRoutes, watchRuneword } from './runeword.js';
 import { torontoRoutes } from './toronto.js';
 import { patchNotesRoutes } from './patchnotes.js';
 import { attachNetwatch, netlog, cleanIp } from './netwatch.js';
@@ -176,6 +177,7 @@ steamRoutes(app);
 wahapediaRoutes(app);
 loreRoutes(app);
 wowRoutes(app);
+runewordRoutes(app);
 torontoRoutes(app);
 patchNotesRoutes(app, requireAuth);
 accountRoutes(app);
@@ -203,6 +205,7 @@ const realtime = attachRealtime(server);
 attachNetwatch(server, realtime.io);
 attachShowdownUpgrade(server);
 attachDosNet(server);
+watchRuneword((text) => realtime.postNotice('general', 'Runeword', text));
 
 server.listen(config.port, config.host, () => {
   const url = `https://${config.host}:${config.port}`;

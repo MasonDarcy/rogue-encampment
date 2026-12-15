@@ -158,7 +158,7 @@ export function mountChat(container, channelId) {
   const usernames = () => new Set([...state.users.values()].map((u) => u.username.toLowerCase()));
 
   function isGrouped(prev, m) {
-    return prev && prev.userId === m.userId && !m.reply && m.createdAt - prev.createdAt < GROUP_WINDOW && isSameDay(prev.createdAt, m.createdAt);
+    return prev && prev.userId === m.userId && prev.bot === m.bot && !m.reply && m.createdAt - prev.createdAt < GROUP_WINDOW && isSameDay(prev.createdAt, m.createdAt);
   }
 
   // A file sent in an encrypted DM: the Pi holds an anonymous blob; its name, type and key are
@@ -229,6 +229,10 @@ export function mountChat(container, channelId) {
     return card(null);
   }
 
+  // A notice from the server itself (the Runeword log) carries its own name and has no profile.
+  const authorName = (m) => m.bot ?? displayName(m.userId);
+  const botFace = (size) => h('div', { class: 'avatar', style: { width: `${size}px`, height: `${size}px`, background: '#5a4300', color: '#ffd100' } }, icon('gem', Math.round(size * 0.55)));
+
   function msgEl(m, grouped) {
     const u = user(m.userId);
     const mine = m.userId === state.me.id;
@@ -254,12 +258,13 @@ export function mountChat(container, channelId) {
     },
     m.reply.deleted
       ? h('span', { class: 'r-text' }, 'Original message was deleted')
-      : [avatar(user(m.reply.userId), 16), h('span', { class: 'r-author' }, `@${displayName(m.reply.userId)}`), h('span', { class: 'r-text' }, stripMarkdown(m.reply.content) || (m.reply.sealed ? '🔒 Encrypted message' : 'Click to see attachment'))]) : null,
+      : [m.reply.bot ? botFace(16) : avatar(user(m.reply.userId), 16), h('span', { class: 'r-author' }, m.reply.bot ?? `@${displayName(m.reply.userId)}`), h('span', { class: 'r-text' }, stripMarkdown(m.reply.content) || (m.reply.sealed ? '🔒 Encrypted message' : 'Click to see attachment'))]) : null,
     grouped
       ? h('span', { class: 'msg-gutter-time' }, formatTime(m.createdAt))
-      : h('div', { class: 'msg-avatar', onclick: (e) => showProfile(m.userId, e.currentTarget.getBoundingClientRect()) }, avatar(u, 40)),
+      : m.bot ? h('div', { class: 'msg-avatar', style: { cursor: 'default' } }, botFace(40)) : h('div', { class: 'msg-avatar', onclick: (e) => showProfile(m.userId, e.currentTarget.getBoundingClientRect()) }, avatar(u, 40)),
     grouped ? null : h('div', { class: 'msg-head' },
-      h('span', { class: 'msg-author', style: { color: u?.color }, onclick: (e) => showProfile(m.userId, e.currentTarget.getBoundingClientRect()) }, u?.displayName ?? 'Unknown'),
+      m.bot ? h('span', { class: 'msg-author', style: { color: '#ffd100', cursor: 'default', textDecoration: 'none' } }, m.bot)
+        : h('span', { class: 'msg-author', style: { color: u?.color }, onclick: (e) => showProfile(m.userId, e.currentTarget.getBoundingClientRect()) }, u?.displayName ?? 'Unknown'),
       h('span', { class: 'msg-time', title: new Date(m.createdAt).toLocaleString() }, formatTimestamp(m.createdAt))),
     content,
     m.signed === 'bad' ? h('div', { class: 'msg-forged', title: 'Its signature doesn\'t check out against the devices in this conversation\'s safety code' }, `⚠ Couldn't confirm this came from ${displayName(m.userId)}'s own device. Don't trust it.`) : null,
@@ -420,7 +425,7 @@ export function mountChat(container, channelId) {
     replySlot.innerHTML = '';
     if (!replyTo) return;
     replySlot.appendChild(h('div', { class: 'reply-bar' },
-      h('span', null, 'Replying to ', h('b', null, displayName(replyTo.userId))),
+      h('span', null, 'Replying to ', h('b', null, authorName(replyTo))),
       iconBtn('close', 'Cancel reply', () => { replyTo = null; renderReplyBar(); })));
   }
 

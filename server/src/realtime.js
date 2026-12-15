@@ -169,7 +169,7 @@ export function attachRealtime(httpServer) {
 
     on('message:edit', ({ id, content, e2e }) => {
       const m = isId(id) && sql('SELECT * FROM messages WHERE id = ?').get(id);
-      if (!m || m.user_id !== userId) fail('Cannot edit that message');
+      if (!m || m.bot || m.user_id !== userId) fail('Cannot edit that message');
       if (isDmChannel(m.channel_id)) {
         const sealed = checkEnvelope(e2e);
         if (!sealed) fail('Direct messages are end-to-end encrypted now: reload Campfire to edit this');
@@ -187,7 +187,7 @@ export function attachRealtime(httpServer) {
 
     on('message:delete', ({ id }) => {
       const m = isId(id) && sql('SELECT * FROM messages WHERE id = ?').get(id);
-      if (!m || (m.user_id !== userId && !me().is_admin)) fail('Cannot delete that message');
+      if (!m || ((m.bot || m.user_id !== userId) && !me().is_admin)) fail('Cannot delete that message');
       const atts = sql('SELECT id FROM attachments WHERE message_id = ?').all(id);
       sql('DELETE FROM attachments WHERE message_id = ?').run(id);
       sql('DELETE FROM messages WHERE id = ?').run(id);
@@ -383,6 +383,15 @@ export function attachRealtime(httpServer) {
 
   return {
     io,
+    /** A notice from the server in a server channel (by name, else the first one), signed `bot`. */
+    postNotice(channel, bot, content) {
+      const chans = sql("SELECT * FROM channels WHERE type = 'text' AND id NOT IN (SELECT channel_id FROM dm_members) ORDER BY position, id").all();
+      const ch = chans.find((c) => c.name.toLowerCase() === channel) ?? chans[0];
+      const owner = sql('SELECT id FROM users ORDER BY is_admin DESC, id LIMIT 1').get();
+      if (!ch || !owner) return;
+      const r = sql('INSERT INTO messages (channel_id, user_id, content, bot, created_at) VALUES (?, ?, ?, ?, ?)').run(ch.id, owner.id, String(content).slice(0, 4000), bot, Date.now());
+      io.emit('message:new', hydrateMessages([sql('SELECT * FROM messages WHERE id = ?').get(Number(r.lastInsertRowid))])[0]);
+    },
     onUserCreated(u) { io.emit('user:update', { ...publicUser(u), online: false }); },
   };
 }

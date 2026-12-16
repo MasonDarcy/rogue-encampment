@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain, session, desktopCapturer, shell, dialog, Menu, Tray, nativeImage, powerMonitor, screen } = require('electron');
 const { downloadVerified } = require('./updater');
+const { createFallback, isHomeIp } = require('./fallback');
 const os = require('node:os');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -80,6 +81,42 @@ function ztState() {
     if ((addrs ?? []).some((a) => a.family === 'IPv4' && a.address.startsWith(prefix))) return 'up';
   }
   return 'none';
+}
+
+// ---------- ZeroTier down, but on the server's home network: go over that (see fallback.js) ----------
+let fallback = null;
+function setupFallback() {
+  const ses = session.defaultSession;
+  fallback = createFallback({
+    ses,
+    target: () => {
+      const host = serverHost();
+      if (!host) return null;
+      const lan = config.lan?.server === serverOrigin() ? config.lan.ip : null;
+      return { host, port: Number(new URL(config.serverUrl).port || 443), pin: config.pins[host], lan };
+    },
+    onChange: (via) => tray?.setToolTip(via === 'lan' ? 'Campfire (over your home network: ZeroTier is down)' : 'Campfire'),
+  });
+  // Also while the page is open: its reconnecting shows up here as failed requests.
+  ses.webRequest.onErrorOccurred((d) => {
+    if (d.error === 'net::ERR_ABORTED') return;
+    try { if (new URL(d.url).hostname === serverHost()) fallback.check(); } catch { /* not a URL */ }
+  });
+  setInterval(learnLan, 10 * 60_000);
+}
+/** Ask the server (signed in) what its home network address is, for the day it's needed. */
+async function learnLan() {
+  const server = serverOrigin();
+  if (!server || failing) return;
+  try {
+    const r = await session.defaultSession.fetch(`${server}/api/lan`, { credentials: 'include' });
+    if (!r.ok) return; // signed out, or an older server
+    const { lan } = await r.json();
+    const ip = isHomeIp(lan) ? lan : null;
+    if (config.lan?.server === server && config.lan.ip === ip) return;
+    config.lan = { server, ip };
+    saveConfig();
+  } catch { /* next time */ }
 }
 
 function noteUnreachable(desc) {
@@ -165,13 +202,14 @@ function createWindow() {
       : 'Is the server running, and is ZeroTier connected?';
     win.loadFile(path.join(__dirname, 'setup.html'), { query: { error: `Couldn't reach ${url} (${desc}). ${why}`, retry: String(wait) } });
     retrySoon();
+    fallback.check().then((changed) => { if (changed) retryNow(); });
   });
   // A failed load still "finishes" (Chromium's error page), so only a load with no failure counts.
   let loadFailed = false;
   win.webContents.on('did-start-loading', () => { loadFailed = false; });
   win.webContents.on('did-finish-load', () => {
     const origin = serverOrigin();
-    if (!loadFailed && origin && win.webContents.getURL().startsWith(origin)) noteReached();
+    if (!loadFailed && origin && win.webContents.getURL().startsWith(origin)) { noteReached(); learnLan(); }
   });
 
   // Recover from a crashed or hung page instead of leaving a blank window.
@@ -389,6 +427,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
     if (!url) throw new Error('Enter the server address');
     config.serverUrl = url;
     saveConfig();
+    fallback.reset();
     win.loadURL(url);
     return url;
   });
@@ -540,6 +579,7 @@ app.whenReady().then(() => {
   setupCertificatePinning();
   setupPermissions();
   setupIpc();
+  setupFallback();
   createWindow();
   createTray();
   // Back from sleep, or unlocked: if the server wasn't reachable, try again straight away.

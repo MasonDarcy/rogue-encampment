@@ -72,6 +72,8 @@ export const config = {
   // Default: bind ONLY to the ZeroTier interface, so the server is unreachable from other networks.
   host: process.env.HOST || stored.host || zt || '127.0.0.1',
   zeroTierIp: zt,
+  /** This machine's home network address, to also answer there when ZeroTier is down (lan.js). Off unless set. */
+  lanHost: process.env.LAN_HOST || stored.lanHost || null,
   /** The permanent invite code, or null when an admin has switched it off. */
   get joinCode() { return process.env.JOIN_CODE || (stored.joinCodeOff ? null : stored.joinCode); },
   serverName: process.env.SERVER_NAME || stored.serverName || 'The Campfire',

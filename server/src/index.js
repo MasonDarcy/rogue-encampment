@@ -26,6 +26,7 @@ import { revokeSessions } from './auth.js';
 import { showdownRoutes, attachShowdownUpgrade } from './showdown.js';
 import { attachDosNet } from './dosnet.js';
 import { attachRealtime, randomColor } from './realtime.js';
+import { attachLan, lanRoutes } from './lan.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -182,6 +183,7 @@ torontoRoutes(app);
 patchNotesRoutes(app, requireAuth);
 accountRoutes(app);
 showdownRoutes(app);
+lanRoutes(app);
 
 // ---------- static client ----------
 app.use((req, res, next) => {
@@ -228,6 +230,13 @@ server.listen(config.port, config.host, () => {
 });
 
 server.on('error', (e) => {
+  // ZeroTier isn't up (yet): people at home can still get in, so keep going and keep trying.
+  if (config.lanHost && e.code === 'EADDRNOTAVAIL') {
+    console.warn(`${config.host} isn't there yet (is ZeroTier running?); trying again in 15 s`);
+    setTimeout(() => server.listen(config.port, config.host), 15_000);
+    return;
+  }
   console.error(`Failed to start: ${e.message}`);
   process.exit(1);
 });
+attachLan(server);

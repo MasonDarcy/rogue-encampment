@@ -30,7 +30,7 @@ A private, self-hosted Discord-style chat app for a small group of friends on a 
 | Layer | What it does |
 |---|---|
 | **ZeroTier** | Only devices you authorize in ZeroTier Central can reach the server or each other. All traffic is encrypted end-to-end by ZeroTier. |
-| **Bind address** | By default the server listens **only on the ZeroTier interface**. It isn't reachable from your LAN, Wi-Fi or the internet even if your firewall is open. |
+| **Bind address** | By default the server listens **only on the ZeroTier interface**. It isn't reachable from your LAN, Wi-Fi or the internet even if your firewall is open. Optional: `"lanHost": "<LAN IP>"` in `data/config.json` also opens it to devices on that home network (nothing further away), and the desktop app (1.5.1+) goes over it by itself while ZeroTier is down. |
 | **TLS** | The server generates a self-signed certificate. The desktop app pins it on first connect (trust-on-first-use) and warns loudly if it changes. HTTPS is also required for mic, camera and screen access. |
 | **Accounts** | Registering needs the **invite code** printed by the server. Passwords are hashed with scrypt, logins are rate-limited, and sessions use HttpOnly, SameSite=Strict cookies. |
 | **Media** | WebRTC voice and video are DTLS-SRTP encrypted peer-to-peer, inside ZeroTier's encryption. They never touch a third-party server. No STUN/TURN is used, because ZeroTier gives every peer a direct route. |

@@ -171,7 +171,8 @@ export function mountChat(container, channelId) {
         h('div', { class: 'meta' }, h('div', { class: 'name' }, '🔒 Encrypted file'), h('div', { class: 'size' }, `${formatSize(a.size)} · can't be opened on this device`))));
     }
     const kind = meta.mime.split('/')[0];
-    const media = ['image', 'video', 'audio'].includes(kind) && meta.size <= AUTO_OPEN;
+    // An AVI or the like can't play here, and the Pi can't convert what it can't read: offer the file.
+    const media = (['image', 'audio'].includes(kind) || /^video\/(mp4|webm|ogg|quicktime)$/.test(meta.mime)) && meta.size <= AUTO_OPEN;
     const save = async () => {
       try {
         const url = URL.createObjectURL(await decryptFile(a.id, meta));
@@ -212,8 +213,9 @@ export function mountChat(container, channelId) {
       img.addEventListener('load', keepBottom);
       return img;
     }
-    if (a.mime.startsWith('video/')) {
-      const v = h('video', { class: 'att-video', src: url, controls: true, preload: 'metadata' });
+    // a.play is only there on videos browsers can't open; the server makes an MP4 copy of those.
+    if (a.play ? a.play === 'ok' : a.mime.startsWith('video/')) {
+      const v = h('video', { class: 'att-video', src: a.play ? `${url}?play` : url, controls: true, preload: 'metadata' });
       v.addEventListener('loadedmetadata', keepBottom);
       return v;
     }
@@ -222,7 +224,7 @@ export function mountChat(container, channelId) {
         icon('file'),
         h('div', { class: 'meta' },
           h('a', { class: 'name', href: `${url}?download`, download: a.filename }, a.filename),
-          h('div', { class: 'size' }, formatSize(a.size))),
+          h('div', { class: 'size' }, formatSize(a.size), a.play === 'busy' ? ' · getting it ready to play…' : a.play === 'no' ? " · can't play here, download to watch" : '')),
         h('a', { href: `${url}?download`, download: a.filename, title: 'Download', class: 'icon-btn' }, icon('download'))),
       extra);
     if (a.mime.startsWith('audio/')) return card(h('audio', { src: url, controls: true, preload: 'none' }));

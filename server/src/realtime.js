@@ -3,6 +3,7 @@ import { config, BUILD_ID } from './config.js';
 import { db, sql, publicUser, publicChannel, hydrateMessages, isDmChannel, canSeeChannel, dmMembers, publicDm, dmsOf } from './db.js';
 import { parseCookies, userFromToken, hashToken, sessionEvents } from './auth.js';
 import { deleteAttachmentFiles } from './files.js';
+import { convertLater, startConverting } from './convert.js';
 import { sharedEvents } from './shared.js';
 import { attachModules } from './modules.js';
 import { CHARACTERS } from './modules/camp.js';
@@ -84,6 +85,12 @@ export function attachRealtime(httpServer) {
     for (const uid of dmMembers(channelId)) io.to(`user:${uid}`).emit(event, payload);
   };
 
+  // A video that needed converting is ready (or can't be): show the message again.
+  startConverting((messageId) => {
+    const m = sql('SELECT * FROM messages WHERE id = ?').get(messageId);
+    if (m) emitTo(m.channel_id, 'message:update', hydrateMessages([m])[0]);
+  });
+
   io.on('connection', (socket) => {
     const userId = socket.data.userId;
     socket.join(`user:${userId}`); // private events (DMs) for this user, on all their devices
@@ -160,7 +167,10 @@ export function attachRealtime(httpServer) {
       const r = sql('INSERT INTO messages (channel_id, user_id, content, e2e, reply_to, created_at) VALUES (?, ?, ?, ?, ?, ?)')
         .run(channelId, userId, content, sealed, reply ? reply.id : null, Date.now());
       const msgId = Number(r.lastInsertRowid);
-      for (const id of ids) sql('UPDATE attachments SET message_id = ? WHERE id = ?').run(msgId, id);
+      for (const id of ids) {
+        sql('UPDATE attachments SET message_id = ? WHERE id = ?').run(msgId, id);
+        if (!sealed) convertLater(sql('SELECT * FROM attachments WHERE id = ?').get(id));
+      }
       const [msg] = hydrateMessages([sql('SELECT * FROM messages WHERE id = ?').get(msgId)]);
       emitTo(channelId, 'message:new', msg);
       if (!isDmChannel(channelId)) netlog('msg', `${nameOf(userId)} posted in #${ch.name}${ids.length ? ` with ${ids.length} attachment${ids.length > 1 ? 's' : ''}` : ''}`, { uid: userId, ips: [cleanIp(socket.handshake.address)] });

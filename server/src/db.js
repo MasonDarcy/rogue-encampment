@@ -115,6 +115,8 @@ if (!db.prepare('PRAGMA table_info(messages)').all().some((c) => c.name === 'e2e
 // A notice from the server itself, not from a person: the name it's signed with ("Runeword").
 // (user_id has to be somebody; nobody sees whose it is: hydrateMessages sends userId 0.)
 if (!db.prepare('PRAGMA table_info(messages)').all().some((c) => c.name === 'bot')) db.exec('ALTER TABLE messages ADD COLUMN bot TEXT');
+// How far an unplayable video's MP4 copy is (convert.js).
+if (!db.prepare('PRAGMA table_info(attachments)').all().some((c) => c.name === 'play')) db.exec('ALTER TABLE attachments ADD COLUMN play TEXT');
 
 // DMs are end-to-end encrypted, so a plain-text DM has no place here: any left from before
 // encryption (and its unencrypted files) is deleted. secure_delete (above) zeroes what's
@@ -166,7 +168,14 @@ export function publicChannel(c) {
 }
 
 export function publicAttachment(a) {
-  return { id: a.id, filename: a.filename, mime: a.mime, size: a.size };
+  // play: only on videos browsers can't open. 'busy' = a copy is being made, 'ok' = it's there, 'no' = download only.
+  return { id: a.id, filename: a.filename, mime: a.mime, size: a.size, ...(unplayableVideo(a) ? { play: a.play ?? 'no' } : {}) };
+}
+
+/** A video in a format browsers don't play. Some arrive without a type, so the name counts too. */
+export function unplayableVideo(a) {
+  if (/^video\/(mp4|webm|ogg|quicktime)$/.test(a.mime)) return false;
+  return a.mime.startsWith('video/') || /\.(avi|mkv|wmv|flv|mpe?g|3gp|divx)$/i.test(a.filename);
 }
 
 /** Load messages with their attachments and reply previews. */

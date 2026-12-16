@@ -267,8 +267,8 @@ function attachmentEl(a) {
     img.addEventListener('load', () => { if (S.open && msgsEl.dataset.stick === '1') toBottom(); });
     return h('a', { href: url, target: '_blank', rel: 'noopener' }, img);
   }
-  if (a.mime.startsWith('video/')) return h('video', { class: 'att-img', src: url, controls: true, preload: 'metadata', playsinline: true });
-  return h('a', { class: 'att-file', href: `${url}?download`, download: a.filename }, `📎 ${a.filename}`, h('small', null, size(a.size)));
+  if (a.play ? a.play === 'ok' : a.mime.startsWith('video/')) return h('video', { class: 'att-img', src: a.play ? `${url}?play` : url, controls: true, preload: 'metadata', playsinline: true });
+  return h('a', { class: 'att-file', href: `${url}?download`, download: a.filename }, `📎 ${a.filename}`, h('small', null, size(a.size), a.play === 'busy' ? ' · getting it ready to play…' : ''));
 }
 // Keep following new messages (and late-loading pictures) while at the bottom.
 msgsEl.addEventListener('scroll', () => { msgsEl.dataset.stick = nearBottom() ? '1' : '0'; }, { passive: true });

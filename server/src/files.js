@@ -6,6 +6,7 @@ import { config, UPLOAD_DIR } from './config.js';
 import { sql, publicAttachment } from './db.js';
 import { requireAuth } from './auth.js';
 import { canSeeChannel } from './db.js';
+import { playPath } from './convert.js';
 
 // Types safe to render inline in the browser. Everything else (HTML, SVG, ...) is forced to download.
 export const INLINE_TYPES = new Set([
@@ -33,7 +34,7 @@ function cleanName(name) {
 }
 
 export function deleteAttachmentFiles(rows) {
-  for (const a of rows) fs.rm(path.join(UPLOAD_DIR, a.id), { force: true }, () => {});
+  for (const a of rows) for (const f of [path.join(UPLOAD_DIR, a.id), playPath(a.id)]) fs.rm(f, { force: true }, () => {});
 }
 
 export function fileRoutes(app) {
@@ -97,13 +98,16 @@ export function fileRoutes(app) {
     // Files sent in a DM are only for the people in it.
     const m = a.message_id ? sql('SELECT channel_id FROM messages WHERE id = ?').get(a.message_id) : null;
     if (m && !canSeeChannel(m.channel_id, req.user.id)) return res.status(404).end();
-    const inline = INLINE_TYPES.has(a.mime) && req.query.download === undefined;
-    res.setHeader('Content-Type', inline ? (a.mime === 'text/plain' ? 'text/plain; charset=utf-8' : a.mime) : 'application/octet-stream');
-    res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(a.filename)}`);
+    const copy = req.query.play !== undefined; // the MP4 made of a video browsers can't play
+    if (copy && a.play !== 'ok') return res.status(404).end();
+    const mime = copy ? 'video/mp4' : a.mime;
+    const inline = INLINE_TYPES.has(mime) && req.query.download === undefined;
+    res.setHeader('Content-Type', inline ? (mime === 'text/plain' ? 'text/plain; charset=utf-8' : mime) : 'application/octet-stream');
+    res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(copy ? `${a.filename}.mp4` : a.filename)}`);
     // Even if something slips through, uploaded content can never run script in our origin.
     res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'");
     res.setHeader('Cache-Control', 'private, max-age=604800, immutable');
-    res.sendFile(path.join(UPLOAD_DIR, a.id), { cacheControl: false }, (err) => {
+    res.sendFile(copy ? playPath(a.id) : path.join(UPLOAD_DIR, a.id), { cacheControl: false }, (err) => {
       if (err && !res.headersSent) res.status(404).end();
     });
   });

@@ -215,7 +215,7 @@ export function mountChat(container, channelId) {
     }
     // a.play is only there on videos browsers can't open; the server makes an MP4 copy of those.
     if (a.play ? a.play === 'ok' : a.mime.startsWith('video/')) {
-      const v = h('video', { class: 'att-video', src: a.play ? `${url}?play` : url, controls: true, preload: 'metadata' });
+      const v = h('video', { class: 'att-video', src: a.play ? `${url}?play=2` : url, controls: true, preload: 'metadata' });
       v.addEventListener('loadedmetadata', keepBottom);
       return v;
     }

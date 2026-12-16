@@ -29,13 +29,25 @@ function ffmpeg(args) {
   });
 }
 
+/** AVI by its first bytes, whatever the file is called. */
+function isAvi(file) {
+  const b = Buffer.alloc(12);
+  const fd = fs.openSync(file, 'r');
+  try { fs.readSync(fd, b, 0, 12, 0); } finally { fs.closeSync(fd); }
+  return b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 11) === 'AVI';
+}
+
 async function convert(id) {
+  const src = path.join(UPLOAD_DIR, id);
   const tmp = path.join(UPLOAD_DIR, `${id}.part`);
-  const input = ['-protocol_whitelist', 'file', '-format_whitelist', FORMATS, '-fflags', '+genpts', '-i', path.join(UPLOAD_DIR, id), '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn'];
+  const input = ['-protocol_whitelist', 'file', '-format_whitelist', FORMATS, '-i', src, '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn'];
   const output = ['-c:a', 'aac', '-b:a', '160k', '-ac', '2', '-movflags', '+faststart', '-f', 'mp4', tmp];
   // Video that is already H.264 only needs a new wrapper: seconds, and no loss. The bitstream
   // filter refuses every other codec, and those are encoded again, at 720p at most.
-  let r = await ffmpeg([...input, '-c:v', 'copy', '-bsf:v', 'h264_metadata', ...output]);
+  // AVI keeps no display times, and H.264 stores frames out of display order: dts2pts works the
+  // order out from the video itself (guessing it shuffles frames), setts lines it up with the sound.
+  const filter = isAvi(src) ? 'dts2pts,setts=pts=PTS-STARTPTS:dts=DTS-STARTPTS' : 'h264_metadata';
+  let r = await ffmpeg([...input, '-c:v', 'copy', '-bsf:v', filter, ...output]);
   if (r === 'failed') {
     r = await ffmpeg([...input, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p',
       '-vf', "scale=w='min(1280,iw)':h='min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2", ...output]);

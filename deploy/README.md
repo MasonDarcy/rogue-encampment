@@ -35,6 +35,24 @@ Without it everything else still works. The token lets its holder control the Pi
 
 Friends switch once: Campfire tray icon → Change Server → `https://10.62.26.175:9443`.
 
+## When ZeroTier is down
+
+- **At home:** the desktop app (1.5.1+) goes over the home network by itself. Needs `"lanHost": "192.168.2.68"`
+  in `server/data/config.json` and the firewall rule that the script below adds.
+- **Friends elsewhere:** a WireGuard tunnel straight to the Pi (`deploy/wireguard/backup-vpn.sh`), off until
+  somebody needs it. Campfire keeps its usual address over the tunnel, so everyone stays signed in. Through it
+  people reach Campfire and each other (voice) and nothing else in the house.
+
+Install or update (needs your password), then forward **UDP 51820** on the router to 192.168.2.68:
+
+```sh
+scp deploy/wireguard/backup-vpn.sh pi:wireguard/
+ssh -t pi 'sudo bash ~/wireguard/backup-vpn.sh setup m450n.lol NAME NAME...'
+```
+
+Each person gets `~/backup-vpn/<name>/campfire-backup.conf` on the Pi. **That file is a key**: send it only to
+that person, in an encrypted Campfire DM, and never commit it. `add`, `remove` and `list` manage people.
+
 ## Phones (iPhone / Android): campfire.m450n.lol
 
 Safari won't accept Campfire's self-signed certificate, so phones use a real name with a real
